@@ -1,0 +1,27 @@
+.quick-add {
+  cursor: pointer;
+  color: var(--muted);
+  outline: none;
+}
+.quick-add path {
+  fill: currentColor;
+  stroke: var(--canvas);
+  paint-order: stroke;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  opacity: 0.78;
+  transition:
+    color 0.1s,
+    opacity 0.1s,
+    transform 0.1s;
+}
+.quick-add:hover path,
+.quick-add:focus-visible path {
+  opacity: 1;
+  color: var(--ink);
+  transform: scale(1.14);
+}
+.quick-add:focus-visible rect {
+  stroke: var(--soft);
+  rx: 4;
+}

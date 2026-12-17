@@ -1,0 +1,317 @@
+import { anchor, shaped, outsideControl } from './outline.js'
+import { describeSegments, trackPath } from './segments.js'
+// Stored offsets follow their endpoints when a state moves or its signal rows change.
+const add = (a, b, k = 1) => ({ x: a.x + k * b.x, y: a.y + k * b.y })
+const sub = (a, b) => add(a, b, -1)
+const mix = (a, b, t = 0.5) => add(a, sub(b, a), t)
+const dot = (a, b) => a.x * b.x + a.y * b.y
+const normal = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 } }
+const tangent = (v) => ({ x: -v.y, y: v.x })
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+const coord = (p) => p.x + ',' + p.y
+const base = (start, end, i, count) => mix(start, end, (i + 1) / (count + 1))
+
+export function encodeControls(start, end, points) {
+  return [sub(points[0], start), sub(points[1], end)]
+}
+
+function sideOf(point, card) {
+  const distanceTo = (side) => Math.abs(card[side] - (normal[side].x ? point.x : point.y))
+  return Object.keys(normal).reduce((a, b) => (distanceTo(a) < distanceTo(b) ? a : b))
+}
+
+// Compute free bends outside the bounding rectangles. Extend each terminal
+// run along its axis to the real outline only after choosing the route.
+function outside(n, p, dir, pad = 0) {
+  if (!shaped(n)) return p
+  return dir.x ? { x: n.x + dir.x * (n.w / 2 + pad), y: p.y } : { x: p.x, y: n.y + dir.y * (n.h / 2 + pad) }
+}
+
+// Keep generated routes free of zero-length runs.
+function simplify(points) {
+  const path = []
+  for (const point of points) {
+    const a = path.at(-2),
+      b = path.at(-1)
+    if (b && distance(b, point) < 0.001) continue
+    if (a && Math.abs(distance(a, b) + distance(b, point) - distance(a, point)) < 0.001) path.pop()
+    path.push(point)
+  }
+  return path
+}
+
+// This test is exact for horizontal and vertical runs.
+function crosses(p, q, n) {
+  return (
+    Math.max(p.x, q.x) > n.left &&
+    Math.min(p.x, q.x) < n.right &&
+    Math.max(p.y, q.y) > n.top &&
+    Math.min(p.y, q.y) < n.bottom
+  )
+}
+
+function polyline(start, end, u, v, nodes, maxLead = 32) {
+  // A loop may use exactly the same port twice. Spread its first and
+  // last segments apart to keep the loop and both tangents visible.
+  if (nodes[0] === nodes[1] && dot(u, v) === 1 && distance(start, end) < 26) {
+    const dir = dot(sub(start, end), tangent(u)) < 0 ? -1 : 1
+    const side = (p, d, s) => add(add(p, u, d), tangent(u), s * dir * 34)
+    // The arrow tip is padded away from the node. Share the outside
+    // coordinate explicitly so the far segment stays perpendicular.
+    const outside = side(start, 70, 1)
+    const back = side(end, 26, -1)
+    return [
+      add(start, u, 26),
+      side(start, 26, 1),
+      outside,
+      u.x ? { x: outside.x, y: back.y } : { x: back.x, y: outside.y },
+      back,
+      add(end, v, 26),
+    ]
+  }
+  const span = dot(sub(end, start), u)
+  const margin = dot(u, v) === -1 && span > 0 ? Math.min(maxLead, span / 3) : 36
+  const a = add(start, u, margin),
+    b = add(end, v, margin)
+  const candidates = []
+  // Adjacent sides can often connect with a single corner.
+  if (dot(u, v) === 0) candidates.push([{ x: a.x, y: b.y }], [{ x: b.x, y: a.y }])
+  // Prefer a central crossbar. For collinear ends, try short jogs on
+  // both sides so the polyline immediately has visible editing handles.
+  const mid = mix(a, b)
+  const jog = (u.x ? start.y < nodes[0].y : start.x < nodes[0].x) ? -44 : 44
+  for (const d of [0, jog, -jog]) {
+    candidates.push([
+      { x: mid.x + d, y: a.y },
+      { x: mid.x + d, y: b.y },
+    ])
+    candidates.push([
+      { x: a.x, y: mid.y + d },
+      { x: b.x, y: mid.y + d },
+    ])
+  }
+  // If a port faces away from its destination, allow the path to pass
+  // around the edges of the cards instead of crossing the card body.
+  for (const x of [Math.min(...nodes.map((n) => n.left)) - 42, Math.max(...nodes.map((n) => n.right)) + 42]) {
+    candidates.push([
+      { x, y: a.y },
+      { x, y: b.y },
+    ])
+  }
+  for (const y of [Math.min(...nodes.map((n) => n.top)) - 42, Math.max(...nodes.map((n) => n.bottom)) + 42]) {
+    candidates.push([
+      { x: a.x, y },
+      { x: b.x, y },
+    ])
+  }
+  let best = [],
+    score = Infinity
+  for (const via of candidates) {
+    const path = simplify([start, a, ...via, b, end])
+    let cost = path.length === 2 ? 1e5 : path.length * 15
+    for (let i = 1; i < path.length; i++) {
+      const p = path[i - 1],
+        q = path[i]
+      cost += distance(p, q)
+      if (i >= 2 && dot(sub(p, path[i - 2]), sub(q, p)) < 0) cost += 1e6
+      if (nodes.some((n) => crosses(p, q, n))) cost += 1e7
+    }
+    if (cost < score) {
+      score = cost
+      best = path.slice(1, -1)
+    }
+  }
+  return best
+}
+
+function alongPath(points, t) {
+  const lengths = points.slice(1).map((p, i) => distance(points[i], p))
+  let remaining = lengths.reduce((sum, len) => sum + len, 0) * t
+  let i = 0
+  while (i < lengths.length - 1 && remaining > lengths[i]) remaining -= lengths[i++]
+  return mix(points[i], points[i + 1], lengths[i] ? remaining / lengths[i] : 0)
+}
+
+function linearPath(start, end, vertices, editable) {
+  const points = [start, ...vertices, end]
+  const mid = alongPath(points, 0.5)
+  return {
+    path: 'M' + points.map(coord).join(' L'),
+    points,
+    mid,
+    handles: [],
+    segments: editable ? describeSegments(points) : [],
+  }
+}
+
+function defaultControls(start, end, u, v, cards, k) {
+  const chord = sub(end, start)
+  const along = dot(chord, u),
+    facing = dot(u, v)
+  const t = tangent(u)
+  if (facing === -1 && along > 0) {
+    // Moving both cubic controls by 4/3 of k displaces its midpoint by k.
+    // For separated parallel lanes bow away from the shared center line,
+    // keeping the return transition's label clear.
+    const lane = dot(sub(start, cards[0]), t)
+    const fan = Math.abs(dot(chord, t)) < 0.01 && lane < 0 ? -1 : 1
+    const offset = add({ x: 0, y: 0 }, t, (fan * k * 4) / 3)
+    return [add(add(start, u, along * 0.38), offset), add(add(end, v, along * 0.38), offset)]
+  }
+  // A same-side arc or return loop always needs some outward clearance.
+  // Vary compact arcs more gradually to avoid flattening the loop.
+  const depth = (d) => (k >= 50 ? d + (k - 50) : d + (k - 50) * Math.min(d / 500, 0.5))
+  const sideBySide = Math.abs(dot(chord, t)) > cards.reduce((sum, n) => sum + (u.x ? n.h : n.w) / 2, 0)
+  if (facing === 1 && (cards[0] === cards[1] || sideBySide)) {
+    const spread = Math.abs(dot(chord, t)) < 26 ? (dot(chord, t) > 0 ? -52 : 52) : 0
+    return [
+      add(add(start, u, depth(86) + Math.max(0, along)), t, spread),
+      add(add(end, v, depth(86) + Math.max(0, -along)), t, -spread),
+    ]
+  }
+  // Fit an initial cubic through the one-third and two-thirds points of
+  // an orthogonal route. Extend its handles near corners to clear the card.
+  const route = [start, ...polyline(start, end, u, v, cards), end]
+  const a = alongPath(route, 1 / 3),
+    b = alongPath(route, 2 / 3)
+  const offCenter = (p, n, dir) => (dir.x ? Math.abs(p.y - n.y) / n.h : Math.abs(p.x - n.x) / n.w)
+  const scale = 1 + 1.2 * Math.max(offCenter(start, cards[0], u), offCenter(end, cards[1], v))
+  const control = (s, e, p, q, dir) => {
+    const delta = add(add(add({ x: 0, y: 0 }, sub(p, s), 3), sub(q, s), -1.5), sub(e, s), 1 / 3)
+    const span = dot(sub(e, s), dir)
+    const outward = dot(delta, dir) * scale
+    const clearance = Math.max(outward, span > 0 ? 30 : 70, -span * 0.46)
+    return add(add(s, delta, scale), dir, depth(clearance) - outward)
+  }
+  return [control(start, end, a, b, u), control(end, start, b, a, v)]
+}
+
+function curvedPath(start, end, handles) {
+  const [a, b] = handles
+  const mid = mix(mix(start, end), mix(a, b), 0.75)
+  return {
+    path: 'M' + coord(start) + ' C' + coord(a) + ' ' + coord(b) + ' ' + coord(end),
+    points: [start, a, b, end],
+    mid,
+    handles,
+    segments: [],
+  }
+}
+
+// A clear pair of facing ports needs either a single run or two bends.
+// Keep the line automatic until the user explicitly moves a segment.
+function automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane) {
+  const chord = sub(end, start)
+  const facing = a !== b && dot(u, v) === -1 && dot(chord, u) > 0
+  const aligned = facing && Math.abs(dot(chord, tangent(u))) < 0.25
+  let via = lane?.via
+  if (aligned) via = []
+  else if (!via && facing && dot(sub(tail, lead), u) > 0) {
+    const mid = mix(lead, tail)
+    via = u.x
+      ? [
+          { x: mid.x, y: start.y },
+          { x: mid.x, y: end.y },
+        ]
+      : [
+          { x: start.x, y: mid.y },
+          { x: end.x, y: mid.y },
+        ]
+  }
+  via ??= polyline(lead, tail, u, v, [a, b])
+  const points = [start, ...via, end]
+  const blockers = obstacles.filter(
+    (n) => n !== a && n !== b && points.some((q, i) => i > 0 && crosses(points[i - 1], q, n)),
+  )
+  if (!blockers.length) {
+    const result = linearPath(start, end, via, true)
+    if (lane?.mid && via === lane.via) result.mid = lane.mid
+    return result
+  }
+
+  // Leave enough space to turn before reaching the first obstruction.
+  let margin = 32
+  for (const n of blockers) {
+    const radius = (u.x ? n.w : n.h) / 2
+    const gap = Math.min(dot(sub(n, lead), u), dot(sub(n, tail), v)) - radius
+    if (facing) margin = Math.min(margin, Math.max(0, gap / 2))
+  }
+  return linearPath(start, end, polyline(lead, tail, u, v, [a, b, ...blockers], margin), true)
+}
+
+export function edgePath(edge, a, b, automatic, obstacles = []) {
+  const fixedStart = edge.fromPort && edge.fromPort !== 'auto'
+  const fixedEnd = edge.toPort && edge.toPort !== 'auto'
+  const autoStart = automatic.startPort ?? sideOf(automatic.start, a)
+  const autoEnd = automatic.endPort ?? sideOf(automatic.end, b)
+  const style = edge.style || 'auto'
+  let startPort = fixedStart ? edge.fromPort : autoStart
+  let endPort = fixedEnd ? edge.toPort : autoEnd
+  let start = fixedStart ? anchor(a, startPort, edge.fromRatio) : automatic.start
+  let end = fixedEnd ? anchor(b, endPort, edge.toRatio, 3) : automatic.end
+  const loop = a === b
+  // A straight line cannot use the auto-router's exterior return lane.
+  if (style === 'straight' && !loop && automatic.via) {
+    const vertical = Math.abs(b.y - a.y) - (a.h + b.h) / 2 > Math.abs(b.x - a.x) - (a.w + b.w) / 2
+    if (!fixedStart) {
+      startPort = vertical ? (a.y < b.y ? 'bottom' : 'top') : a.x < b.x ? 'right' : 'left'
+      start = anchor(a, startPort)
+    }
+    if (!fixedEnd) {
+      endPort = vertical ? (a.y < b.y ? 'top' : 'bottom') : a.x < b.x ? 'left' : 'right'
+      end = anchor(b, endPort, 0.5, 3)
+    }
+  }
+  const u = normal[startPort],
+    v = normal[endPort]
+  const lead = outside(a, start, u)
+  const tail = outside(b, end, v, 3)
+  const generate = () => polyline(lead, tail, u, v, [a, b])
+  let result
+  if (style === 'auto') {
+    const lane = fixedStart || fixedEnd ? null : automatic
+    result = automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane)
+  } else if (style === 'curve') {
+    const manual = edge.controls?.length === 2
+    const controls = manual
+      ? [add(start, edge.controls[0]), add(end, edge.controls[1])]
+      : defaultControls(lead, tail, u, v, [a, b], edge.curvature ?? 50)
+    if (!manual) {
+      controls[0] = outsideControl(a, start, controls[0])
+      controls[1] = outsideControl(b, end, controls[1])
+    }
+    result = curvedPath(start, end, controls)
+  } else if (style === 'polyline' || loop) {
+    const editable = style === 'polyline'
+    let vertices
+    if (editable && edge.tracks) {
+      const path = trackPath(start, end, edge.tracks)
+      vertices = path.length < (loop ? 4 : 2) ? generate() : path.slice(1, -1)
+    } else if (editable && edge.bends && (edge.bends.length || !loop)) {
+      vertices = edge.bends.map((p, i) => add(base(start, end, i, edge.bends.length), p))
+    } else if (!fixedStart && !fixedEnd && automatic.via) {
+      vertices = automatic.via
+    } else {
+      vertices = generate()
+    }
+    if (shaped(a) || shaped(b)) {
+      // Old projects could store free-angle bends. When changing shape,
+      // join any such waypoints by orthogonal runs without moving a port.
+      const square = []
+      let p = start
+      for (const q of [...vertices, end]) {
+        if (p.x !== q.x && p.y !== q.y) {
+          const horizontal = q === end ? !v.x : u.x
+          square.push(horizontal ? { x: q.x, y: p.y } : { x: p.x, y: q.y })
+        }
+        if (q !== end) square.push(q)
+        p = q
+      }
+      vertices = square
+    }
+    result = linearPath(start, end, vertices, editable)
+  } else {
+    result = linearPath(start, end, [], false)
+  }
+  return { ...result, start, end, startPort, endPort }
+}

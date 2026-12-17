@@ -1,0 +1,607 @@
+import React from 'react'
+import { Outline } from './Shape'
+import { Frames, SegmentTargets } from './EditingLayer'
+import { idsOf } from './editing'
+import { mono, sans, fitText } from './geometry'
+import { download } from './files'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+// In the editor the SVG follows the active CSS theme. A standalone export
+// receives concrete colors so it never depends on the application stylesheet.
+const tokens = [
+  'ink',
+  'text',
+  'soft',
+  'panel',
+  'canvas',
+  'edge',
+  'nodeLine',
+  'nodeHeader',
+  'nodeRule',
+  'labelFill',
+  'labelLine',
+  'accent',
+  'on-accent',
+  'valueFill',
+]
+const live = Object.fromEntries(tokens.map((k) => [k, 'var(--' + k + ')']))
+
+// Use the higher WCAG contrast ratio of white and black for a user-defined fill.
+function titleColor(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const channel = parseInt(hex.slice(i, i + 2), 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > Math.sqrt(0.0525) - 0.05 ? '#000000' : '#ffffff'
+}
+
+function Lines({ lines, x, y, ...attrs }) {
+  return (
+    <text {...attrs} x={x} y={y} xmlSpace="preserve">
+      {lines.length === 1
+        ? lines[0]
+        : lines.map((line, i) => (
+            <tspan key={i} x={x} y={y + i * 18}>
+              {line}
+            </tspan>
+          ))}
+    </text>
+  )
+}
+
+function NodeBox({ n, selected, interactive, connecting, source, tones, index }) {
+  const { contentW: w, contentH: h, notes, tint } = n
+  const insetX = (n.w - w) / 2,
+    insetY = (n.h - h) / 2
+  const clip = 'sf-node-' + index
+  const titleX = n.shape === 'rounded' || n.shape === 'rect' ? 0 : Math.max(0, (w - n.titleWidth) / 2)
+  const strong = selected || source
+  const signalY = 50 + (notes.length ? notes.length * 20 + 15 : 0)
+  const color = strong ? tones.ink : tones.nodeLine
+  return (
+    <g
+      transform={`translate(${n.left} ${n.top})`}
+      className={'node' + (strong ? ' active' : '') + (connecting ? ' target' : '')}
+      data-state={n.id}
+      data-shape={n.shape}
+      data-initial={n.initial || undefined}
+      role={interactive ? 'button' : undefined}
+      aria-label={n.code + ' ' + n.name}
+    >
+      <title>
+        {[n.code + ' · ' + n.name, ...notes, ...n.outputs.map((sig) => sig.name + ' = ' + sig.value)].join(
+          '\n',
+        )}
+      </title>
+      {strong && (
+        <Outline
+          node={n}
+          expand={4.5}
+          stroke={color}
+          fill="none"
+          strokeWidth="3"
+          strokeOpacity={tint ? 0.4 : 0.18}
+        />
+      )}
+      <Outline
+        node={n}
+        className="node-base"
+        fill={h === 50 && tint ? tint : tones.panel}
+        stroke={tint || color}
+        strokeWidth={strong ? 2.2 : 1.25}
+      />
+      {h > 50 && (
+        <>
+          <defs>
+            <clipPath id={clip}>
+              <Outline node={n} />
+            </clipPath>
+          </defs>
+          <g clipPath={'url(#' + clip + ')'} pointerEvents="none">
+            {tint && <rect width={n.w} height={n.h} fill={tint} opacity=".06" />}
+            <rect width={n.w} height={insetY + 49.5} fill={tint || tones.nodeHeader} />
+            <path d={`M0 ${insetY + 49.5}h${n.w}`} stroke={tones.nodeRule} />
+          </g>
+          <Outline
+            node={n}
+            fill="none"
+            stroke={tint || color}
+            strokeWidth={strong ? 2.2 : 1.25}
+            pointerEvents="none"
+          />
+        </>
+      )}
+      {tint && (
+        <Outline
+          node={n}
+          fill="none"
+          stroke={tones.ink}
+          strokeOpacity={strong ? 0.75 : 0.42}
+          strokeWidth={strong ? 2.2 : 1.25}
+          pointerEvents="none"
+        />
+      )}
+      {n.shape === 'doubleCircle' && (
+        <Outline
+          node={n}
+          expand={-7}
+          fill="none"
+          stroke={tint ? tones.ink : color}
+          strokeOpacity={tint ? 0.7 : 1}
+          strokeWidth={strong ? 1.8 : 1.3}
+          pointerEvents="none"
+        />
+      )}
+      <g transform={`translate(${insetX} ${insetY})`}>
+        <g transform={`translate(${titleX} 0)`} fontFamily={mono} fill={tint ? titleColor(tint) : tones.ink}>
+          <text className="state-code" x="16" y="30.5" fontSize="15.5" fontWeight="600" opacity=".76">
+            {fitText(n.code, n.codeWidth, 15.5)}
+          </text>
+          <path d={`M${26 + n.codeWidth} 16v17`} stroke={tint ? titleColor(tint) : tones.ink} opacity=".24" />
+          <text className="state-name" x={37 + n.codeWidth} y="30.5" fontSize="16" fontWeight="700">
+            {fitText(n.name, w - 53 - n.codeWidth, 16)}
+          </text>
+        </g>
+        {notes.map((s, i) => (
+          <text key={i} x={16} y={73 + i * 20} fill={tones.soft} fontSize="13" xmlSpace="preserve">
+            {s}
+          </text>
+        ))}
+        {n.outputs.map((sig) => {
+          const value = sig.value,
+            high = value === '1'
+          const vw = sig.chipWidth
+          const multi = sig.lines.length > 1
+          return (
+            <g
+              key={sig.id}
+              className="output"
+              transform={`translate(0,${signalY + 4 + sig.y})`}
+              fontFamily={mono}
+            >
+              <title>{sig.name + ' = ' + value}</title>
+              <Lines lines={sig.names} x={16} y={15.5} fontSize={13.5} fill={tones.text} />
+              <rect
+                x={w - vw - 16}
+                y=".5"
+                width={vw}
+                height={sig.chipHeight}
+                rx="5"
+                fill={high ? tones.accent : tones.valueFill}
+              />
+              <Lines
+                lines={sig.lines}
+                x={multi ? w - vw - 9 : w - vw / 2 - 16}
+                y={15.5}
+                fontSize={13}
+                fontWeight={multi ? 500 : 600}
+                textAnchor={multi ? 'start' : 'middle'}
+                fill={high ? tones['on-accent'] : tones.text}
+              />
+            </g>
+          )
+        })}
+      </g>
+      {interactive && <Ports w={n.w} h={n.h} id={n.id} tones={tones} color={color} />}
+    </g>
+  )
+}
+
+function Ports({ w, h, id, tones, color }) {
+  return [
+    [0, h / 2],
+    [w, h / 2],
+    [w / 2, 0],
+    [w / 2, h],
+  ].map(([x, y], idx) => (
+    <g key={idx} className="port" data-port={id} data-side={['left', 'right', 'top', 'bottom'][idx]}>
+      <circle cx={x} cy={y} r="10" fill="transparent" />
+      <circle cx={x} cy={y} r="4.5" fill={tones.panel} stroke={color} strokeWidth="2" />
+    </g>
+  ))
+}
+
+function NoteBox({ n, active, interactive, tones }) {
+  if (!interactive && !n.text && (!n.border || n.border === 'none')) return null
+  const { w, h, padding, fontSize, lineHeight, align = 'left', border = 'none' } = n
+  const x = align === 'center' ? w / 2 : align === 'right' ? w - padding : padding
+  const anchor = align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start'
+  const framed = border !== 'none'
+  return (
+    <g
+      className={'note-box' + (active ? ' active' : '')}
+      data-text={n.id}
+      data-role="note"
+      role={interactive ? 'button' : undefined}
+      aria-label={(n.noteFor ? '状态备注 ' : '文本框 ') + n.text}
+      transform={`translate(${n.left} ${n.top})`}
+    >
+      <rect
+        className="note-base"
+        width={w}
+        height={h}
+        rx="3"
+        fill={framed ? tones.panel : 'transparent'}
+        stroke={framed ? tones.nodeLine : 'none'}
+        strokeWidth="1.3"
+        strokeDasharray={border === 'dashed' ? '6 4' : undefined}
+      />
+      {interactive && (
+        <rect
+          className="note-selection"
+          x="-3"
+          y="-3"
+          width={w + 6}
+          height={h + 6}
+          rx="5"
+          fill="none"
+          stroke={tones.ink}
+          strokeOpacity={active ? 0.85 : 0}
+          strokeWidth="1.3"
+          strokeDasharray="4 3"
+          pointerEvents="none"
+        />
+      )}
+      {(n.text || interactive) &&
+        n.lines.map((line, i) => (
+          <text
+            key={i}
+            x={x}
+            y={padding + (i + 0.5) * lineHeight + fontSize * 0.34}
+            textAnchor={anchor}
+            fontSize={fontSize}
+            fontWeight={n.bold ? 600 : 400}
+            fontFamily={sans}
+            xmlSpace="preserve"
+            fill={n.text ? tones.ink : tones.soft}
+          >
+            {line}
+          </text>
+        ))}
+    </g>
+  )
+}
+
+function GlobalBox({ n, active, interactive, connecting, tones }) {
+  const color = active ? tones.ink : tones.nodeLine
+  return (
+    <g
+      className={'global-box' + (active ? ' active' : '') + (connecting ? ' target' : '')}
+      data-text={n.id}
+      transform={`translate(${n.left} ${n.top})`}
+      role={interactive ? 'button' : undefined}
+      aria-label={'全局条件 ' + n.text}
+    >
+      <title>{n.text || '全局跳转条件'}</title>
+      {active && (
+        <rect
+          x="-4"
+          y="-4"
+          width={n.w + 8}
+          height={n.h + 8}
+          stroke={color}
+          strokeOpacity=".22"
+          strokeWidth="3"
+          fill="none"
+          rx="12"
+        />
+      )}
+      <rect
+        className="text-base"
+        width={n.w}
+        height={n.h}
+        rx="9"
+        strokeWidth={active ? 2 : 1.4}
+        strokeDasharray="6 4"
+        stroke={color}
+        fill={tones.panel}
+      />
+      <text x="16" y="25" fontSize="12" fontWeight="500" fill={tones.soft}>
+        全局条件
+      </text>
+      {n.lines.map((line, i) => (
+        <text
+          key={i}
+          x="16"
+          y={51 + i * 21}
+          fontSize="14"
+          fill={n.text ? tones.ink : tones.soft}
+          fontFamily={mono}
+          xmlSpace="preserve"
+        >
+          {line}
+        </text>
+      ))}
+      {interactive && <Ports w={n.w} h={n.h} id={n.id} tones={tones} color={color} />}
+    </g>
+  )
+}
+// While editing, move the selected label clear of the drag handles.
+function labelPoint(edge, nodes, zoom) {
+  const grips = [...edge.handles, ...edge.segments, edge.start, edge.end].filter(Boolean)
+  const r = 9 / Math.max(0.32, zoom)
+  const w = edge.labelWidth / 2
+  const h = edge.labelHeight / 2
+  const { x, y } = edge.mid
+  const offsets = [
+    { x: 0, y: 0 },
+    { x: 0, y: -h - 4 - r },
+    { x: 0, y: h + 4 + r },
+    { x: w + r + 5, y: 0 },
+    { x: -w - r - 5, y: 0 },
+    { x: w + r + 5, y: -h - 4 - r },
+    { x: -w - r - 5, y: h + 4 + r },
+    { x: w + r + 5, y: h + 4 + r },
+    { x: -w - r - 5, y: -h - 4 - r },
+  ]
+  for (const shift of offsets) {
+    const a = x + shift.x,
+      b = y + shift.y
+    if (grips.some((p) => Math.abs(p.x - a) < w + r && Math.abs(p.y - b) < h + r)) continue
+    if (nodes.some((n) => n.right > a - w && n.left < a + w && n.bottom > b - h && n.top < b + h)) continue
+    return { x: a, y: b }
+  }
+  return edge.mid
+}
+// Keep the measurement on its guide. Shift a conflicting condition only
+// during the drag, leaving the actual path and its stored label untouched.
+function besideMeasurement(point, width, height, measurement, nodes, zoom) {
+  const { x, y, scale } = measurement
+  const dx = (measurement.width * scale + width) / 2 + 5 / zoom
+  if (
+    !width ||
+    Math.abs(point.x - x) >= dx ||
+    Math.abs(point.y - y) >= height / 2 + (measurement.height * scale) / 2 + 2 / zoom
+  )
+    return point
+  const direction = point.x < x ? -1 : 1
+  const positions = [x + dx * direction, x - dx * direction]
+  const free = positions.find(
+    (cx) =>
+      !nodes.some(
+        (n) =>
+          n.left < cx + width / 2 &&
+          n.right > cx - width / 2 &&
+          n.top < point.y + height / 2 &&
+          n.bottom > point.y - height / 2,
+      ),
+  )
+  return { x: free ?? positions[0], y: point.y }
+}
+// Round, zero-length dashes are dots. Animate a single copy of the actual
+// route so bends, Béziers and loops need no per-frame JS or hit targets.
+function EdgeFlow({ edge, zoom }) {
+  const { points, start, end } = edge
+  // The control polygon is only a spacing estimate for curves. The browser
+  // measures the animation along the painted curve itself.
+  let length = 0
+  for (let i = 1; i < points.length; i++) {
+    length += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y)
+  }
+  if (!length) return null
+  const diameter = Math.max(3.5, Math.min(8, 6.6 * zoom)) / zoom
+  // Short, labelled transitions have very little exposed line on either
+  // side of the label. Reduce the interval so a dot stays visible.
+  const horizontal = Math.abs(end.x - start.x) > Math.abs(end.y - start.y)
+  const covered =
+    points.length === 2 && edge.labelWidth && !edge.wireMid
+      ? horizontal
+        ? edge.labelWidth
+        : edge.labelHeight
+      : 0
+  const gap = Math.max(18, diameter * 2.5, Math.min(164, length / 2, (length - covered) * 0.62))
+  return (
+    <path
+      className="edge-flow"
+      d={edge.path}
+      fill="none"
+      strokeLinecap="round"
+      strokeWidth={diameter}
+      strokeDasharray={'0 ' + gap}
+      style={{ '--flow-gap': gap + 'px', animationDuration: Math.max(0.8, gap / 70) + 's' }}
+      pointerEvents="none"
+      aria-hidden="true"
+    />
+  )
+}
+
+export function Drawing({
+  graph,
+  measurement,
+  selection,
+  zoom = 1,
+  connecting = false,
+  from = '',
+  interactive = true,
+  showFlow = false,
+  tones = live,
+}) {
+  const { edges, nodes } = graph
+  const selectedStates = new Set(idsOf(selection))
+  return (
+    <g fontFamily={sans}>
+      <defs>
+        {[tones.edge, tones.ink].map((color, i) => (
+          <marker
+            key={i}
+            id={'tip' + i}
+            markerUnits="userSpaceOnUse"
+            viewBox="0 0 12 12"
+            refX="10"
+            refY="6"
+            markerWidth="12"
+            markerHeight="12"
+            orient="auto-start-reverse"
+          >
+            <path d="M1 1.7Q.6 1 1.7 1L11 5.6Q11.8 6 11 6.4L1.7 11Q.6 11 1 10.3L2.4 6Z" fill={color} />
+          </marker>
+        ))}
+      </defs>
+      <Frames groups={graph.groups} selection={selection} tones={tones} interactive={interactive} />
+      {[...edges]
+        .sort((a, b) => a.labelHeight - b.labelHeight)
+        .map((e) => {
+          const highlight = selection?.kind === 'edge' && selection.id === e.id
+          const color = highlight ? tones.ink : tones.edge
+          const point = highlight ? labelPoint(e, nodes, zoom) : e.mid
+          const label = measurement
+            ? besideMeasurement(point, e.labelWidth, e.labelHeight, measurement, nodes, zoom)
+            : point
+          return (
+            <g
+              className={'edge' + (highlight ? ' active' : '')}
+              key={e.id}
+              data-edge={e.id}
+              role={interactive ? 'button' : undefined}
+              aria-label={[e.priority, e.text].filter(Boolean).join(' ') || '转移'}
+            >
+              {!!e.labelWidth && <title>{[e.priority, e.text && e.label].filter(Boolean).join(' ')}</title>}
+              <path
+                className="edge-line"
+                d={e.path}
+                fill="none"
+                stroke={color}
+                strokeDasharray={e.global ? '6 4' : undefined}
+                strokeWidth={highlight ? 2.7 : 1.8}
+                markerEnd={highlight ? 'url(#tip1)' : 'url(#tip0)'}
+              />
+              {interactive && showFlow && selectedStates.has(e.from) && <EdgeFlow edge={e} zoom={zoom} />}
+              {interactive &&
+                (e.segments.length ? (
+                  <SegmentTargets edge={e} zoom={zoom} active={highlight} />
+                ) : (
+                  <path d={e.path} fill="none" stroke="transparent" strokeWidth="16" />
+                ))}
+              {e.wireMid && (
+                <path
+                  className="label-leader"
+                  d={`M${e.wireMid.x} ${e.wireMid.y} L${label.x} ${label.y}`}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={1}
+                  strokeDasharray="3 3"
+                  opacity=".65"
+                  pointerEvents="none"
+                />
+              )}
+              {!!e.labelWidth && (
+                <g transform={`translate(${label.x} ${label.y})`}>
+                  <rect
+                    className="edge-bg"
+                    x={-e.labelWidth / 2}
+                    y={-e.labelHeight / 2}
+                    width={e.labelWidth}
+                    height={e.labelHeight}
+                    rx="6.5"
+                    fill={highlight ? tones.accent : tones.labelFill}
+                    stroke={highlight ? tones.accent : tones.labelLine}
+                    strokeWidth="1"
+                  />
+                  {e.priority && (
+                    <text
+                      className="edge-priority"
+                      x={-e.tw / 2}
+                      y="4"
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="700"
+                      fontFamily={mono}
+                      fill={highlight ? tones['on-accent'] : tones.soft}
+                    >
+                      {e.priority}
+                    </text>
+                  )}
+                  {e.priority && e.text && (
+                    <path
+                      d={`M${e.pw - e.labelWidth / 2} ${5 - e.labelHeight / 2}v${e.labelHeight - 10}`}
+                      stroke={highlight ? tones['on-accent'] : tones.labelLine}
+                    />
+                  )}
+                  {e.text && (
+                    <Lines
+                      lines={e.lines}
+                      className="edge-condition"
+                      x={e.lines.length === 1 ? e.pw / 2 : e.pw - e.labelWidth / 2 + 8.5}
+                      y={16.3 - e.labelHeight / 2}
+                      textAnchor={e.lines.length === 1 ? 'middle' : 'start'}
+                      fontSize={13}
+                      fontFamily={mono}
+                      fill={highlight ? tones['on-accent'] : tones.text}
+                    />
+                  )}
+                </g>
+              )}
+            </g>
+          )
+        })}
+      {nodes.map((n, index) =>
+        n.role === 'note' ? (
+          <NoteBox
+            key={n.id}
+            n={n}
+            active={selection?.kind === 'text' && selection.id === n.id}
+            interactive={interactive}
+            tones={tones}
+          />
+        ) : n.kind === 'text' ? (
+          <GlobalBox
+            key={n.id}
+            n={n}
+            active={from === n.id || (selection?.kind === 'text' && selection.id === n.id)}
+            interactive={interactive}
+            connecting={connecting}
+            tones={tones}
+          />
+        ) : (
+          <NodeBox
+            key={n.id}
+            index={index}
+            n={n}
+            tones={tones}
+            selected={selectedStates.has(n.id)}
+            source={from === n.id}
+            connecting={connecting}
+            interactive={interactive}
+          />
+        ),
+      )}
+    </g>
+  )
+}
+
+export async function exportDiagram(graph, name, type) {
+  const b = graph.bounds,
+    w = Math.ceil(b.width + 100),
+    h = Math.ceil(b.height + 100)
+  const css = getComputedStyle(document.documentElement)
+  const tones = Object.fromEntries(tokens.map((k) => [k, css.getPropertyValue('--' + k).trim()]))
+  const markup = renderToStaticMarkup(
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={w}
+      height={h}
+      viewBox={`${b.left - 50} ${b.top - 50} ${w} ${h}`}
+    >
+      <rect x={b.left - 50} y={b.top - 50} width={w} height={h} fill={tones.canvas} />
+      <Drawing graph={graph} interactive={false} tones={tones} />
+    </svg>,
+  )
+  const file = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' })
+  if (type === 'svg') return download(file, name + '.svg')
+  const image = new Image(),
+    url = URL.createObjectURL(file)
+  try {
+    image.src = url
+    await image.decode()
+    const el = document.createElement('canvas'),
+      scale = Math.min(2, 9500 / Math.max(w, h))
+    el.width = Math.ceil(w * scale)
+    el.height = Math.ceil(h * scale)
+    el.getContext('2d').drawImage(image, 0, 0, el.width, el.height)
+    const png = await new Promise((r) => el.toBlob(r, 'image/png'))
+    if (!png) throw Error('图片导出失败，请尝试 SVG 格式')
+    download(png, name + '.png')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}

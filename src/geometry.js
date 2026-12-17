@@ -1,0 +1,519 @@
+import { routeAnchor } from './outline.js'
+import { outlineSize } from './shapes.js'
+import { edgePath } from './paths.js'
+import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.js'
+import { pinAt, pinnedPoint, nearestState } from './anchors.js'
+import { clamp, defaultShape, defaultVerticalGap } from './model.js'
+import { transitionPriorities } from './priorities.js'
+import { placeLabels } from './labels.js'
+export const mono = '"SFMono-Regular", Consolas, "Liberation Mono", monospace'
+export const sans =
+  'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
+const ctx = document.createElement('canvas').getContext('2d')
+const measure = (s, size, font = mono) => {
+  ctx.font = size + 'px ' + font
+  return ctx.measureText(s).width
+}
+export function fitText(s, width, size, font = mono) {
+  if (measure(s, size, font) <= width) return s
+  const arr = Array.from(s)
+  let low = 0,
+    high = arr.length
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if (measure(arr.slice(0, mid).join('') + '…', size, font) > width) high = mid - 1
+    else low = mid
+  }
+  return arr.slice(0, low).join('') + '…'
+}
+
+// Preserve explicit blank lines and indentation. Wrap long expressions at
+// whitespace if possible and split unbroken identifiers only when necessary.
+function wrap(value, width, size, font = mono) {
+  ctx.font = size + 'px ' + font
+  const lines = []
+  for (const line of value.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n')) {
+    if (ctx.measureText(line).width <= width) {
+      lines.push(line)
+      continue
+    }
+    let current = ''
+    for (const ch of line) {
+      if (current && ctx.measureText(current + ch).width > width) {
+        const space = current.lastIndexOf(' ') + 1
+        const cut = space > current.length * 0.55 && current.slice(0, space).trim() ? space : current.length
+        lines.push(current.slice(0, cut))
+        current = current.slice(cut)
+      }
+      current += ch
+    }
+    lines.push(current)
+  }
+  return lines
+}
+function widest(value, size) {
+  return value
+    .replace(/\t/g, '    ')
+    .split(/\r?\n/)
+    .reduce((w, line) => Math.max(w, measure(line, size)), 0)
+}
+function noteRect(box) {
+  const fontSize = box.fontSize ?? 16
+  const w = box.width ?? 224
+  const lineHeight = Math.ceil(fontSize * 1.45)
+  const lines = []
+  ctx.font = (box.bold ? '600 ' : '400 ') + fontSize + 'px ' + sans
+  const padding = 12
+  for (const paragraph of (box.text || '双击编辑文本').split('\n')) {
+    let line = ''
+    for (const ch of paragraph) {
+      if (line && ctx.measureText(line + ch).width > w - 2 * padding) {
+        lines.push(line)
+        line = ''
+      }
+      line += ch
+    }
+    lines.push(line)
+  }
+  const h = lines.length * lineHeight + padding * 2
+  return {
+    ...box,
+    kind: 'text',
+    w,
+    h,
+    fontSize,
+    padding,
+    lines,
+    lineHeight,
+    left: box.x - w / 2,
+    right: box.x + w / 2,
+    top: box.y - h / 2,
+    bottom: box.y + h / 2,
+  }
+}
+
+export function nodeRects(doc) {
+  const signals = doc.signals.filter((s) => doc.visible.includes(s.id))
+  const signalWidth = Math.max(0, ...signals.map((s) => measure(s.name, 13.5)))
+  const outside = new Set(doc.texts?.map((t) => t.noteFor))
+  const states = doc.states.map((s) => {
+    const initial = doc.initial === s.id
+    const outputs = signals
+      .filter((sig) => !s.hiddenSignals?.includes(sig.id))
+      .map((sig) => ({ ...sig, value: s.values[sig.id] ?? sig.defaultValue }))
+    const valueWidth = Math.max(28, ...outputs.map((o) => Math.min(196, Math.ceil(widest(o.value, 13)) + 18)))
+    const contentW = Math.min(
+      340,
+      Math.max(
+        206,
+        Math.ceil(measure(s.code, 16) + measure(s.name, 16) + 67),
+        Math.ceil(signalWidth + valueWidth + 52),
+      ),
+    )
+    const codeWidth = Math.min(Math.ceil(measure(s.code, 16)) + 3, Math.floor((contentW - 48) * 0.48))
+    const notes =
+      s.note && !outside.has(s.id) && doc.showNotes && !doc.hiddenNotes.includes(s.id)
+        ? wrap(s.note, contentW - 32, 13, sans)
+        : []
+    let outputHeight = 0
+    for (const output of outputs) {
+      const binary = output.value === '1' || output.value === '0'
+      output.chipWidth = binary ? 28 : valueWidth
+      output.lines = wrap(output.value, output.chipWidth - 14, 13)
+      output.names = wrap(output.name, contentW - output.chipWidth - 44, 13.5)
+      output.y = outputHeight
+      output.chipHeight = 21 + (output.lines.length - 1) * 18
+      outputHeight += 28 + (Math.max(output.lines.length, output.names.length) - 1) * 18
+    }
+    const contentH = 50 + (notes.length ? notes.length * 20 + 15 : 0) + (outputs.length ? outputHeight + 14 : 0)
+    const titleWidth = codeWidth + 53 + Math.ceil(measure(s.name, 16))
+    const compactCircle = contentH === 50 && (s.shape === 'circle' || s.shape === 'doubleCircle')
+    const outline = outlineSize(
+      s.shape || defaultShape,
+      compactCircle ? Math.min(contentW, Math.max(124, titleWidth + 6)) : contentW,
+      contentH,
+    )
+    const { w, h } = outline
+    return {
+      ...s,
+      ...outline,
+      titleWidth,
+      initial,
+      outputs,
+      notes,
+      codeWidth,
+      left: s.x - w / 2,
+      right: s.x + w / 2,
+      top: s.y - h / 2,
+      bottom: s.y + h / 2,
+    }
+  })
+  const texts = (doc.texts || []).map((box) => {
+    if (box.role === 'note') {
+      const rect = noteRect(box)
+      if (box.noteFor) rect.hidden = !doc.showNotes || doc.hiddenNotes.includes(box.noteFor)
+      return rect
+    }
+    const w = 224
+    const lines = wrap(box.text || '输入全局跳转条件', w - 32, 14)
+    const h = 54 + lines.length * 21
+    return { ...box, kind: 'text', w, h, lines }
+  })
+  return [...states, ...texts]
+}
+const P = (x, y) => ({ x, y })
+function routeEdge(edge, a, b, nodes, index, total, lanes, labelWidth) {
+  // Decide the side before projecting onto a non-rectangular outline.
+  // The closest bounding-box side may differ near a curved or sloped corner.
+  function ends(axis, source, target, m, n) {
+    const side = (d) => (axis === 'x' ? (d < 0 ? 'left' : 'right') : d < 0 ? 'top' : 'bottom')
+    const startPort = side(source),
+      endPort = side(target)
+    const start = routeAnchor(a, startPort, m)
+    const end = routeAnchor(b, endPort, n, 3)
+    return { start, end, startPort, endPort }
+  }
+  const dx = b.x - a.x,
+    dy = b.y - a.y
+  const sx = dx < 0 ? -1 : 1,
+    sy = dy < 0 ? -1 : 1
+  const offset = index - (total - 1) / 2
+  const route = edge.route || 'auto'
+  if (a.id === b.id) {
+    const down = route === 'below'
+    const bulge = (down ? 1 : -1) * (65 + index * 44),
+      y = down ? a.bottom : a.top
+    const direction = down ? 1 : -1
+    const endpoints = ends('y', direction, direction, a.x + 41, a.x - 41)
+    const { start, end } = endpoints
+    return { ...endpoints, via: [P(start.x, y + bulge), P(end.x, y + bulge)], mid: P(a.x, y + bulge) }
+  }
+  const ygap = Math.abs(dy) - (a.h + b.h) / 2
+  const xgap = Math.abs(dx) - (a.w + b.w) / 2
+  const vertical =
+    route === 'vertical' ||
+    (route !== 'horizontal' && (ygap > 40 ? Math.abs(dy) > Math.abs(dx) * 0.65 : xgap < 0 && ygap > xgap))
+  let outer = ['below', 'above', 'left', 'right'].includes(route) ? route : null
+  if (!outer && route === 'auto') {
+    const between = nodes.filter(
+      (n) => n !== a && n !== b && Math.min(a.x, b.x) < n.x && n.x < Math.max(a.x, b.x),
+    )
+    if (Math.abs(dy) < 12 && between.some((n) => a.y > n.top - 12 && a.y < n.bottom + 12)) {
+      outer = a.y <= nodes.reduce((m, n) => m + n.y, 0) / nodes.length ? 'above' : 'below'
+    }
+    if (
+      Math.abs(dx) < 12 &&
+      nodes.some(
+        (n) =>
+          n !== a &&
+          n !== b &&
+          Math.min(a.y, b.y) < n.y &&
+          n.y < Math.max(a.y, b.y) &&
+          a.x > n.left &&
+          a.x < n.right,
+      )
+    ) {
+      const avg = nodes.reduce((m, n) => m + n.x, 0) / nodes.length
+      // Avoid routing a bypass through a global condition next to either endpoint.
+      const available = (side) => {
+        const behindText = nodes.some(
+          (n) =>
+            n.kind === 'text' &&
+            (side === 'right' ? n.left > a.right : n.right < a.left) &&
+            [a, b].some((endpoint) => n.top < endpoint.bottom && n.bottom > endpoint.top),
+        )
+        if (behindText) return Infinity
+        return lanes[side].filter((l) => l.bottom >= Math.min(a.y, b.y) && l.top <= Math.max(a.y, b.y)).length
+      }
+      outer = nodes.every((n) => n.kind === 'text' || Math.abs(n.x - a.x) < 12)
+        ? available('right') < available('left')
+          ? 'right'
+          : 'left'
+        : a.x <= avg
+          ? 'left'
+          : 'right'
+    }
+  }
+  // A diagonal spanning several rows can run through a card in either
+  // column. Use the open gutter and put the label between the target row
+  // and its neighbour, clear of the horizontal transition across that row.
+  if (!outer && route === 'auto' && xgap > 56 && ygap > 40) {
+    const endpoints = ends('x', sx, -sx, a.y + 21 * sy, b.y - 21 * sy)
+    const { start, end } = endpoints
+    const x = (start.x + end.x) / 2 + offset * 22
+    const middle = nodes.filter(
+      (n) => n !== a && n !== b && n.y > Math.min(a.y, b.y) && n.y < Math.max(a.y, b.y),
+    )
+    const blocked = middle.some((n) => Math.abs(n.x - a.x) < 12 || Math.abs(n.x - b.x) < 12)
+    if (blocked && middle.every((n) => x < n.left - 10 || x > n.right + 10)) {
+      const gap = Math.min(...middle.map((n) => sy * (b.y - n.y) - (b.h + n.h) / 2))
+      const y = gap >= 30 ? b.y - (sy * (b.h + gap)) / 2 : (start.y + end.y) / 2
+      return { ...endpoints, via: [P(x, start.y), P(x, end.y)], mid: P(x, y) }
+    }
+  }
+  if (outer === 'above' || outer === 'below') {
+    const s = outer === 'above' ? -1 : 1
+    const x1 = a.x,
+      x2 = b.x + clamp(sx * (Math.abs(dy) > 50 ? 56 : 0), -70, 70)
+    const endpoints = ends('y', s, s, x1, x2)
+    const other = nodes.filter((n) => n.right >= Math.min(x1, x2) && n.left <= Math.max(x1, x2))
+    const y = s * (Math.max(...other.map((n) => s * n.y + n.h / 2)) + 66 + index * 35)
+    return { ...endpoints, via: [P(endpoints.start.x, y), P(endpoints.end.x, y)], mid: P((x1 + x2) / 2, y) }
+  }
+  if (outer) {
+    const s = outer === 'left' ? -1 : 1
+    const top = Math.min(a.y, b.y),
+      bottom = Math.max(a.y, b.y)
+    const occupied = lanes[outer].filter((l) => l.bottom >= top && l.top <= bottom)
+    const base = Math.max(
+      ...nodes.filter((n) => n.bottom >= top && n.top <= bottom).map((n) => s * n.x + n.w / 2),
+    )
+    const spacing = Math.max(76, labelWidth / 2 + 24)
+    let distance = base + spacing
+    for (const lane of occupied)
+      distance = Math.max(distance, lane.distance + Math.max(46, (lane.width + labelWidth) / 2 + 14))
+    const x = s * distance
+    const offset = clamp(occupied.length * 13, 0, 32)
+    const endpoints = ends(
+      'x',
+      s,
+      s,
+      a.y + Math.min(a.h / 2 - 12, 12 + offset),
+      b.y - Math.min(b.h / 2 - 12, 12 + offset),
+    )
+    lanes[outer].push({ top, bottom, distance, width: labelWidth })
+    return { ...endpoints, via: [P(x, endpoints.start.y), P(x, endpoints.end.y)] }
+  }
+  if (vertical) {
+    // Keep diagonal branches clear of the central transition label.
+    const limit = total === 1 ? 62 : 48
+    const shift = clamp(dx * 0.22, -limit, limit),
+      gap = Math.min(112, (Math.min(a.w, b.w) - 68) / Math.max(total - 1, 1))
+    return ends('y', sy, -sy, a.x + shift + offset * gap, b.x - shift + offset * gap)
+  }
+  const gap = Math.min(56, (Math.min(a.h, b.h) - 26) / Math.max(total - 1, 1))
+  const shift = clamp(dy * 0.2, -20, 20)
+  return ends('x', sx, -sx, a.y + shift + offset * gap, b.y - shift + offset * gap)
+}
+
+// An absent anchor belongs to a legacy or newly placed box. Explicit null
+// means the user chose free mode and must survive future loads and edits.
+export function prepareFrames(doc) {
+  const texts = doc.texts || []
+  const missingFrame = doc.states.some((s) => !s.frame)
+  if (!missingFrame && texts.every((t) => t.frame && (t.anchor !== undefined || !doc.states.length))) return doc
+  const nodes = positioned(nodeRects(doc), doc.verticalGap)
+  const states = nodes.slice(0, doc.states.length)
+  const reference = doc.states.map((s, i) => ({ ...s, ...(s.frame ?? states[i]) }))
+  const targets = new Map()
+  for (const edge of doc.transitions) if (!targets.has(edge.from)) targets.set(edge.from, edge.to)
+  const boxes = texts.map((t, i) => {
+    const n = nodes[states.length + i]
+    const item = t.frame ? t : { ...t, frame: { w: n.w, h: n.h } }
+    if (item.anchor !== undefined || !states.length) return item
+    const candidates = t.frame ? reference : states
+    const preferred = t.noteFor || targets.get(t.id)
+    const target = candidates.find((s) => s.id === preferred) || nearestState(candidates, n)
+    return { ...item, anchor: pinAt({ ...n, ...item.frame }, target) }
+  })
+  const next = { ...doc, texts: boxes }
+  return missingFrame
+    ? recordPositions(
+        next,
+        nodes.filter((n) => n.kind !== 'text'),
+      )
+    : next
+}
+
+// Place annotations only after resolving the state rows and any in-progress
+// drag. This keeps previews, committed moves and exports on the same geometry.
+export function placedNodes(doc, drag = null) {
+  const nodes = positioned(nodeRects(doc), doc.verticalGap)
+  const lookup = new Map(nodes.map((n) => [n.id, n]))
+  for (const n of nodes) {
+    const move = drag?.positions?.get(n.id) ?? (n.id === drag?.id ? drag : null)
+    const state = lookup.get(n.anchor?.id)
+    const point = move ?? (state ? pinnedPoint(n, state) : n)
+    if (point === n && n.kind !== 'text') continue
+    n.x = point.x
+    n.y = point.y
+    n.left = n.x - n.w / 2
+    n.right = n.x + n.w / 2
+    n.top = n.y - n.h / 2
+    n.bottom = n.y + n.h / 2
+  }
+  return nodes
+}
+
+export function graphOf(doc, drag = null) {
+  const nodes = placedNodes(doc, drag).filter((n) => !n.hidden)
+  const dividers = dividersOf(
+    nodes,
+    !!drag && nodes.some((n) => n.kind !== 'text' && drag.positions?.has(n.id)),
+  )
+  const obstacles = nodes.filter((n) => n.role !== 'note')
+  const lookup = new Map(nodes.map((n) => [n.id, n]))
+  const groups = []
+  for (const group of doc.groups || []) {
+    const members = group.ids.map((id) => lookup.get(id)).filter(Boolean)
+    if (!members.length) continue
+    const left = Math.min(...members.map((n) => n.left)) - 18
+    const right = Math.max(...members.map((n) => n.right)) + 18
+    const top = Math.min(...members.map((n) => n.top)) - 42
+    const bottom = Math.max(...members.map((n) => n.bottom)) + 18
+    groups.push({
+      ...group,
+      left,
+      right,
+      top,
+      bottom,
+      x: (left + right) / 2,
+      y: (top + bottom) / 2,
+      w: right - left,
+      h: bottom - top,
+    })
+  }
+  const parallel = new Map()
+  doc.transitions.forEach((e) => {
+    const key = [e.from, e.to].sort().join('/')
+    if (!parallel.has(key)) parallel.set(key, [])
+    parallel.get(key).push(e)
+  })
+  const priorities = doc.showPriorities === false ? null : transitionPriorities(doc)
+  const lanes = { left: [], right: [] }
+  const edges = doc.transitions.map((e) => {
+    const group = parallel.get([e.from, e.to].sort().join('/'))
+    const a = lookup.get(e.from),
+      b = lookup.get(e.to)
+    const priority = priorities?.get(e.id).label ?? ''
+    const text = doc.showLabels === false ? '' : e.label
+    const pw = priority ? Math.ceil(measure(priority, 12)) + 16 : 0
+    const room = Math.abs(a.x - b.x) - (a.w + b.w) / 2
+    const horizontal = room > 0 && Math.abs(a.y - b.y) < (a.h + b.h) / 2
+    const gapY = Math.abs(a.y - b.y) - (a.h + b.h) / 2
+    const available = horizontal ? clamp(room - pw - 35, 88, 340) : 314
+    let lines = text ? wrap(text, available, 13) : []
+    // Prefer a slightly wider label over pushing a long expression away
+    // from a short vertical connection. Keep room for the arrow tip.
+    if (!horizontal && gapY > 0 && lines.length > 2) {
+      for (const width of [388, 464]) {
+        if (lines.length * 18 + 6 <= gapY - 18) break
+        const wider = wrap(text, width, 13)
+        if (wider.length < lines.length) lines = wider
+      }
+    } else if (lines.length > 8 && available < 300) lines = wrap(text, 320, 13)
+    const tw = text ? Math.ceil(Math.max(...lines.map((line) => measure(line, 13)))) + 17 : 0
+    const labelHeight = 24 + Math.max(0, lines.length - 1) * 18
+    const labelWidth = pw + tw
+    const automatic = routeEdge(e, a, b, obstacles, group.indexOf(e), group.length, lanes, labelWidth)
+    const result = edgePath(e, a, b, automatic, obstacles)
+    return {
+      ...e,
+      ...result,
+      text,
+      lines,
+      priority,
+      pw,
+      tw,
+      labelWidth,
+      labelHeight,
+      global: a.kind === 'text',
+    }
+  })
+  placeLabels(edges, nodes)
+  let left = Infinity,
+    right = -Infinity,
+    top = Infinity,
+    bottom = -Infinity
+  const add = ({ x, y }, w = 0, h = 0) => {
+    left = Math.min(left, x - w / 2)
+    top = Math.min(top, y - h / 2)
+    right = Math.max(right, x + w / 2)
+    bottom = Math.max(bottom, y + h / 2)
+  }
+  nodes.forEach((n) => add(n, n.w, n.h))
+  groups.forEach((g) => add(g, g.w, g.h))
+  edges.forEach((e) => {
+    e.points.forEach((p) => add(p))
+    if (e.labelWidth) add(e.mid, e.labelWidth, e.labelHeight)
+  })
+  if (!nodes.length) add(P(0, 0), 360, 240)
+  return {
+    nodes,
+    edges,
+    groups,
+    dividers,
+    bounds: {
+      left,
+      right,
+      top,
+      bottom,
+      width: right - left,
+      height: bottom - top,
+      x: (left + right) / 2,
+      y: (top + bottom) / 2,
+    },
+  }
+}
+
+// Keep the first row fixed. Translate each subsequent block as a whole,
+// measuring the gap from its current top to the preceding block's bottom.
+export function applyVerticalGap(doc, verticalGap) {
+  const nodes = placedNodes(doc)
+  let previousBottom
+  let changed = false
+  for (const block of stateBlocks(nodes)) {
+    const dy = previousBottom === undefined ? 0 : previousBottom + verticalGap - block.top
+    if (Math.abs(dy) > 1e-7) {
+      changed = true
+      for (const n of block.members) n.y += dy
+    }
+    previousBottom = block.bottom + dy
+  }
+  const next = verticalGap === doc.verticalGap ? doc : { ...doc, verticalGap }
+  return changed ? recordPositions(next, nodes) : next
+}
+
+export function layoutStates(doc) {
+  if (!doc.states.length) return doc
+  const all = nodeRects(doc)
+  const nodes = all.filter((n) => n.kind !== 'text')
+  const outgoing = new Map(nodes.map((n) => [n.id, []]))
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const order = new Map(nodes.map((n, i) => [n.id, i]))
+  for (const e of doc.transitions) outgoing.get(e.from)?.push(e.to)
+  // Traverse forward branches in state list order. Changing transition
+  // priority must not reorder cards or affect the stored transitions.
+  for (const targets of outgoing.values()) targets.sort((a, b) => order.get(a) - order.get(b))
+  // In a single column, leave room when
+  // pinned text is directly above or below a card in the new column.
+  const clearance = new Map()
+  const column = Math.max(...nodes.map((n) => n.w))
+  for (const t of all) {
+    if (!t.anchor || t.hidden) continue
+    const n = byId.get(t.anchor.id)
+    const p = pinnedPoint(t, n)
+    if (Math.abs(p.x - n.x) >= (column + t.w) / 2) continue
+    const pad = clearance.get(n.id) || { above: 0, below: 0 }
+    pad.above = Math.max(pad.above, n.y - p.y + (t.h - n.h) / 2)
+    pad.below = Math.max(pad.below, p.y - n.y + (t.h - n.h) / 2)
+    clearance.set(n.id, pad)
+  }
+  const visited = new Set()
+  const todo = nodes.map((n) => n.id).reverse()
+  if (!doc.useStateOrder) todo.push(doc.initial)
+  let y = 0
+  while (todo.length) {
+    const id = todo.pop()
+    if (visited.has(id)) continue
+    visited.add(id)
+    const n = byId.get(id)
+    const pad = clearance.get(id)
+    n.x = 0
+    n.y = y + (pad?.above || 0) + n.h / 2
+    y = n.y + n.h / 2 + (pad?.below || 0) + (doc.verticalGap ?? defaultVerticalGap)
+    if (!doc.useStateOrder)
+      for (let i = outgoing.get(id).length - 1; i >= 0; i--) todo.push(outgoing.get(id)[i])
+  }
+  return recordPositions({ ...doc, transitions: doc.transitions.map((e) => ({ ...e, route: 'auto' })) }, all)
+}

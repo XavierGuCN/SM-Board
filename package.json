@@ -1,0 +1,29 @@
+{
+  "name": "sm-board",
+  "version": "1.0.0",
+  "description": "状态机转移图与输出信号编辑器",
+  "scripts": {
+    "test": "playwright test",
+    "build": "vite build && node scripts/package-source.mjs",
+    "dev": "vite --host 0.0.0.0 --port 3000 --strictPort",
+    "preview": "vite preview --host 0.0.0.0 --port 3000 --strictPort",
+    "start": "node scripts/serve.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "lucide-react": "^1.93.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "fflate": "^0.8.4",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

@@ -1,0 +1,205 @@
+import React from 'react'
+import { fitText, mono, sans } from './geometry'
+import { idsOf } from './editing'
+
+// Draw the group outline behind transitions so crossing lines and their labels
+// remain clickable. Only the header and border act as the drag target.
+export function Frames({ groups, selection, tones, interactive }) {
+  const ids = new Set(idsOf(selection))
+  return (groups || []).map((g) => {
+    const active = g.ids.every((id) => ids.has(id))
+    const color = active ? tones.ink : tones.soft
+    const r = { width: g.w, height: g.h, rx: 14 }
+    return (
+      <g
+        key={g.id}
+        data-group={g.id}
+        className={'group-frame' + (active ? ' active' : '')}
+        transform={`translate(${g.left} ${g.top})`}
+        role={interactive ? 'button' : undefined}
+        aria-label={'分组 ' + g.name}
+      >
+        <title>{g.name}</title>
+        <rect
+          {...r}
+          fill={tones.soft}
+          fillOpacity={active ? 0.055 : 0.025}
+          stroke={color}
+          strokeWidth={active ? 1.8 : 1.2}
+          strokeOpacity={active ? 1 : 0.68}
+          strokeDasharray="7 5"
+          pointerEvents="none"
+        />
+        {interactive && (
+          <>
+            <rect {...r} stroke="transparent" strokeWidth="12" fill="none" />
+            <rect width={g.w} height="34" fill="transparent" />
+          </>
+        )}
+        <text x="17" y="24" fontWeight="600" fontSize="14" fill={color}>
+          {fitText(g.name, g.w - 77, 14, sans)}
+        </text>
+        <text x={g.w - 16} y="24" textAnchor="end" fontSize="12" fill={color}>
+          {g.ids.length} 个状态
+        </text>
+      </g>
+    )
+  })
+}
+
+function Handle({ p, kind, index = 0, z, title, adjacent }) {
+  // Keep the endpoint hit area away from the middle of a short segment.
+  const unit = 1 / Math.max(0.32, z)
+  const size = adjacent ? Math.max(unit * 0.56, Math.min(unit, adjacent.length / 29)) : unit
+  const endpoint = kind === 'from' || kind === 'to'
+  return (
+    <g
+      data-grip={kind}
+      data-index={index}
+      aria-label={title}
+      className={'edge-grip ' + kind}
+      transform={`translate(${p.x} ${p.y}) scale(${size})`}
+    >
+      <title>{title}</title>
+      <circle r={endpoint ? 11 : 9} fill="transparent" />
+      <circle r={endpoint ? 6 : 4.8} fill="var(--panel)" stroke="var(--ink)" strokeWidth="1.8" />
+      {kind === 'to' && <circle r="2.7" fill="var(--ink)" />}
+    </g>
+  )
+}
+export function EdgeEditor({ edge: e, z }) {
+  if (!e?.start || !e.end) return null
+  const curve = e.handles.length === 2
+  return (
+    <g data-editor={e.id}>
+      {curve &&
+        e.handles.map((p, i) => {
+          const a = i === 0 ? e.start : e.end
+          return (
+            <path
+              key={i}
+              d={`M${a.x} ${a.y}L${p.x} ${p.y}`}
+              stroke="var(--soft)"
+              strokeWidth={1 / z}
+              strokeDasharray={`${4 / z} ${3 / z}`}
+              pointerEvents="none"
+            />
+          )
+        })}
+      {curve &&
+        e.handles.map((p, i) => (
+          <Handle key={i} kind="control" index={i} p={p} z={z} title={'曲线控制点 ' + (i + 1)} />
+        ))}
+      <Handle p={e.start} adjacent={e.segments[0]} kind="from" z={z} title="拖动起点" />
+      <Handle p={e.end} adjacent={e.segments.at(-1)} kind="to" z={z} title="拖动终点" />
+    </g>
+  )
+}
+
+// The full stroke is draggable. The small bars only hint at its orientation.
+export function SegmentTargets({ edge, zoom, active }) {
+  const scale = 1 / Math.max(zoom, 0.35)
+  return edge.segments.map(({ x, y, length, axis }, i) => {
+    const a = edge.points[i],
+      b = edge.points[i + 1]
+    const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
+    const halfWidth = Math.min(6, length * zoom * 0.2)
+    const title = axis === 'h' ? '上下拖动水平线段' : '左右拖动竖直线段'
+    return (
+      <g
+        key={i}
+        data-grip="segment"
+        data-index={i}
+        data-axis={axis}
+        className={'segment-target ' + axis}
+        aria-label={title}
+        transform={`translate(${x} ${y}) rotate(${angle})`}
+      >
+        <title>{title}</title>
+        <rect
+          className="segment-hit"
+          x={-length / 2}
+          y={-7 * scale}
+          width={length}
+          height={14 * scale}
+          rx={3 * scale}
+          fill="var(--ink)"
+          fillOpacity="0"
+        />
+        {active && length * zoom >= 17 && (
+          <rect
+            transform={'scale(' + scale + ')'}
+            x={-halfWidth}
+            y="-2.5"
+            width={halfWidth * 2}
+            height="5"
+            rx="2"
+            fill="var(--panel)"
+            stroke="var(--ink)"
+            strokeWidth="1.45"
+            pointerEvents="none"
+          />
+        )}
+      </g>
+    )
+  })
+}
+
+// Guide endpoints coincide with the two facing edges, regardless of zoom.
+export function AlignmentGuides({ guides, zoom }) {
+  const { top, bottom } = guides
+  return (
+    <g
+      data-snap-reference={guides.reference}
+      data-snap-moving={guides.moving}
+      pointerEvents="none"
+      aria-hidden="true"
+    >
+      {guides.lines.map(({ key, x, active }) => {
+        const r = 4 / zoom
+        const inset = 0.75 / zoom
+        return (
+          <g
+            key={key}
+            stroke={active ? 'var(--ink)' : 'var(--soft)'}
+            strokeWidth={(active ? 1.5 : 1) / zoom}
+            opacity={active ? 0.95 : 0.65}
+          >
+            <line
+              data-guide={key}
+              data-active={active}
+              x1={x}
+              x2={x}
+              y1={top}
+              y2={bottom}
+              strokeDasharray={active ? undefined : `${5 / zoom} ${4 / zoom}`}
+            />
+            {active && bottom - top > 4 * inset && (
+              <path d={`M${x - r},${top + inset}h${2 * r} M${x - r},${bottom - inset}h${2 * r}`} />
+            )}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+export function GapLabel({ measurement }) {
+  const { x, y, width, height, gap, label, scale } = measurement
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`} pointerEvents="none" aria-hidden="true">
+      <rect x={-width / 2} y={-height / 2} width={width} height={height} rx="4" fill="var(--accent)" />
+      <text
+        data-snap-distance={gap}
+        textAnchor="middle"
+        y="3.8"
+        fontFamily={mono}
+        fontWeight="600"
+        fontSize="11.5"
+        fill="var(--on-accent)"
+      >
+        {label}
+      </text>
+    </g>
+  )
+}

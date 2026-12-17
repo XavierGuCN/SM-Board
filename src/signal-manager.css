@@ -1,0 +1,568 @@
+.sm-dialog {
+  --sm-code: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(940px, 94vw);
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--panel);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+.sm-dialog.sm-compact {
+  width: min(458px, 94vw);
+}
+.sm-dialog::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+}
+.sm-dialog * {
+  box-sizing: border-box;
+}
+.sm-dialog :is(h2, p) {
+  margin: 0;
+}
+.sm-dialog :is(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  min-width: 0;
+}
+.sm-dialog button,
+.sm-preset select {
+  cursor: pointer;
+}
+.sm-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.sm-dialog button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.sm-dialog button:active {
+  filter: brightness(0.9);
+}
+.sm-dialog svg {
+  flex: none;
+}
+.sm-inner,
+.sm-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.sm-inner {
+  max-height: 90dvh;
+  overflow: auto;
+  scrollbar-color: var(--border) transparent;
+}
+.sm-header,
+.sm-footer {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  padding: 20px 24px;
+}
+.sm-header {
+  border-bottom: 1px solid var(--line);
+}
+.sm-titleblock {
+  flex: 1;
+}
+.sm-titleblock h2 {
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.sm-titleblock p {
+  margin-top: 2px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.sm-dialog .sm-dismiss {
+  width: 28px;
+  height: 28px;
+  color: var(--soft);
+  border-radius: 6px;
+  margin-right: -4px;
+}
+.sm-dialog .sm-dismiss:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.sm-footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-block: 16px;
+  gap: 10px;
+}
+.sm-footer .sm-tip,
+.sm-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--soft);
+  margin-right: auto;
+}
+.sm-dialog .sm-btn {
+  border-radius: 8px;
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  height: 36px;
+  font-weight: 500;
+  font-size: 13px;
+  background: var(--raised);
+  color: var(--text);
+  flex: none;
+}
+.sm-dialog .sm-btn:hover {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
+.sm-dialog .sm-add {
+  padding-inline: 12px;
+  height: 33px;
+}
+.sm-dialog :is(.sm-primary, .sm-danger) {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.sm-dialog :is(.sm-primary, .sm-danger):hover {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.sm-dialog .sm-remove {
+  padding: 0 7px;
+  background: transparent;
+  color: var(--soft);
+  border-color: transparent;
+  margin-right: auto;
+}
+.sm-dialog .sm-remove:hover {
+  color: var(--ink);
+  border-color: transparent;
+}
+.sm-dialog .sm-error {
+  color: var(--ink);
+  font-weight: 600;
+  padding: 2px 16px 14px;
+  flex: none;
+}
+.sm-confirm {
+  flex-wrap: wrap;
+}
+.sm-confirm p {
+  width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+.sm-empty {
+  display: grid;
+  place-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 30px;
+  gap: 12px;
+  color: var(--soft);
+}
+
+/* Keep names in view while scrolling across a large machine. */
+.sm-scroll {
+  overflow: auto;
+  margin: 22px 24px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  scrollbar-color: var(--border) var(--panel);
+}
+.sm-matrix {
+  width: 100%;
+  text-align: center;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: 13px;
+}
+.sm-matrix th,
+.sm-matrix td {
+  padding: 0;
+  min-width: 112px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.sm-matrix tr > :last-child {
+  border-right: none;
+}
+.sm-matrix tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.sm-matrix thead th {
+  padding: 12px 8px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--raised);
+  font-weight: 500;
+  color: var(--soft);
+}
+.sm-matrix tr > :first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  width: 210px;
+  min-width: 210px;
+}
+.sm-matrix tbody th {
+  z-index: 1;
+  background: var(--raised);
+}
+.sm-matrix thead th:first-child {
+  z-index: 3;
+  padding-left: 16px;
+}
+.sm-matrix thead th[data-order-id][tabindex='0'] {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+.sm-matrix thead th[data-order-id][tabindex='0']:hover,
+.sm-matrix thead th[data-drop] {
+  background: var(--hover);
+}
+.sm-matrix thead th[data-order-id]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+.sm-matrix thead th[data-order-id][data-dragging='true'][tabindex='0'] {
+  cursor: grabbing;
+  background: var(--accent);
+}
+.sm-matrix thead th[data-dragging='true'] :is(.sm-state, .sm-state-name) {
+  color: var(--on-accent);
+}
+.sm-matrix thead th[data-drop='before'] {
+  box-shadow: inset 3px 0 var(--ink);
+}
+.sm-matrix thead th[data-drop='after'] {
+  box-shadow: inset -3px 0 var(--ink);
+}
+.sm-matrix td {
+  padding: 8px;
+  color: var(--soft);
+  background: var(--panel);
+}
+.sm-state,
+.sm-name b,
+.sm-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  white-space: nowrap;
+}
+.sm-state,
+.sm-name b {
+  color: var(--ink);
+  font: 600 13px/1.5 var(--sm-code);
+}
+.sm-state {
+  max-width: 130px;
+  margin-inline: auto;
+}
+.sm-dialog .sm-name {
+  display: flex;
+  width: 100%;
+  padding: 11px 16px;
+  gap: 10px;
+  text-align: left;
+}
+.sm-dialog .sm-name[data-order-id] {
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sm-dialog .sm-name[data-dragging] {
+  cursor: grabbing;
+  opacity: 0.5;
+}
+.sm-matrix tbody tr:has([data-drop='before']) > * {
+  box-shadow: inset 0 2px var(--ink);
+}
+.sm-matrix tbody tr:has([data-drop='after']) > * {
+  box-shadow: inset 0 -2px var(--ink);
+}
+.sm-dialog .sm-name:focus-visible {
+  outline-offset: -2px;
+}
+.sm-name span {
+  flex: 1;
+  min-width: 0;
+  max-width: 176px;
+}
+.sm-name small {
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.sm-matrix tbody tr:hover td,
+.sm-matrix tr:focus-within td {
+  background: var(--hover);
+}
+.sm-dialog .sm-name:hover {
+  background: var(--hover);
+}
+.sm-name:is(:hover, :focus-visible) b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Matrix inputs and signal settings share the same choice of common values. */
+.sm-dialog .sm-value,
+.sm-field > :is(input, textarea) {
+  border: 1px solid var(--border);
+  background: var(--input);
+  border-radius: 8px;
+  color: var(--text);
+  width: 100%;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.sm-dialog .sm-value {
+  display: flex;
+  align-items: center;
+  min-height: 39px;
+  font: 14px var(--sm-code);
+}
+.sm-dialog .sm-value textarea,
+.value-row textarea.field {
+  field-sizing: content;
+  line-height: 19px;
+  min-height: 31px;
+  max-height: clamp(114px, 28dvh, 320px);
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  resize: none;
+  scrollbar-width: thin;
+}
+.sm-dialog .sm-value textarea:focus,
+.value-row textarea.field:focus {
+  resize: vertical;
+}
+.sm-dialog .sm-value textarea {
+  outline: none;
+  width: 0;
+  flex: 1;
+  padding: 6px 0 6px 12px;
+}
+.value-row textarea.field {
+  width: 84px;
+  padding: 6px 8px;
+}
+.value-row[data-expanded] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+.value-row[data-expanded] textarea.field {
+  width: 100%;
+}
+.sm-matrix .sm-value {
+  min-width: 78px;
+  min-height: 35px;
+  font-size: 13px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+}
+.sm-matrix .sm-value textarea {
+  text-align: center;
+  padding-left: 20px;
+}
+.sm-matrix .sm-value[data-expanded] {
+  min-width: 176px;
+}
+.sm-matrix .sm-value[data-expanded] textarea {
+  text-align: left;
+  padding-left: 8px;
+}
+.sm-matrix .sm-value[data-level] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.sm-preset {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+  width: 30px;
+  align-self: stretch;
+}
+.sm-matrix .sm-preset {
+  width: 22px;
+  opacity: 0.58;
+}
+.sm-preset select {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  opacity: 0;
+}
+.sm-preset option {
+  background: var(--hover);
+  color: var(--text);
+}
+.sm-dialog .sm-value:hover .sm-preset,
+.sm-dialog .sm-value:focus-within .sm-preset {
+  opacity: 1;
+}
+.sm-dialog .sm-preset:is(:focus-within, :hover) {
+  color: var(--ink);
+}
+.sm-dialog .sm-value:hover,
+.sm-field > :is(input, textarea):hover {
+  border-color: var(--accent);
+  background-color: var(--input);
+}
+.sm-dialog .sm-value:focus-within,
+.sm-field > :is(input, textarea):focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px var(--line);
+  outline: none;
+  background: var(--input);
+}
+.sm-fields {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  overflow: auto;
+  min-height: 48px;
+  scroll-padding: 16px;
+  scrollbar-color: var(--border) transparent;
+}
+.sm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+}
+.sm-field > :is(input, textarea) {
+  font-size: 14px;
+  font-weight: 400;
+  padding: 9px 11px;
+  font-family: inherit;
+}
+.sm-field > input {
+  height: 39px;
+  font-family: var(--sm-code);
+}
+.sm-field > textarea {
+  resize: vertical;
+  min-height: 63px;
+  max-height: 25dvh;
+  line-height: 1.6;
+}
+.sm-dialog ::placeholder {
+  color: var(--muted);
+}
+.sm-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.sm-dialog .sm-explain {
+  color: var(--soft);
+  font-size: 12px;
+  margin-top: -10px;
+}
+@media (max-width: 620px) {
+  .sm-inner {
+    max-height: 95dvh;
+  }
+  .sm-header,
+  .sm-footer {
+    padding: 14px 15px;
+    gap: 8px;
+  }
+  .sm-scroll {
+    margin: 14px;
+  }
+  .sm-titleblock h2 {
+    font-size: 15px;
+  }
+  .sm-footer .sm-tip {
+    display: none;
+  }
+  .sm-matrix tr > :first-child {
+    min-width: 144px;
+    width: 144px;
+  }
+  .sm-matrix thead th:first-child {
+    padding-left: 10px;
+  }
+  .sm-dialog .sm-name {
+    padding: 9px;
+    gap: 6px;
+  }
+  .sm-name span {
+    max-width: 124px;
+  }
+  .sm-dialog .sm-fields {
+    padding: 16px;
+    gap: 15px;
+  }
+  .sm-dialog .sm-btn {
+    padding: 0 11px;
+  }
+  .sm-dialog .sm-remove {
+    padding: 0;
+  }
+  .sm-dialog .sm-add {
+    padding: 0 9px;
+  }
+  .sm-matrix .sm-preset {
+    opacity: 0.7;
+  }
+}
+.sm-state-name {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+  font: 12px/1.55 var(--sm-code);
+  margin: 3px auto 0;
+  color: var(--soft);
+}

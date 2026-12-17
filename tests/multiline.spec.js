@@ -1,0 +1,131 @@
+import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+test.use({ viewport: { width: 1440, height: 900 } })
+
+const button = (scope, name) => scope.getByRole('button', { name, exact: true })
+const field = (scope, name) => scope.getByRole('textbox', { name, exact: true })
+const idle = (page) => page.locator('svg.drawing [data-state=idle]')
+const condition = '[data-edge=e0] .edge-condition'
+const outputs = '[data-state=idle] .output'
+const compact = (s) => s.replace(/\s/g, '')
+
+// Use Enter itself as well as pasted text, so a field which blurs or submits
+// the form on Enter cannot pass by accepting a programmatic multiline value.
+async function enterLines(page, editor, first, rest) {
+  await editor.fill(first)
+  await editor.press('End')
+  await editor.press('Enter')
+  await expect(editor).toBeFocused()
+  await page.keyboard.insertText(rest)
+  const text = first + '\n' + rest
+  await expect(editor).toHaveValue(text)
+  await editor.blur()
+  return text
+}
+
+async function download(page, format) {
+  await button(page, '导出').click()
+  const pending = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: format }).click()
+  return readFile(await (await pending).path(), 'utf8')
+}
+
+// Inspect painted text only. A full value in a tooltip or aria-label does
+// not help someone reading the graph, either in the editor or in an export.
+async function checkDiagram(page, selector, value) {
+  const screen = page.locator('svg.drawing ' + selector)
+  const visible = await screen.evaluateAll((nodes) =>
+    nodes
+      .map((n) =>
+        n.matches('text,tspan')
+          ? n.textContent
+          : [...n.querySelectorAll('text')].map((t) => t.textContent).join(''),
+      )
+      .join(''),
+  )
+  expect(compact(visible)).toContain(compact(value))
+  expect(visible).not.toMatch(/…|\.\.\./)
+  const svg = await download(page, /SVG/)
+  const exported = await page.evaluate((markup) => {
+    const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+    return [...doc.querySelectorAll('text')].map((n) => n.textContent).join('')
+  }, svg)
+  expect(compact(exported)).toContain(compact(value))
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await expect(idle(page)).toBeVisible()
+})
+
+test('长转移条件自动折行且保留手动换行，刷新与导出时显示完整内容', async ({ page }) => {
+  const label = page.locator('svg.drawing ' + condition)
+  const bg = page.locator('svg.drawing [data-edge=e0] .edge-bg')
+  const height = () => bg.evaluate((el) => el.getBBox().height)
+  const initialHeight = await height()
+  await label.first().click()
+  const value = await enterLines(
+    page,
+    field(page, '转移条件'),
+    'request_valid && (motor_speed < speed_limit) && sensor_ready && !emergency_stop',
+    '  && 等待完成 && interlock_ack',
+  )
+  await page.reload()
+  await expect(label.first()).toBeVisible()
+  expect(await height()).toBeGreaterThan(initialHeight)
+  await checkDiagram(page, condition, value)
+  const doc = JSON.parse(await download(page, /JSON/))
+  expect(doc.transitions.find((t) => t.id === 'e0').label).toBe(value)
+})
+
+test('侧栏和信号表可双向编辑多行输出，保留缩进、空行、引号和长值', async ({ page }) => {
+  await idle(page).click()
+  const side = field(page, 'motor_en 输出')
+  const before = await idle(page)
+    .locator('.node-base')
+    .evaluate((el) => el.getBBox().height)
+  const input = await enterLines(page, side, 'drive_enable', '  && permit')
+  await button(page, '信号管理').click()
+  const dialog = page.getByRole('dialog')
+  const cell = field(dialog, 'IDLE 的 motor_en')
+  await expect(cell).toHaveValue(input)
+  const value = await enterLines(
+    page,
+    cell,
+    'select_mode("safe", 1)',
+    '\n  motor_control_enable_when_feedback_is_valid && feedback_ok',
+  )
+  await button(dialog, '保存更改').click()
+  await expect(side).toHaveValue(value)
+  await page.reload()
+  await expect(idle(page)).toBeVisible()
+  expect(
+    await idle(page)
+      .locator('.node-base')
+      .evaluate((el) => el.getBBox().height),
+  ).toBeGreaterThan(before)
+  await checkDiagram(page, outputs, value)
+  const doc = JSON.parse(await download(page, /JSON/))
+  expect(doc.states.find((s) => s.id === 'idle').values.enable).toBe(value)
+  const csv = await download(page, /CSV/)
+  expect(csv.replace(/\r\n/g, '\n')).toContain('"' + value.replace(/"/g, '""') + '"')
+})
+
+test('新增信号的多行默认值不提前提交，已有状态、侧栏和项目均保留原文', async ({ page }) => {
+  await button(page, '信号管理').click()
+  const dialog = page.getByRole('dialog')
+  await button(dialog, '添加信号').click()
+  await field(dialog, '信号名称').fill('permit_out')
+  const value = await enterLines(page, field(dialog, '默认值'), '  permit', '  && ready  ')
+  await button(dialog, '添加信号').click()
+  for (const name of ['IDLE', 'CHECK']) await expect(field(dialog, name + ' 的 permit_out')).toHaveValue(value)
+  await button(dialog, '保存更改').click()
+  await page.reload()
+  await idle(page).click()
+  await expect(field(page, 'permit_out 输出')).toHaveValue(value)
+  const doc = JSON.parse(await download(page, /JSON/))
+  const signal = doc.signals.find((s) => s.name === 'permit_out')
+  expect(signal.defaultValue).toBe(value)
+  for (const state of doc.states) expect(state.values[signal.id]).toBe(value)
+})

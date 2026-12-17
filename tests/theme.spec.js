@@ -1,0 +1,70 @@
+import { test, expect } from '@playwright/test'
+import { example } from '../src/model.js'
+import fs from 'node:fs/promises'
+
+test.use({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' })
+
+test('切换主题后保留选择，图和信号表同时显示编号和名称', async ({ page }) => {
+  await page.goto('/')
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('data-theme', 'light')
+  const ids = example.states.map((s) => s.code)
+  const names = example.states.map((s) => s.name)
+  await expect(page.locator('.node .state-code')).toHaveText(ids)
+  await expect(page.locator('.node .state-name')).toHaveText(names)
+  await expect(page.locator('.nav-state .code')).toHaveText(ids)
+  await expect(page.locator('.nav-state .state-list-name')).toHaveText(names)
+  await expect(
+    page.locator('.node svg,.signal-row svg:not(.lucide-check),.nav-state svg,.nav-state .dot'),
+  ).toHaveCount(0)
+  const switchTo = (label) => page.getByRole('button', { name: label + '主题' }).click()
+  await switchTo('夜间')
+  await expect(page.locator('.workspace')).toHaveCSS('background-color', 'rgb(36, 36, 36)')
+  await page.reload()
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: '信号管理' }).click()
+  await expect(page.locator('.sm-matrix .sm-state')).toHaveText(ids)
+  await expect(page.locator('.sm-matrix .sm-state-name')).toHaveText(names)
+  await expect(page.locator('.sm-state svg,.sm-name svg')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await switchTo('日间')
+  await expect(root).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('.workspace')).toHaveCSS('background-color', 'rgb(248, 248, 248)')
+})
+
+test('旧项目自动补上编号并保留名称，编号可编辑且不可重复', async ({ page }) => {
+  const legacy = structuredClone(example)
+  for (const s of legacy.states) {
+    delete s.code
+    s.color = '#a78bfa'
+    s.icon = 'power'
+  }
+  for (const sig of legacy.signals) sig.color = '#3ad2ba'
+  await page.goto('/')
+  await page.evaluate((doc) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(doc)), legacy)
+  await page.reload()
+  const state = page.locator('[data-state=idle]')
+  await expect(state.locator('.state-code')).toHaveText('S0')
+  await expect(state.locator('.state-name')).toHaveText('IDLE')
+  await state.click()
+  const code = page.getByLabel('状态编号')
+  await expect(page.getByLabel('状态名称')).toHaveValue('IDLE')
+  await code.fill('S1')
+  await expect(page.getByRole('alert')).toHaveText('该状态编号已被使用')
+  await code.fill('007')
+  await code.blur()
+  await page.reload()
+  await expect(state.locator('.state-code')).toHaveText('007')
+  await expect(state.locator('.state-name')).toHaveText('IDLE')
+  await page.getByRole('button', { name: '夜间主题' }).click()
+  await page.getByRole('button', { name: '导出' }).click()
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('menuitem', { name: /SVG/ }).click(),
+  ])
+  const svg = await fs.readFile(await file.path(), 'utf8')
+  expect(svg).toContain('>007</text>')
+  expect(svg).toContain('>IDLE</text>')
+  expect(svg).toContain('#242424')
+  expect(svg).not.toMatch(/var\(--|#a78bfa|#3ad2ba|lucide/)
+})

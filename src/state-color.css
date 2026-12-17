@@ -1,0 +1,138 @@
+.state-color .label-row {
+  align-items: center;
+  margin-top: 14px;
+}
+.tint-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--input);
+}
+.tint-field:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--hover);
+}
+.tint-picker {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  position: relative;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.tint-picker input {
+  position: absolute;
+  inset: -4px;
+  width: 25px;
+  height: 25px;
+  opacity: 0;
+  cursor: pointer;
+}
+.tint-picker:focus-within {
+  outline: 1px solid var(--ink);
+  outline-offset: 2px;
+}
+#state-hex {
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  font-size: 12px;
+  width: 7.5ch;
+}
+#state-hex::placeholder {
+  color: var(--muted);
+}
+.tint-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+.tint-reset {
+  font-size: 12px;
+  min-height: 24px;
+  width: 40px;
+  border-radius: 6px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  color: var(--soft);
+}
+.tint-reset[aria-pressed='true'],
+.tint-reset:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.tint-swatch {
+  width: 25px;
+  height: 26px;
+  border-radius: 50%;
+}
+.tint-swatch span {
+  display: block;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0001;
+}
+.tint-swatch:hover span {
+  outline: 1px solid var(--muted);
+  outline-offset: 2px;
+}
+.tint-swatch[aria-pressed='true'] span {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Show both state identifiers within the narrow properties panel. */
+.priority-example {
+  flex: none;
+  width: 17px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.nav-state .code,
+.route-target .code {
+  flex: none;
+  max-width: 42%;
+}
+.state-list-name {
+  font-size: 13px;
+  color: var(--soft);
+}
+.route-row.priority-row {
+  height: 50px;
+  padding: 4px 5px;
+  gap: 9px;
+  text-align: left;
+}
+.priority-row .count {
+  color: var(--text);
+  flex: none;
+  font-size: 12px;
+}
+.route-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.route-summary > .code {
+  font-size: 13px;
+  color: var(--ink);
+}
+.route-target {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--soft);
+}
+.text-connect-hint.helper {
+  margin-top: 8px;
+  font-size: 12px;
+}

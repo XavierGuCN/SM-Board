@@ -1,0 +1,28 @@
+.anchor-modes.note-border {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.anchor-target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--soft);
+  font-size: 13px;
+  margin-top: 10px;
+}
+.anchor-target .field {
+  flex: 1;
+  padding: 6px 8px;
+  min-height: 34px;
+  text-overflow: ellipsis;
+}
+.remark-format {
+  gap: 2px;
+}
+.remark-owner {
+  margin-left: auto;
+  max-width: 62%;
+  color: var(--muted);
+  font-size: 12px;
+}

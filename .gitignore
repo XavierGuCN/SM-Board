@@ -1,0 +1,23 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+.wrangler/
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.local
+*.log
+.DS_Store
+
+# Test output and exported projects
+test-results/
+playwright-report/
+blob-report/
+coverage/
+sm-board-packages/

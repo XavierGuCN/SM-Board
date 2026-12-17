@@ -1,0 +1,261 @@
+import React, { useLayoutEffect, useRef, useState } from 'react'
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  GitCompareArrows,
+  History,
+  Pencil,
+  Plus,
+  Star,
+  Trash2,
+} from 'lucide-react'
+import './version-bar.css'
+
+const draft = { id: 0, name: '工作草稿' }
+
+function TabMenu({ entry, anchor, x, active, close, action }) {
+  const menu = useRef(null)
+  useLayoutEffect(() => {
+    const el = menu.current
+    const rect = anchor.getBoundingClientRect()
+    el.style.left = Math.max(6, Math.min(x ?? rect.left, window.innerWidth - el.offsetWidth - 6)) + 'px'
+    el.style.top = Math.max(6, rect.top - el.offsetHeight - 4) + 'px'
+    const items = [...el.querySelectorAll('button:enabled')]
+    items[0].focus({ preventScroll: true })
+    const outside = (e) => {
+      if (!el.contains(e.target) && !anchor.querySelector('.vb-more')?.contains(e.target)) close()
+    }
+    const key = (e) => {
+      // Do not let editor shortcuts delete a selected state while a menu is open.
+      e.stopPropagation()
+      if (e.key === 'Tab') return close()
+      e.preventDefault()
+      if (e.key === 'Escape') {
+        close()
+        anchor.querySelector('[role=tab]')?.focus({ preventScroll: true })
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (!e.repeat && el.contains(document.activeElement)) document.activeElement.click()
+        return
+      }
+      const i = items.indexOf(document.activeElement)
+      if (e.key === 'ArrowUp') items[(i + items.length - 1) % items.length].focus()
+      if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus()
+      if (e.key === 'Home') items[0].focus()
+      if (e.key === 'End') items.at(-1).focus()
+    }
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('pointerdown', outside, true)
+    window.addEventListener('resize', close)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('pointerdown', outside, true)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('blur', close)
+    }
+  }, [anchor, x, close])
+  const items = [
+    ['copy', Copy, '复制版本'],
+    ['rename', Pencil, '重命名'],
+    ['diff', GitCompareArrows, '与当前版本对比'],
+    ['star', Star, entry.starred ? '取消星标' : '星标'],
+    ['delete', Trash2, '删除版本'],
+  ]
+  return (
+    <div
+      ref={menu}
+      className="vb-menu"
+      role="menu"
+      aria-label={'管理版本 ' + entry.name}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="vb-menu-title">{entry.name}</div>
+      {items.map(([type, Icon, text]) => (
+        <button
+          role="menuitem"
+          type="button"
+          key={type}
+          disabled={type === 'diff' && active}
+          className={type === 'delete' ? 'vb-delete' : undefined}
+          onClick={() => {
+            close()
+            action(type, entry)
+          }}
+        >
+          <Icon size={15} fill={type === 'star' && entry.starred ? 'currentColor' : 'none'} />
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export default function VersionBar({ entries, activeId, busy, onSelect, onAction, onHistory, onAdd }) {
+  const strip = useRef(null)
+  const viewport = useRef(null)
+  const list = useRef(null)
+  const [overflow, setOverflow] = useState(false)
+  const [menu, setMenu] = useState(null)
+  const close = React.useCallback(() => setMenu(null), [])
+  const chosen = menu && entries.find((v) => v.id === menu.id)
+  useLayoutEffect(() => {
+    const area = viewport.current
+    const measure = () => {
+      setOverflow(list.current.offsetWidth > strip.current.clientWidth)
+      list.current.querySelector('.vb-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(strip.current)
+    observer.observe(list.current)
+    const wheel = (e) => {
+      if (
+        e.ctrlKey ||
+        e.metaKey ||
+        !e.deltaY ||
+        Math.abs(e.deltaX) >= Math.abs(e.deltaY) ||
+        area.scrollWidth <= area.clientWidth
+      )
+        return
+      e.preventDefault()
+      area.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? area.clientWidth : 1)
+    }
+    area.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      observer.disconnect()
+      area.removeEventListener('wheel', wheel)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    close()
+    list.current.querySelector('.vb-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeId, entries.length, overflow, close])
+
+  function open(e, entry) {
+    e.preventDefault()
+    if (e.type === 'click' && menu?.id === entry.id) return close()
+    if (!busy && entry.id)
+      setMenu({
+        id: entry.id,
+        anchor: e.target.closest('.vb-item'),
+        x: e.type === 'contextmenu' && e.clientX ? e.clientX : null,
+      })
+  }
+  function navigate(e, entry, i) {
+    if (
+      e.key === 'ContextMenu' ||
+      (e.shiftKey && e.key === 'F10') ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowUp'
+    ) {
+      open(e, entry)
+      return
+    }
+    const tabs = list.current.querySelectorAll('[role=tab]')
+    const n = tabs.length
+    const dest = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key]
+    if (typeof dest !== 'number') return
+    e.preventDefault()
+    tabs[dest].focus({ preventScroll: true })
+    tabs[dest].parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  const scroll = (dir) =>
+    viewport.current.scrollBy({ left: dir * viewport.current.clientWidth * 0.8, behavior: 'smooth' })
+  return (
+    <footer className="version-bar" aria-label="版本栏">
+      <button
+        type="button"
+        className="vb-add"
+        aria-label="添加版本"
+        title="基于当前画布添加版本"
+        disabled={busy}
+        onClick={() => onAdd()}
+      >
+        <Plus size={19} />
+      </button>
+      <div className="vb-strip" ref={strip}>
+        {overflow && (
+          <button type="button" aria-label="向左滚动版本栏" className="vb-scroll" onClick={() => scroll(-1)}>
+            <ChevronLeft size={15} />
+          </button>
+        )}
+        <div className="vb-viewport" ref={viewport} onScroll={close}>
+          <div ref={list} role="tablist" aria-label="项目版本" className="vb-list">
+            {[...entries, draft].map((entry, i) => {
+              const { id, name, starred } = entry
+              const selected = id === activeId
+              return (
+                <div
+                  key={id}
+                  role="presentation"
+                  className={'vb-item' + (selected ? ' vb-active' : '')}
+                  onContextMenu={(e) => open(e, entry)}
+                >
+                  <button
+                    className="vb-tab"
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-label={name}
+                    aria-haspopup={id ? 'menu' : undefined}
+                    tabIndex={selected ? 0 : -1}
+                    title={name}
+                    disabled={busy}
+                    onKeyDown={(e) => navigate(e, entry, i)}
+                    onClick={() => onSelect(id)}
+                  >
+                    {starred && <Star size={13} fill="currentColor" />}
+                    <span className="truncate">{name}</span>
+                  </button>
+                  {id !== 0 && (
+                    <button
+                      type="button"
+                      className="vb-more"
+                      aria-haspopup="menu"
+                      aria-expanded={menu?.id === id}
+                      aria-label={'管理版本 ' + name}
+                      title="管理版本"
+                      tabIndex={-1}
+                      disabled={busy}
+                      onClick={(e) => open(e, entry)}
+                    >
+                      <ChevronDown size={14} />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+        {overflow && (
+          <button type="button" aria-label="向右滚动版本栏" className="vb-scroll" onClick={() => scroll(1)}>
+            <ChevronRight size={15} />
+          </button>
+        )}
+      </div>
+      <button
+        className="vb-history"
+        type="button"
+        aria-label="版本历史"
+        title="版本历史"
+        disabled={busy}
+        onClick={() => onHistory()}
+      >
+        <History size={16} />
+        <span>版本历史</span>
+      </button>
+      {chosen && !busy && (
+        <TabMenu
+          entry={chosen}
+          anchor={menu.anchor}
+          x={menu.x}
+          active={chosen.id === activeId}
+          close={close}
+          action={onAction}
+        />
+      )}
+    </footer>
+  )
+}

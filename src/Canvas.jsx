@@ -1,0 +1,934 @@
+import React, {
+  forwardRef,
+  useRef,
+  useState,
+  useLayoutEffect,
+  useMemo,
+  useImperativeHandle,
+  useEffect,
+} from 'react'
+import {
+  Hand,
+  ListOrdered,
+  MousePointer2,
+  SquarePlus,
+  Minus,
+  Plus,
+  Scan,
+  Maximize,
+  Minimize,
+  PanelRightOpen,
+  Workflow,
+  Type,
+  Globe,
+  AlignVerticalSpaceAround,
+  X,
+  CircleHelp,
+} from 'lucide-react'
+import { clamp, makeState, uid } from './model'
+import { graphOf, layoutStates } from './geometry'
+import { recordPositions } from './reflow'
+import { moveText } from './annotations'
+import { addSuccessor } from './quickAdd.js'
+import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
+import { LayoutGuides } from './LayoutGuides'
+import { Drawing } from './Graph'
+import { Outline } from './Shape'
+import { segmentAt, segmentPatch } from './segments'
+import { AlignmentGuides, GapLabel, EdgeEditor } from './EditingLayer'
+import { dragLayout, measureGap } from './snapping'
+import {
+  attachment,
+  controlPatch,
+  changedEdge,
+  edgeEndPatch,
+  idsOf,
+  inRect,
+  nodeAt,
+  pointAt,
+  selectIds,
+} from './editing'
+
+function LinkIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.85"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="5" cy="18.5" r="2.5" />
+      <path d="M7 16.5 20 3.5M11 3.5h9v9" />
+    </svg>
+  )
+}
+
+function MiniMap({ graph, view, size, move }) {
+  const b = graph.bounds
+  const ref = useRef(null)
+  const factor = Math.min(135 / b.width, 69 / b.height)
+  const x0 = b.x - 78 / factor,
+    y0 = b.y - 44 / factor
+  function update(e) {
+    const r = ref.current.getBoundingClientRect()
+    const ratio = r.width / 156
+    const a = (e.clientX - r.left) / ratio,
+      d = (e.clientY - r.top) / ratio
+    move({ ...view, x: size.w / 2 - (x0 + a / factor) * view.z, y: size.h / 2 - (y0 + d / factor) * view.z })
+  }
+  return (
+    <div className="mini-wrap">
+      <svg
+        ref={ref}
+        className="minimap"
+        viewBox="0 0 156 88"
+        width="156"
+        height="88"
+        aria-label="缩略图，拖动以平移画布"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          update(e)
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) update(e)
+        }}
+      >
+        <g transform={`scale(${factor}) translate(${-x0} ${-y0})`}>
+          {graph.edges.map((e) => (
+            <path key={e.id} d={e.path} stroke="var(--edge)" strokeWidth={1 / factor} fill="none" />
+          ))}
+          {graph.nodes.map((n) => (
+            <Outline
+              key={n.id}
+              node={n}
+              transform={`translate(${n.left} ${n.top})`}
+              fill={n.tint || 'var(--muted)'}
+              fillOpacity=".45"
+              stroke={n.tint || 'var(--soft)'}
+              strokeOpacity=".82"
+              strokeWidth={1 / factor}
+            />
+          ))}
+          <rect
+            x={-view.x / view.z}
+            y={-view.y / view.z}
+            width={size.w / view.z}
+            height={size.h / view.z}
+            stroke="var(--soft)"
+            strokeOpacity=".5"
+            strokeWidth={1 / factor}
+            fill="var(--soft)"
+            fillOpacity=".035"
+            rx={4 / factor}
+          />
+        </g>
+      </svg>
+    </div>
+  )
+}
+
+function calculateView(b, size, auto = false) {
+  const tight = size.w < 825,
+    top = 88,
+    bottom = 82
+  const maxHeight = Math.max(130, size.h - top - bottom)
+  const scale = Math.min((size.w - (tight ? 38 : 84)) / b.width, maxHeight / b.height)
+  const z = clamp(Math.floor(100 * scale) / 100, 0.045, auto ? (size.w > 1270 ? 1.15 : 1) : 1.5)
+  // Open a long sequence at a legible scale. Explicit Fit still shows the entire project.
+  const readable = Math.min((size.w - 38) / b.width, size.w < 650 ? 0.6 : 0.78)
+  if (auto && b.height > size.h * 1.45 && z < readable) {
+    return { x: size.w / 2 - b.x * readable, y: top - b.top * readable, z: readable }
+  }
+  return { x: size.w / 2 - b.x * z, y: (size.h + top - bottom) / 2 - b.y * z, z }
+}
+const Canvas = forwardRef(function Canvas(
+  { doc, commit, selection, choose, sidebar, openSidebar, help, notify, compact, openOrder, showFlow },
+  ref,
+) {
+  const host = useRef(null),
+    gesture = useRef(null),
+    lastHit = useRef(null),
+    points = useRef(new Map())
+  const size = useRef({ w: 0, h: 0 }),
+    viewRef = useRef({ x: 0, y: 0, z: 1 })
+  const [mode, setMode] = useState('select'),
+    [space, setSpace] = useState(false)
+  const [view, display] = useState(viewRef.current),
+    [ghost, setGhost] = useState(null),
+    [from, setFrom] = useState('')
+  const [drag, setDrag] = useState(null),
+    [moving, setMoving] = useState(false)
+  const [full, setFull] = useState(false)
+  const [hoverId, setHoverId] = useState(null)
+  const fitted = useRef(true)
+  const sourcePort = useRef({})
+  const [rect, setRect] = useState(null)
+  const [preview, setPreview] = useState(null)
+  const graph = useMemo(
+    () => graphOf(preview ? changedEdge(doc, preview.id, preview.data) : doc, drag),
+    [doc, drag, preview],
+  )
+  const hoverNode =
+    mode === 'select' &&
+    !space &&
+    !drag &&
+    !ghost &&
+    !moving &&
+    !rect &&
+    !preview &&
+    hoverId &&
+    graph.nodes.find((n) => n.id === hoverId && n.kind !== 'text')
+  const arrows = useMemo(() => arrowPositions(hoverNode, graph, view.z), [hoverNode, graph, view.z])
+  const graphRef = useRef(graph)
+  graphRef.current = graph
+  function move(v, fit = false) {
+    setHoverId(null)
+    viewRef.current = v
+    display(v)
+    fitted.current = fit
+  }
+  function fit(auto = false) {
+    move(calculateView(graphRef.current.bounds, size.current, auto), true)
+  }
+  function focus(id) {
+    const n = graphRef.current.nodes.find((n) => n.id === id)
+    if (!n) return
+    const v = viewRef.current,
+      z = clamp(v.z, 0.85, 1.4)
+    const w = size.current.w,
+      h = size.current.h
+    if (
+      v.z < 0.82 ||
+      n.left * z + v.x < 25 ||
+      n.right * z + v.x > w - 20 ||
+      n.top * z + v.y < 84 ||
+      n.bottom * z + v.y > h - 70
+    )
+      move({ x: w / 2 - n.x * z, y: h / 2 - n.y * z, z })
+  }
+  function zoomTo(newZoom, px = size.current.w / 2, py = size.current.h / 2) {
+    const v = viewRef.current,
+      z = clamp(newZoom, 0.045, 3)
+    move({ x: px - ((px - v.x) * z) / v.z, y: py - ((py - v.y) * z) / v.z, z })
+  }
+  function changeMode(m) {
+    setHoverId(null)
+    sourcePort.current = {}
+    setFrom('')
+    setGhost(null)
+    setMode(m)
+    if (m === 'connect' || m === 'add' || m === 'text' || m === 'global') choose(null)
+  }
+  function arrange() {
+    commit(layoutStates(doc))
+    changeMode('select')
+    requestAnimationFrame(() => fit(true))
+    notify(doc.useStateOrder ? '已按状态顺序纵向排列，可撤销' : '已按转移顺序纵向排列，可撤销')
+  }
+  const cancel = () => {
+    changeMode('select')
+    gesture.current = null
+    points.current.clear()
+    setRect(null)
+    setPreview(null)
+    setDrag(null)
+    setMoving(false)
+  }
+  useImperativeHandle(ref, () => ({
+    fit,
+    focus,
+    changeMode,
+    cancel,
+    arrange,
+    zoomTo,
+    getGraph: () => graphRef.current,
+    zoomBy: (d) => zoomTo(viewRef.current.z + d),
+  }))
+  useLayoutEffect(() => {
+    const resize = () => {
+      const { width: w, height: h } = host.current.getBoundingClientRect(),
+        old = size.current
+      size.current = { w, h }
+      if (fitted.current || !old.w) fit(true)
+      else {
+        const v = viewRef.current
+        move({ ...v, x: v.x + (w - old.w) / 2, y: v.y + (h - old.h) / 2 })
+      }
+    }
+    resize()
+    const ro = new ResizeObserver(resize)
+    ro.observe(host.current)
+    const wheel = (e) => {
+      e.preventDefault()
+      const r = host.current.getBoundingClientRect()
+      const v = viewRef.current
+      const line = e.deltaMode === 1 ? 16 : 1
+      const page = e.deltaMode === 2
+      if (e.ctrlKey) {
+        const amount = (e.deltaY || e.deltaX) * (page ? 240 : line)
+        zoomTo(v.z * Math.exp(-amount * 0.00145), e.clientX - r.left, e.clientY - r.top)
+      } else {
+        // Some platforms already remap a Shift wheel event to deltaX.
+        const dx = (e.shiftKey ? e.deltaY || e.deltaX : e.deltaX) * (page ? r.width : line)
+        const dy = e.shiftKey ? 0 : e.deltaY * (page ? r.height : line)
+        move({ ...v, x: v.x - dx, y: v.y - dy })
+      }
+      const g = gesture.current
+      if (g?.moved) {
+        const p = local(e)
+        if (g.type === 'rect' || g.type === 'toggle') setRect({ a: g.p, b: p })
+        else if (g.type === 'drag') updateDrag(g, p, e.altKey)
+        else if (g.type === 'pan') {
+          g.v = viewRef.current
+          g.p = p
+        } else if (g.type === 'link') setGhost((prev) => prev && { ...prev, ...p })
+      }
+    }
+    const key = (e) => {
+      const g = gesture.current
+      if (e.key === 'Alt' && g?.type === 'drag' && g.lastPoint) {
+        e.preventDefault()
+        updateDrag(g, g.lastPoint, e.type === 'keydown')
+      }
+      if (
+        e.code === 'Space' &&
+        !e.target.closest('input,textarea,select,[contenteditable],dialog') &&
+        (!e.target.closest('button') || host.current?.matches(':hover'))
+      ) {
+        e.preventDefault()
+        setSpace(e.type === 'keydown')
+      } else if (e.code === 'Space' && e.type === 'keyup') setSpace(false)
+    }
+    const blur = () => {
+      setHoverId(null)
+      setSpace(false)
+      gesture.current = null
+      points.current.clear()
+      setRect(null)
+      setPreview(null)
+      setGhost(null)
+      setDrag(null)
+      setMoving(false)
+    }
+    const fullscreen = () => setFull(!!document.fullscreenElement)
+    host.current.addEventListener('wheel', wheel, { passive: false })
+    document.addEventListener('keydown', key)
+    document.addEventListener('keyup', key)
+    window.addEventListener('blur', blur)
+    document.addEventListener('fullscreenchange', fullscreen)
+    const el = host.current
+    return () => {
+      ro.disconnect()
+      el.removeEventListener('wheel', wheel)
+      window.removeEventListener('blur', blur)
+      document.removeEventListener('keydown', key)
+      document.removeEventListener('keyup', key)
+      document.removeEventListener('fullscreenchange', fullscreen)
+    }
+  }, [])
+  // A visibility toggle should not refit the whole diagram. Keep the reading
+  // position when a tall stack grows above the viewport; the zoom stays fixed.
+  const previousLayout = useRef(graph)
+  useLayoutEffect(() => {
+    if (drag) return
+    const old = previousLayout.current
+    previousLayout.current = graph
+    if (old === graph) return
+    if (selection?.kind === 'edge') {
+      const edge = graph.edges.find((e) => e.id === selection.id)
+      const before = old.edges.find((e) => e.id === selection.id)
+      if (edge && before && edge.label !== before.label && edge.labelHeight > 24) {
+        const v = viewRef.current
+        const { w, h } = size.current
+        const px = edge.mid.x * v.z + v.x,
+          py = edge.mid.y * v.z + v.y
+        const halfW = (edge.labelWidth * v.z) / 2,
+          halfH = (edge.labelHeight * v.z) / 2
+        const dx = Math.max(15 - px + halfW, Math.min(0, w - 15 - px - halfW))
+        const dy = Math.max(80 - py + halfH, Math.min(0, h - 70 - py - halfH))
+        if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy }, fitted.current)
+      }
+    }
+    if (old.nodes.length !== graph.nodes.length) {
+      // Bring a newly externalized remark into view without zooming or
+      // recentering the rest of the diagram.
+      if (selection?.kind === 'state') {
+        const note = graph.nodes.find((n) => n.noteFor === selection.id)
+        if (note && !old.nodes.some((n) => n.id === note.id)) {
+          const v = viewRef.current
+          const { w, h } = size.current
+          const dx = Math.max(20 - note.left * v.z - v.x, Math.min(0, w - 20 - note.right * v.z - v.x))
+          const dy = Math.max(78 - note.top * v.z - v.y, Math.min(0, h - 64 - note.bottom * v.z - v.y))
+          if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy }, fitted.current)
+        }
+      }
+      return
+    }
+    const lookup = new Map(graph.nodes.map((n) => [n.id, n]))
+    // In fit mode a larger shape should remain visible, even on the last row.
+    if (fitted.current && old.nodes.some((n) => lookup.has(n.id) && lookup.get(n.id).shape !== n.shape)) {
+      fit(true)
+      return
+    }
+    if (
+      !old.nodes.some((n) => {
+        const next = lookup.get(n.id)
+        return next && n.role !== 'note' && (next.h !== n.h || next.w !== n.w)
+      })
+    )
+      return
+    const v = viewRef.current
+    const { w, h } = size.current
+    const active = old.nodes.filter(
+      (n) =>
+        lookup.has(n.id) &&
+        n.bottom * v.z + v.y > 65 &&
+        n.top * v.z + v.y < h - 45 &&
+        n.right * v.z + v.x > 0 &&
+        n.left * v.z + v.x < w,
+    )
+    if (!active.length) return
+    const anchor = active.find((n) => n.id === selection?.id) || active.sort((a, b) => a.top - b.top)[0]
+    const n = lookup.get(anchor.id)
+    const dy = (anchor.top - n.top) * v.z
+    const dx = (anchor.x - n.x) * v.z
+    if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy }, fitted.current)
+  }, [graph, drag])
+  useEffect(() => {
+    if (from && !graph.nodes.some((s) => s.id === from)) changeMode('select')
+  }, [doc, from])
+  function local(e) {
+    const r = host.current.getBoundingClientRect(),
+      v = viewRef.current
+    const px = e.clientX - r.left,
+      py = e.clientY - r.top
+    return { x: (px - v.x) / v.z, y: (py - v.y) / v.z, px, py }
+  }
+  function add(p) {
+    if (mode === 'text' || mode === 'global') {
+      const note = mode === 'text'
+      const box = {
+        id: uid(),
+        text: '',
+        x: Math.round(p.x),
+        y: Math.round(p.y),
+        role: note ? 'note' : 'global',
+      }
+      commit({ ...doc, texts: [...doc.texts, box] })
+      choose({ kind: 'text', id: box.id }, true)
+      changeMode('select')
+      return
+    }
+    const base = recordPositions(doc, graph.nodes)
+    const state = makeState(base, { x: Math.round(p.x), y: Math.round(p.y) })
+    commit({ ...base, states: [...base.states, state], initial: base.initial || state.id })
+    choose({ kind: 'state', id: state.id }, true)
+    changeMode('select')
+  }
+  function quickAdd(id, side) {
+    const { next, id: nextId } = addSuccessor(doc, graph, id, side)
+    setHoverId(null)
+    lastHit.current = null
+    commit(next)
+    choose({ kind: 'state', id: nextId }, false, compact)
+    // Keep the zoom and enough room for the next set of arrows.
+    requestAnimationFrame(() => {
+      const box = graphRef.current.nodes.find((n) => n.id === nextId)
+      if (!box) return
+      const v = viewRef.current
+      const { w, h } = size.current
+      const dx = Math.max(44 - box.left * v.z - v.x, Math.min(0, w - 44 - box.right * v.z - v.x))
+      const dy = Math.max(116 - box.top * v.z - v.y, Math.min(0, h - 106 - box.bottom * v.z - v.y))
+      move({ ...v, x: v.x + dx, y: v.y + dy })
+    })
+  }
+  function connect(a, b, src = {}, dst = {}) {
+    if (doc.texts.some((t) => t.role === 'note' && (t.id === a || t.id === b))) {
+      notify('普通文本框不能连接转移，请使用「全局条件」')
+      return
+    }
+    const isText = (id) => doc.texts.some((t) => t.id === id)
+    if (isText(b)) {
+      if (isText(a)) {
+        notify('请将全局条件连接到一个状态')
+        return
+      }
+      ;[a, b, src, dst] = [b, a, dst, src]
+    }
+    const edge = { from: a, to: b, label: '', id: uid() }
+    if ((src.port && src.port !== 'auto') || (dst.port && dst.port !== 'auto')) {
+      Object.assign(edge, {
+        fromPort: src.port || 'auto',
+        toPort: dst.port || 'auto',
+        fromRatio: src.ratio,
+        toRatio: dst.ratio,
+      })
+    }
+    commit({ ...doc, transitions: [...doc.transitions, edge] })
+    choose({ kind: 'edge', id: edge.id }, true)
+    changeMode('select')
+  }
+  function updateDrag(g, p, bypass) {
+    g.lastPoint = p
+    setDrag(dragLayout(g, p, viewRef.current.z, bypass))
+  }
+  function patchAt(g, p) {
+    const { edge, grip, index } = g
+    if (g.endpoint)
+      return edgeEndPatch(edge, grip, nodeAt(graph.nodes, p, viewRef.current.z), p, viewRef.current.z)
+    if (grip === 'segment') return segmentPatch(edge, index, p.x - g.p.x, p.y - g.p.y, viewRef.current.z)
+    const initial = edge.handles[index]
+    const pos = { x: initial.x + (p.x - g.p.x), y: initial.y + (p.y - g.p.y) }
+    return controlPatch(edge, index, pos)
+  }
+  function pointerDown(e) {
+    if (e.button > 1) return
+    const p = local(e)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    points.current.set(e.pointerId, p)
+    if (points.current.size >= 2) {
+      const [a, b] = [...points.current.values()]
+      gesture.current = {
+        type: 'pinch',
+        distance: Math.hypot(a.px - b.px, a.py - b.py) || 1,
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        v: viewRef.current,
+      }
+      setDrag(null)
+      setMoving(false)
+      setGhost(null)
+      setRect(null)
+      setPreview(null)
+      return
+    }
+    const quick = e.target.closest('[data-quick-add]')?.dataset
+    if (quick && !space && mode === 'select' && e.button === 0) {
+      gesture.current = { type: 'quick', node: quick.source, side: quick.quickAdd, p }
+      lastHit.current = null
+      return
+    }
+    const textId = e.target.closest('[data-text]')?.dataset.text
+    const node = textId || e.target.closest('[data-state]')?.dataset.state
+    const groupId = e.target.closest('[data-group]')?.dataset.group
+    const group = graph.groups.find((g) => (groupId ? g.id === groupId : g.ids.includes(node)))
+    let grip = e.target.closest('[data-grip]')?.dataset
+    const edgeId = e.target.closest('[data-edge]')?.dataset.edge
+    const edge = graph.edges.find((line) => line.id === (edgeId ?? (grip ? selection?.id : undefined)))
+    if (edgeId && edge?.segments.length && mode === 'select') {
+      const index = segmentAt(edge, p, viewRef.current.z)
+      if (index >= 0) grip = { grip: 'segment', index }
+    }
+    const port = e.target.closest('[data-port]')?.dataset.side
+    const hand = mode === 'pan' || space || e.button === 1
+    const modifier = e.shiftKey || e.ctrlKey || e.metaKey
+    const extending = mode === 'select' && modifier
+    const previous = idsOf(selection)
+    const chosen = node ? [node] : group?.ids || []
+    const members =
+      !extending && group && !e.altKey && !(selection?.kind === 'state' && selection.id === node)
+        ? group.ids
+        : chosen
+    const ids =
+      selection?.kind === 'multi' && chosen.every((id) => previous.includes(id)) && !e.altKey
+        ? previous
+        : members
+    let type = 'pan'
+    if (!hand) {
+      if (grip && mode === 'select') type = 'grip'
+      else if (mode === 'add' || mode === 'text' || mode === 'global') type = 'place'
+      else if (mode === 'connect' && e.target.closest('[data-role="note"]')) type = 'note-link'
+      else if (extending && !textId) type = node || groupId ? 'toggle' : 'rect'
+      else if (((port && mode === 'select') || mode === 'connect') && node) type = 'link'
+      else if (node || groupId) type = 'drag'
+      else if (edge && mode === 'select') type = 'edge'
+      else if (mode === 'select') type = 'rect'
+    }
+    const origin = graph.nodes.find((n) => n.id === node)
+    const source = port
+      ? { port, ratio: 0.5 }
+      : origin && mode === 'connect'
+        ? attachment(origin, p, view.z)
+        : {}
+    gesture.current = {
+      type,
+      p,
+      node,
+      groupId,
+      edge,
+      source,
+      previous,
+      chosen,
+      ids,
+      members,
+      modifier,
+      grip: grip?.grip,
+      index: Number(grip?.index),
+      endpoint: grip?.grip === 'from' || grip?.grip === 'to',
+      v: viewRef.current,
+      kind: textId ? 'text' : 'state',
+      hand,
+      origins: graph.nodes.filter((n) => ids.includes(n.id)),
+      fixed: graph.nodes.filter((n) => n.kind !== 'text' && !ids.includes(n.id)),
+      moved: false,
+    }
+    lastHit.current = gesture.current
+    if (type === 'pan' && hand) setMoving(true)
+  }
+  function pointerMove(e) {
+    const p = local(e)
+    if (points.current.has(e.pointerId)) points.current.set(e.pointerId, p)
+    const g = gesture.current
+    if (!g) {
+      if (mode === 'select' && !space && e.pointerType !== 'touch' && !e.buttons) {
+        const hit = e.target.closest('[data-state]')?.dataset.state
+        const quick = e.target.closest('[data-quick-add]')?.dataset.source
+        const keep = hoverNode && !e.target.closest('[data-text]') && nearArrow(hoverNode, arrows, p)
+        const next = quick || hit || (keep ? hoverId : null)
+        if (next !== hoverId) setHoverId(next)
+      }
+      if (mode === 'connect' && from) setGhost({ from, ...sourcePort.current, ...p })
+      return
+    }
+    if (g.type === 'pinch') {
+      const [a, b] = [...points.current.values()]
+      if (!b) return
+      const z = clamp((g.v.z * Math.hypot(a.px - b.px, a.py - b.py)) / g.distance, 0.045, 3)
+      move({ x: (a.px + b.px) / 2 - g.x * z, y: (a.py + b.py) / 2 - g.y * z, z })
+      return
+    }
+    const dx = p.px - g.p.px,
+      dy = p.py - g.p.py
+    if (!g.moved && Math.hypot(dx, dy) < 4) return
+    g.moved = true
+    setHoverId(null)
+    if (g.type === 'link') setGhost({ from: from || g.node, ...(from ? sourcePort.current : g.source), ...p })
+    if (g.type === 'toggle' && g.chosen.every((id) => g.previous.includes(id))) g.type = 'drag'
+    if (g.type === 'drag') updateDrag(g, p, e.altKey)
+    if (g.type === 'rect' || g.type === 'toggle') setRect({ a: g.p, b: p })
+    if (g.type === 'grip') {
+      const data = patchAt(g, p)
+      setPreview(data ? { id: g.edge.id, data } : null)
+      if (g.endpoint) setGhost({ pin: g.grip === 'from' ? g.edge.end : g.edge.start, attached: !!data, ...p })
+    }
+    if (g.type === 'pan') {
+      setMoving(true)
+      move({ ...g.v, x: g.v.x + dx, y: g.v.y + dy })
+    }
+  }
+  function pointerUp(e) {
+    const g = gesture.current,
+      p = local(e)
+    gesture.current = null
+    points.current.delete(e.pointerId)
+    setMoving(false)
+    setGhost(null)
+    setDrag(null)
+    setRect(null)
+    setPreview(null)
+    if (!g || e.type === 'pointercancel') return
+    if (g.type === 'quick') {
+      if (!g.moved && Math.hypot(p.px - g.p.px, p.py - g.p.py) < 5) quickAdd(g.node, g.side)
+      return
+    }
+    if (g.type === 'grip') {
+      if (g.grip === 'segment' && selection?.id !== g.edge.id)
+        choose({ kind: 'edge', id: g.edge.id }, false, g.moved && compact)
+      if (!g.moved) return
+      const patch = patchAt(g, p)
+      if (patch) commit(changedEdge(doc, g.edge.id, patch))
+      else if (g.endpoint) notify(g.grip === 'from' ? '请拖到状态或全局条件框上' : '请将终点拖到目标状态上')
+    }
+    if (g.type === 'toggle' || g.type === 'rect') {
+      let next
+      if (g.moved) {
+        const hits = graph.nodes.filter((n) => inRect(g.p, p, n)).map((n) => n.id)
+        next = selectIds(g.modifier ? [...g.previous, ...hits] : hits)
+      } else if (g.type === 'toggle') {
+        next = selectIds(
+          g.chosen.every((id) => g.previous.includes(id))
+            ? g.previous.filter((id) => !g.chosen.includes(id))
+            : [...g.previous, ...g.chosen],
+        )
+      } else next = null
+      choose(next)
+    }
+    if (g.type === 'drag') {
+      if (g.moved) {
+        const { positions } = dragLayout(g, p, viewRef.current.z, e.altKey)
+        // A short pull can snap straight back. Don't record an empty undo step.
+        if (g.origins.every((n) => positions.get(n.id).x === n.x && positions.get(n.id).y === n.y)) return
+        if (g.kind === 'text') {
+          commit(moveText(doc, g.node, positions.get(g.node), graph.nodes))
+        } else {
+          commit(
+            recordPositions(
+              doc,
+              graph.nodes.map((n) => (positions.has(n.id) ? { ...n, ...positions.get(n.id) } : n)),
+            ),
+          )
+        }
+        if (g.ids.length > 1) choose(selectIds(g.ids), false, true)
+        fitted.current = false
+      } else if (g.kind === 'text') choose({ kind: g.kind, id: g.node })
+      else choose(selectIds(g.members))
+    }
+    if (g.type === 'note-link') {
+      notify('普通文本框不能连接转移，请使用「全局条件」')
+      return
+    }
+    if (g.type === 'link') {
+      const dest = g.moved
+        ? nodeAt(graph.nodes, p, viewRef.current.z)
+        : graph.nodes.find((n) => n.id === g.node)
+      if (dest && (g.moved || from))
+        connect(
+          from || g.node,
+          dest.id,
+          from ? sourcePort.current : g.source,
+          g.moved ? attachment(dest, p, viewRef.current.z) : g.source,
+        )
+      else if (!g.moved) {
+        setFrom(g.node)
+        sourcePort.current = g.source
+        setMode('connect')
+        choose(null)
+      }
+    }
+    if (g.type === 'place') {
+      if (g.node) notify('请在画布空白处放置')
+      else add(p)
+    }
+    if (g.type === 'edge') choose({ kind: 'edge', id: g.edge.id })
+    if (g.type === 'pan' && !g.moved && !g.hand) {
+      choose(null)
+      changeMode('select')
+    }
+  }
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      notify('当前浏览器不支持全屏模式')
+    }
+  }
+  const origin = ghost && graph.nodes.find((n) => n.id === ghost.from)
+  const originPoint = origin ? pointAt(origin, ghost.port, ghost.ratio) : ghost?.pin
+  const marquee = rect
+    ? selectIds([
+        ...(gesture.current?.modifier ? idsOf(selection) : []),
+        ...graph.nodes.filter((n) => inRect(rect.a, rect.b, n)).map((n) => n.id),
+      ])
+    : preview
+      ? { kind: 'edge', id: preview.id }
+      : selection
+  const selectedEdge = marquee?.kind === 'edge' && graph.edges.find((e) => e.id === marquee.id)
+  const segmentAxis = preview?.data.tracks && gesture.current?.edge.segments[gesture.current.index].axis
+  const measurement = measureGap(drag?.guides, view.z)
+  const { bounds } = graph
+  const needsMap =
+    bounds.left * view.z + view.x < 0 ||
+    bounds.right * view.z + view.x > size.current.w ||
+    bounds.top * view.z + view.y < 0 ||
+    bounds.bottom * view.z + view.y > size.current.h
+  const activeMode = space ? 'pan' : mode
+  const tool = (id, title, icon, label) => (
+    <button
+      type="button"
+      aria-label={title}
+      title={id === 'select' ? '选择 (V) · 拖动空白处框选' : title}
+      aria-pressed={activeMode === id}
+      onClick={() => changeMode(mode === id ? 'select' : id)}
+      className={'tool-btn' + (label ? ' labeled' : '')}
+    >
+      {icon}
+      {label && <span>{label}</span>}
+    </button>
+  )
+  return (
+    <main className="workspace">
+      <div
+        ref={host}
+        className={'canvas mode-' + activeMode + (moving ? ' panning' : '') + (drag ? ' dragging' : '')}
+        data-moving-segment={segmentAxis || undefined}
+        onPointerDown={pointerDown}
+        onPointerMove={pointerMove}
+        onPointerLeave={() => setHoverId(null)}
+        onPointerUp={pointerUp}
+        onPointerCancel={pointerUp}
+        onDoubleClick={(e) => {
+          // Pointer capture retargets the final click to the canvas.
+          const hit = lastHit.current
+          if (!hit || hit.hand || hit.moved || mode !== 'select') return
+          if (hit.type === 'drag' && hit.groupId) choose(selectIds(hit.members))
+          else if (hit.type === 'drag') choose({ kind: hit.kind, id: hit.node }, true)
+          else if (hit.type === 'edge' || hit.grip === 'segment')
+            choose({ kind: 'edge', id: hit.edge.id }, true)
+          else if (hit.type === 'rect' && !hit.node && !hit.edge && !hit.modifier) add(local(e))
+        }}
+        style={{
+          backgroundSize: `${22 * (view.z < 0.45 ? view.z * 3 : view.z)}px ${22 * (view.z < 0.45 ? view.z * 3 : view.z)}px`,
+          backgroundPosition: `${view.x}px ${view.y}px`,
+        }}
+      >
+        <svg className="drawing" width="100%" height="100%" aria-label="状态机画布">
+          <g transform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
+            <LayoutGuides
+              graph={graph}
+              showBlocks={doc.showBlocks !== false}
+              selection={marquee}
+              drag={drag}
+              zoom={view.z}
+            />
+            {drag?.guides && <AlignmentGuides guides={drag.guides} zoom={view.z} />}
+            <Drawing
+              graph={graph}
+              showFlow={showFlow}
+              measurement={measurement}
+              selection={marquee}
+              zoom={view.z}
+              connecting={mode === 'connect' || !!ghost}
+              from={from}
+            />
+            {hoverNode && <QuickArrows node={hoverNode} arrows={arrows} add={quickAdd} />}
+            {measurement && <GapLabel measurement={measurement} />}
+            {selectedEdge && activeMode === 'select' && <EdgeEditor edge={selectedEdge} z={view.z} />}
+            {rect && (
+              <rect
+                className="selection-area"
+                x={Math.min(rect.a.x, rect.b.x)}
+                y={Math.min(rect.a.y, rect.b.y)}
+                width={Math.abs(rect.a.x - rect.b.x)}
+                height={Math.abs(rect.a.y - rect.b.y)}
+                fill="var(--ink)"
+                fillOpacity=".07"
+                stroke="var(--ink)"
+                strokeWidth={1 / view.z}
+                strokeDasharray={`${5 / view.z} ${3 / view.z}`}
+                pointerEvents="none"
+              />
+            )}
+            {originPoint && !ghost.attached && (
+              <path
+                pointerEvents="none"
+                fill="none"
+                d={`M${originPoint.x} ${originPoint.y} L${ghost.x} ${ghost.y}`}
+                stroke="var(--ink)"
+                strokeWidth="2"
+                strokeDasharray="6 4"
+                markerEnd="url(#tip1)"
+              />
+            )}
+          </g>
+        </svg>
+      </div>
+      <div className="toolbar floating" role="toolbar" aria-label="绘图工具">
+        {tool(
+          'select',
+          '选择 (V)',
+          <MousePointer2 size={18} fill={activeMode === 'select' ? 'currentColor' : 'none'} />,
+        )}
+        {tool('pan', '平移 (H)', <Hand size={18} />)}
+        <i className="split" />
+        {tool('add', '添加状态 (S)', <SquarePlus size={18} />, '添加状态')}
+        {tool('connect', '添加转移 (T)', <LinkIcon />, '添加转移')}
+        {tool('text', '文本框 (B)', <Type size={17} />, '文本框')}
+        {tool('global', '全局条件 (G)', <Globe size={17} />, '全局条件')}
+        <i className="split" />
+        <button
+          className="tool-btn labeled order-tool"
+          aria-label="状态顺序"
+          title="调整状态顺序"
+          disabled={doc.states.length < 2}
+          onClick={openOrder}
+        >
+          <ListOrdered size={17} />
+          <span>状态顺序</span>
+        </button>
+        <button
+          className="tool-btn labeled"
+          onClick={arrange}
+          title={doc.useStateOrder ? '按状态顺序纵向排列' : '按转移顺序纵向排列'}
+          aria-label="纵向布局"
+          disabled={!doc.states.length}
+        >
+          <AlignVerticalSpaceAround size={17} />
+          <span>纵向布局</span>
+        </button>
+      </div>
+      {(!sidebar || compact) && (
+        <button className="floating reopen" onClick={openSidebar} title="展开侧栏" aria-label="展开侧栏">
+          <PanelRightOpen size={18} />
+        </button>
+      )}
+      {(mode === 'add' || mode === 'text' || mode === 'global' || mode === 'connect') && (
+        <div className="mode-tip">
+          {mode === 'text'
+            ? '点击画布放置普通文本框'
+            : mode === 'global'
+              ? '点击画布放置全局跳转条件'
+              : mode === 'add'
+                ? '点击画布放置新状态'
+                : !from
+                  ? '选择起始状态或全局条件文本框'
+                  : doc.texts.some((t) => t.id === from)
+                    ? '请选择目标状态'
+                    : '选择目标状态，再次选择起点可自循环'}
+          <button onClick={cancel} aria-label="取消">
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {!graph.nodes.length && mode !== 'add' && mode !== 'text' && mode !== 'global' && (
+        <div className="empty-board">
+          <Workflow size={40} />
+          <h2>添加第一个状态</h2>
+          <p>双击画布，或使用上方的添加状态工具</p>
+          <button className="primary" onClick={() => add({ x: 0, y: 0 })}>
+            <Plus size={17} />
+            添加状态
+          </button>
+        </div>
+      )}
+      <div className="bottom-left">
+        <div className="zoom-bar floating">
+          <button aria-label="缩小" title="缩小 (-)" onClick={() => zoomTo(view.z - 0.1)}>
+            <Minus size={17} />
+          </button>
+          <button className="readout" title="重置为 100%" onClick={() => zoomTo(1)}>
+            {Math.round(view.z * 100)}%
+          </button>
+          <button aria-label="放大" title="放大 (+)" onClick={() => zoomTo(view.z + 0.1)}>
+            <Plus size={17} />
+          </button>
+          <i className="split" />
+          <button aria-label="适应画布" title="适应画布 (F)" onClick={() => fit()}>
+            <Scan size={17} />
+          </button>
+          {document.fullscreenEnabled && (
+            <button title={full ? '退出全屏' : '全屏'} aria-label="切换全屏" onClick={fullscreen}>
+              {full ? <Minimize size={16} /> : <Maximize size={16} />}
+            </button>
+          )}
+        </div>
+        <button
+          className="floating help-button"
+          title="使用帮助与快捷键 (?)"
+          aria-label="使用帮助"
+          onClick={help}
+        >
+          <CircleHelp size={17} />
+        </button>
+      </div>
+      {needsMap && !!graph.nodes.length && (
+        <MiniMap graph={graph} view={view} size={size.current} move={move} />
+      )}
+    </main>
+  )
+})
+export default Canvas

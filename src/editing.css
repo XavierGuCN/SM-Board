@@ -1,0 +1,218 @@
+.group-frame {
+  cursor: grab;
+}
+.group-frame:hover > rect:first-child {
+  stroke: var(--ink);
+}
+.edge-grip {
+  cursor: move;
+}
+.edge-grip.from,
+.edge-grip.to {
+  cursor: crosshair;
+}
+.edge-grip:hover > circle:nth-child(3) {
+  stroke-width: 2.5;
+}
+.edge.active:hover .edge-bg {
+  fill: var(--accent);
+}
+.scroll-area .form-group.line-style,
+.scroll-area .form-group.edge-details,
+.scroll-area .form-group.edge-ends {
+  padding-block: 16px;
+}
+.scroll-area .form-group.line-style {
+  padding-top: 6px;
+}
+.line-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  background: var(--raised);
+  border-radius: 9px;
+  border: 1px solid var(--line);
+}
+.line-choices button {
+  font-size: 12px;
+  flex-direction: column;
+  height: 49px;
+  gap: 3px;
+  border-radius: 6px;
+  color: var(--soft);
+}
+.line-choices button:hover {
+  background: var(--hover);
+}
+.line-choices button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.edge-help {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin-top: 9px;
+}
+.auto-route,
+.port-range,
+.end-pair {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.auto-route {
+  font-size: 13px;
+  color: var(--soft);
+  justify-content: space-between;
+  margin-top: 13px;
+}
+.auto-route .field {
+  width: 57%;
+  min-height: 32px;
+  padding: 5px 8px;
+}
+.line-style .label-row {
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+.line-style .label-row button:first-of-type {
+  margin-left: auto;
+}
+.line-style input[type='range'],
+.port-range input[type='range'] {
+  margin: 0;
+  width: 100%;
+  display: block;
+  min-width: 0;
+  height: 18px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.end-pair {
+  align-items: flex-end;
+}
+.end-pair .stack,
+.edge-details .stack {
+  gap: 5px;
+  margin: 0;
+  min-width: 0;
+}
+.end-pair .stack:first-child {
+  flex: 1;
+}
+.end-pair .stack:last-child {
+  width: 75px;
+  flex: none;
+}
+.end-pair select {
+  padding: 6px 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edge-ends .edge-end + .edge-end,
+.edge-details .stack + .stack,
+.edge-ends button.outline-btn {
+  margin-top: 13px;
+}
+.edge-ends button.outline-btn {
+  min-height: 32px;
+  height: 33px;
+}
+.port-range {
+  font-size: 12px;
+  color: var(--soft);
+  margin-top: 8px;
+  white-space: nowrap;
+}
+.port-range .code {
+  text-align: right;
+  min-width: 4ch;
+}
+@media (max-width: 960px) {
+  .toolbar .tool-btn.order-tool span {
+    display: none;
+  }
+  .toolbar .tool-btn.order-tool {
+    padding: 0;
+  }
+}
+@media (max-width: 880px) {
+  .toolbar .tool-btn.labeled:last-child span {
+    display: none;
+  }
+}
+@media (max-width: 595px) {
+  .toolbar .tool-btn.labeled span {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .toolbar .tool-btn,
+  .toolbar .tool-btn.labeled {
+    min-width: 31px;
+  }
+  .toolbar .split {
+    margin: 0 1px;
+  }
+}
+@media (max-width: 330px) {
+  .toolbar .tool-btn,
+  .toolbar .tool-btn.labeled {
+    min-width: 29px;
+  }
+}
+.mode-select .segment-target.h,
+.canvas[data-moving-segment='h'],
+.canvas[data-moving-segment='h'] * {
+  cursor: ns-resize;
+}
+.mode-select .segment-target.v,
+.canvas[data-moving-segment='v'],
+.canvas[data-moving-segment='v'] * {
+  cursor: ew-resize;
+}
+.mode-select .segment-target:hover .segment-hit {
+  fill-opacity: 0.09;
+}
+.line-style .text-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (min-width: 851px) and (max-width: 1010px) {
+  .toolbar .tool-btn.order-tool span,
+  .toolbar .tool-btn.labeled:last-child span {
+    display: none;
+  }
+  .toolbar .tool-btn.order-tool,
+  .toolbar .tool-btn.labeled:last-child {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 674px) {
+  .toolbar .tool-btn.labeled span {
+    display: none;
+  }
+  .toolbar .tool-btn.labeled {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 410px) {
+  .toolbar .tool-btn,
+  .toolbar .tool-btn.labeled {
+    min-width: clamp(27px, calc((100vw - 107px) / 8), 35px);
+  }
+  .toolbar .split {
+    margin: 0 1px;
+  }
+}
+@media (max-width: 355px) {
+  .toolbar {
+    gap: 1px;
+  }
+  .toolbar .split {
+    display: none;
+  }
+}
