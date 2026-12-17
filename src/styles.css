@@ -1233,6 +1233,15 @@ kbd {
     right: 0;
   }
 }
+@media (max-width: 720px) {
+  .top .manage {
+    width: 34px;
+    padding: 0;
+  }
+  .manage span {
+    display: none;
+  }
+}
 @media (max-width: 620px) {
   .brand svg {
     width: 31px;
@@ -1255,7 +1264,6 @@ kbd {
     width: 34px;
     height: 33px;
   }
-  .manage span,
   .export span,
   .export svg:last-child {
     display: none;

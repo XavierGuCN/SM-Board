@@ -1,0 +1,163 @@
+.sm-dialog.tt-dialog {
+  width: min(var(--tt-width), 95vw);
+  --tt-ignored: #ededed;
+  --tt-fill: #e1eee5;
+  --tt-check: #386148;
+  --tt-rule: #cfddd2;
+}
+:root[data-theme='dark'] .tt-dialog {
+  --tt-ignored: #444444;
+  --tt-fill: #36483d;
+  --tt-check: #b7d9bf;
+  --tt-rule: #495c4e;
+}
+.tt-global,
+.tt-legend,
+.tt-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tt-global {
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tt-global input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.tt-dialog .tt-scroll {
+  flex: auto;
+  min-height: 106px;
+  max-height: 900px;
+  margin-bottom: 14px;
+}
+.tt-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.tt-matrix {
+  --tt-first: 160px;
+  --tt-col: 90px;
+  width: 100%;
+  min-width: calc(var(--tt-first) + var(--tt-columns) * var(--tt-col));
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: center;
+}
+.tt-matrix th,
+.tt-matrix td {
+  height: var(--tt-height);
+  padding: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.tt-matrix tr > :last-child {
+  border-right: none;
+}
+.tt-matrix tbody tr:last-child > * {
+  border-bottom: none;
+}
+.tt-matrix th {
+  padding: 4px 8px;
+  position: sticky;
+  font: 12px/1.45 var(--code);
+  color: var(--soft);
+  background: var(--raised);
+}
+.tt-matrix th:first-child {
+  text-align: left;
+  width: var(--tt-first);
+  padding-left: 14px;
+  left: 0;
+  z-index: 1;
+}
+.tt-matrix thead th {
+  height: 60px;
+  top: 0;
+  z-index: 2;
+}
+.tt-matrix .tt-corner:first-child {
+  z-index: 3;
+  font-family: inherit;
+  font-size: 13px;
+}
+.tt-matrix th b,
+.tt-matrix th span {
+  display: block;
+}
+.tt-matrix th b {
+  color: var(--ink);
+  font-size: 13px;
+}
+.tt-matrix th[data-active],
+.tt-matrix tbody tr:hover th {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.tt-matrix th[data-active] b,
+.tt-matrix tbody tr:hover th b {
+  color: inherit;
+}
+.tt-matrix td,
+.tt-legend b {
+  font:
+    600 19px/1 system-ui,
+    sans-serif;
+  color: var(--ink);
+}
+.tt-dialog .tt-connected {
+  color: var(--tt-check);
+  background: var(--tt-fill);
+  border-color: var(--tt-rule);
+}
+.tt-dialog .tt-ignored {
+  background: var(--tt-ignored);
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+.tt-matrix td:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.tt-legend {
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  color: var(--soft);
+  font-size: 12px;
+  padding: 0 24px 18px;
+}
+.tt-legend b {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 15px;
+}
+.tt-legend p {
+  margin-left: auto;
+}
+@media (max-width: 620px) {
+  .tt-dialog .tt-matrix {
+    --tt-first: 110px;
+    --tt-col: 74px;
+  }
+  .tt-matrix th:first-child {
+    padding-left: 8px;
+  }
+  .tt-matrix .tt-corner:first-child,
+  .tt-global {
+    font-size: 12px;
+  }
+  .tt-legend {
+    padding: 0 14px 14px;
+  }
+  .tt-legend p {
+    width: 100%;
+  }
+}

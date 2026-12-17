@@ -1,7 +1,9 @@
 import React, { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, CircleAlert, Info, Plus, Trash2, X } from 'lucide-react'
+import { ChevronDown, CircleAlert, Columns3, Download, Info, Plus, Rows3, Trash2, X } from 'lucide-react'
 import { uid } from './model.js'
-import { moveState, useOrderDrag, moveSignal, useSignalOrder } from './order.js'
+import { moveState, moveWithKeys, useOrderDrag, moveVisibleSignal, useSignalOrder } from './order.js'
+import SignalFilter, { useSignalView } from './SignalFilter'
+import { exportCSV } from './files.js'
 import './signal-manager.css'
 
 const PRESETS = ['0', '1', 'X', 'Z', '保持']
@@ -96,33 +98,15 @@ const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, fall
   )
 })
 
-function Matrix({ doc, setDoc, edit }) {
+function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
   const move = (id, index) => setDoc((prev) => moveState(prev, id, index))
-  const drag = useOrderDrag(doc.states, move, true)
-  const signalDrag = useSignalOrder(doc, (id, index) => setDoc((prev) => moveSignal(prev, id, index)))
-  const focusAfterMove = useRef(null)
-  const sortable = doc.states.length > 1
-  function moveByKey(event, id, index) {
-    if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
-    event.preventDefault()
-    const target = index + (event.key === 'ArrowLeft' ? -1 : 1)
-    if (target < 0 || target >= doc.states.length) return
-    focusAfterMove.current = event.currentTarget
-    move(id, target)
-  }
-  useLayoutEffect(() => {
-    const header = focusAfterMove.current
-    focusAfterMove.current = null
-    if (!header?.isConnected) return
-    header.focus({ preventScroll: true })
-    // The pinned signal column obscures the left portion of the scroll area.
-    const table = header.closest('.sm-scroll')
-    const left = header.parentElement.cells[0].getBoundingClientRect().right
-    const right = table.getBoundingClientRect().left + table.clientLeft + table.clientWidth
-    const box = header.getBoundingClientRect()
-    if (box.left < left) table.scrollLeft += box.left - left
-    else if (box.right > right) table.scrollLeft += box.right - right
-  }, [doc.states])
+  const drag = useOrderDrag(doc.states, move, !columns)
+  const signalDrag = useSignalOrder(
+    doc,
+    (id, index) => setDoc((prev) => moveVisibleSignal(prev, signals, id, index)),
+    columns,
+    signals,
+  )
   const change = useCallback(
     (stateId, signalId, value) => {
       setDoc((prev) => ({
@@ -145,68 +129,101 @@ function Matrix({ doc, setDoc, edit }) {
       </div>
     )
   }
-
+  if (!signals.length) {
+    return (
+      <div className="sm-empty">
+        <strong>未选择要显示的信号</strong>
+        <button type="button" className="sm-btn" onClick={clearFilter}>
+          显示全部信号
+        </button>
+      </div>
+    )
+  }
+  function stateHeader(s) {
+    const sortable = doc.states.length > 1
+    const keys = columns ? 'Alt+ArrowUp Alt+ArrowDown' : 'Alt+ArrowLeft Alt+ArrowRight'
+    const hint = columns ? '上下拖动或按 Alt + ↑ / ↓' : '左右拖动或按 Alt + ← / →'
+    return (
+      <th
+        key={s.id}
+        scope={columns ? 'row' : 'col'}
+        className="sm-state-header"
+        {...drag.bind(s.id)}
+        tabIndex={sortable ? 0 : undefined}
+        aria-keyshortcuts={sortable ? keys : undefined}
+        title={s.code + ' · ' + s.name + (sortable ? '　' + hint + ' 调整状态顺序' : '')}
+        onKeyDown={(e) => moveWithKeys(e, doc, s.id, move, !columns)}
+      >
+        <b className="sm-state">{s.code}</b>
+        <span className="sm-state-name">{s.name}</span>
+      </th>
+    )
+  }
+  function signalHeader(signal) {
+    const hint = columns ? '左右拖动或按 Alt + ← / →' : '上下拖动或按 Alt + ↑ / ↓'
+    return (
+      <th key={signal.id} scope={columns ? 'col' : 'row'} className="sm-signal-header">
+        <button
+          type="button"
+          className="sm-name"
+          {...signalDrag.bind(signal.id)}
+          onClick={() => edit(signal)}
+          aria-label={'编辑信号 ' + signal.name}
+          title={[
+            '点击编辑信号 ' + signal.name,
+            signalDrag.sortable && hint + ' 调整信号顺序',
+            signal.description,
+          ]
+            .filter(Boolean)
+            .join('\n')}
+        >
+          <span>
+            <b>{signal.name}</b>
+            <small>
+              {signal.width} bit{signal.description && ' · ' + signal.description}
+            </small>
+          </span>
+        </button>
+      </th>
+    )
+  }
+  const rows = columns ? doc.states : signals
+  const cols = columns ? signals : doc.states
   return (
-    <div className="sm-scroll">
+    <div className="sm-scroll" key={columns ? 'cols' : 'rows'}>
       <table className="sm-matrix" aria-label="各状态的输出值">
-        <thead ref={drag.container}>
+        <thead ref={columns ? signalDrag.container : drag.container}>
           <tr>
-            <th scope="col">输出信号</th>
-            {doc.states.length === 0 && <th scope="col">请先在画布上添加状态</th>}
-            {doc.states.map((s, index) => (
-              <th
-                scope="col"
-                key={s.id}
-                {...drag.bind(s.id)}
-                tabIndex={sortable ? 0 : undefined}
-                aria-keyshortcuts={sortable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
-                title={s.code + ' · ' + s.name + (sortable ? '　左右拖动或按 Alt + ← / → 调整状态顺序' : '')}
-                onKeyDown={(e) => moveByKey(e, s.id, index)}
-              >
-                <b className="sm-state">{s.code}</b>
-                <span className="sm-state-name">{s.name}</span>
-              </th>
-            ))}
+            <th scope="col">{columns ? '状态' : '输出信号'}</th>
+            {cols.map(columns ? signalHeader : stateHeader)}
+            {!cols.length && <th scope="col">请先在画布上添加状态</th>}
           </tr>
         </thead>
-        <tbody ref={signalDrag.container}>
-          {doc.signals.map((signal) => (
-            <tr key={signal.id}>
-              <th scope="row">
-                <button
-                  type="button"
-                  className="sm-name"
-                  {...signalDrag.bind(signal.id)}
-                  onClick={() => edit(signal)}
-                  aria-label={'编辑信号 ' + signal.name}
-                  title={[
-                    '点击编辑信号 ' + signal.name,
-                    signalDrag.sortable && '上下拖动或按 Alt + ↑ / ↓ 调整信号顺序',
-                    signal.description,
-                  ]
-                    .filter(Boolean)
-                    .join('\n')}
-                >
-                  <span>
-                    <b>{signal.name}</b>
-                    <small>
-                      {signal.width} bit{signal.description && ' · ' + signal.description}
-                    </small>
-                  </span>
-                </button>
-              </th>
-              {doc.states.length === 0 && <td>—</td>}
-              {doc.states.map((s) => (
-                <ValueCell
-                  key={s.id}
-                  stateId={s.id}
-                  signalId={signal.id}
-                  name={s.name + ' 的 ' + signal.name}
-                  value={s.values[signal.id] ?? signal.defaultValue}
-                  fallback={signal.defaultValue || '0'}
-                  change={change}
-                />
-              ))}
+        <tbody ref={columns ? drag.container : signalDrag.container}>
+          {!rows.length && (
+            <tr>
+              <td colSpan={cols.length + 1}>请先在画布上添加状态</td>
+            </tr>
+          )}
+          {rows.map((row) => (
+            <tr key={row.id}>
+              {columns ? stateHeader(row) : signalHeader(row)}
+              {!cols.length && <td>—</td>}
+              {cols.map((col) => {
+                const state = columns ? row : col
+                const signal = columns ? col : row
+                return (
+                  <ValueCell
+                    key={col.id}
+                    stateId={state.id}
+                    signalId={signal.id}
+                    name={state.name + ' 的 ' + signal.name}
+                    value={state.values[signal.id] ?? signal.defaultValue}
+                    fallback={signal.defaultValue || '0'}
+                    change={change}
+                  />
+                )
+              })}
             </tr>
           ))}
         </tbody>
@@ -339,6 +356,10 @@ function SignalEditor({ signal, signals, onSubmit, onRemove, onCancel }) {
 export default function SignalManager({ doc, initial, onClose, onSave }) {
   const dialog = useRef(null)
   const [draft, setDraft] = useState(doc)
+  const { columns, orient, hidden, filter } = useSignalView(doc.projectId)
+  const signals = hidden.size ? draft.signals.filter((s) => !hidden.has(s.id)) : draft.signals
+  const filtered = signals.length < draft.signals.length
+  const clearFilter = () => filter(new Set())
   const [editing, setEditing] = useState(() =>
     initial === 'new' ? blankSignal() : doc.signals.find((s) => s.id === initial),
   )
@@ -362,7 +383,7 @@ export default function SignalManager({ doc, initial, onClose, onSave }) {
 
   return (
     <dialog
-      className={'sm-dialog' + (editing ? ' sm-compact' : '')}
+      className={'sm-dialog' + (editing ? ' sm-compact' : ' sm-wide')}
       ref={dialog}
       aria-labelledby="sm-title"
       onCancel={(e) => {
@@ -374,17 +395,46 @@ export default function SignalManager({ doc, initial, onClose, onSave }) {
       <div className="sm-inner">
         <header className="sm-header">
           <div className="sm-titleblock">
-            <h2 id="sm-title">{editing ? (editing.id ? '编辑输出信号' : '添加输出信号') : '管理输出信号'}</h2>
+            <h2 id="sm-title">{editing ? (editing.id ? '编辑输出信号' : '添加输出信号') : '输出信号表'}</h2>
             {!editing && (
               <p>
-                {draft.signals.length} 个信号 · {draft.states.length} 个状态
+                {draft.states.length} 个状态 · {filtered ? signals.length + ' / ' : ''}
+                {draft.signals.length} 个信号
+                {filtered && (
+                  <button type="button" className="sm-reset" onClick={clearFilter}>
+                    显示全部
+                  </button>
+                )}
               </p>
             )}
           </div>
           {!editing && draft.signals.length > 0 && (
-            <button type="button" className="sm-btn sm-add" onClick={() => setEditing(blankSignal())}>
-              <Plus size={16} /> 添加信号
-            </button>
+            <div className="sm-tools">
+              <div role="group" aria-label="信号排列方向" className="sm-axis">
+                <button
+                  type="button"
+                  aria-pressed={columns}
+                  onClick={() => orient(true)}
+                  title="每列一个信号，每行一个状态"
+                >
+                  <Columns3 size={15} />
+                  信号按列
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!columns}
+                  onClick={() => orient(false)}
+                  title="每行一个信号，每列一个状态"
+                >
+                  <Rows3 size={15} />
+                  信号按行
+                </button>
+              </div>
+              <SignalFilter signals={draft.signals} hidden={hidden} filter={filter} count={signals.length} />
+              <button type="button" className="sm-btn sm-add" onClick={() => setEditing(blankSignal())}>
+                <Plus size={16} /> 添加信号
+              </button>
+            </div>
           )}
           <button type="button" className="sm-dismiss" aria-label="关闭" onClick={close}>
             <X size={18} />
@@ -400,17 +450,32 @@ export default function SignalManager({ doc, initial, onClose, onSave }) {
           />
         ) : (
           <>
-            <Matrix doc={draft} setDoc={setDraft} edit={setEditing} />
+            <Matrix
+              doc={draft}
+              signals={signals}
+              columns={columns}
+              setDoc={setDraft}
+              edit={setEditing}
+              clearFilter={clearFilter}
+            />
             <footer className="sm-footer">
-              {draft.states.length > 0 && draft.signals.length > 0 && (
-                <p className="sm-tip">
-                  <Info size={14} />
-                  <span>
-                    {draft.signals.length > 1 && '上下拖动信号名可排序。'}
-                    {draft.states.length > 1 && '左右拖动表头可排序，自动编号同步更新。'}
-                    点击信号名编辑属性。输出值按 Enter 换行。
-                  </span>
-                </p>
+              {draft.states.length > 0 && signals.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="sm-btn sm-csv"
+                    aria-label="导出当前表 CSV"
+                    title="按当前方向导出已筛选的信号和表内的值"
+                    onClick={() => exportCSV({ ...draft, signals }, !columns)}
+                  >
+                    <Download size={15} />
+                    导出 CSV
+                  </button>
+                  <p className="sm-tip">
+                    <Info size={14} />
+                    <span>拖动表头排序，点击信号名编辑属性。输出值按 Enter 换行。</span>
+                  </p>
+                </>
               )}
               <button type="button" className="sm-btn" onClick={onClose}>
                 取消

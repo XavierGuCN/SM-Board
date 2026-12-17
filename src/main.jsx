@@ -5,6 +5,7 @@ import {
   Download,
   Save,
   Table2,
+  Grid3X3,
   Undo2,
   Redo2,
   CheckCheck,
@@ -26,6 +27,7 @@ import {
 import Canvas from './Canvas'
 import Sidebar from './Sidebar'
 import SignalManager from './SignalManager'
+import TransitionTable from './TransitionTable'
 import VersionHistory, { VersionAction } from './VersionHistory'
 import VersionBar from './VersionBar'
 import { useVersionTabs } from './useVersionTabs'
@@ -164,7 +166,11 @@ function Shortcuts({ close }) {
           换行。长内容在画布上自动折行。初始状态保留项目属性，入口条件请使用「全局条件」自行连接。
         </p>
         <p>
-          在「信号管理」中编辑输出值，拖动最左列的信号名排序，点击「保存更改」生效。在右侧列表中拖动信号名，所有状态框立即同步顺序。点击空白处返回「显示设置」，勾选需要对照的信号。状态属性里的「显示」和「隐藏」只影响当前状态。
+          「信号管理」默认每列一个信号，可切换为按行排列。筛选只影响表格。拖动信号名或状态表头可排序，编辑后点击「保存更改」。画布上的信号显隐由右侧「显示设置」和「状态属性」控制。
+        </p>
+        <p>
+          「状态机转移表」按行查看起点，按列查看终点。绿底 ✓
+          表示有直接转移，空白表示没有。灰底横杠表示忽略自环。勾选「计入全局条件」后，全局跳转的目标可从其他状态进入。
         </p>
         <p>
           用「文本框」添加独立的标题或说明，双击可编辑。用「全局条件」写入跳转条件，从边缘连接到目标状态。虚线表示这条转移适用于任意状态。
@@ -180,7 +186,7 @@ function Shortcuts({ close }) {
           文本框和全局条件默认锚定到最近的状态。拖动可调整偏移，右侧可以更换目标或切换到「自由模式」。备注可在状态框内显示，也可以移出框外锚定或自由摆放。位置设置不影响转移关系。
         </p>
         <p>
-          拖动状态列表中的行或信号表中的状态列可排序，S
+          拖动状态列表中的行或信号表中的状态表头可排序，S
           编号随顺序更新。自定义编号保持不变。已有列表可点击「重新编号」修正编号。点击「纵向布局」可按调整后的顺序从上到下排列状态。切换显示信号和备注时会保留间距。按
           F 查看全图。
         </p>
@@ -729,7 +735,21 @@ function App({ initial }) {
           </button>
         </div>
         <i className="split right-split" />
-        <button className="outline-btn manage" aria-label="信号管理" onClick={() => manage(null)}>
+        <button
+          className="outline-btn manage"
+          aria-label="状态机转移表"
+          title="状态机转移表"
+          onClick={() => popup('transitions')}
+        >
+          <Grid3X3 size={16} />
+          <span>状态机转移表</span>
+        </button>
+        <button
+          className="outline-btn manage"
+          title="输出信号表"
+          aria-label="信号管理"
+          onClick={() => manage(null)}
+        >
           <Table2 size={16} />
           <span>信号管理</span>
         </button>
@@ -810,6 +830,7 @@ function App({ initial }) {
           }}
         />
       )}
+      {modal?.type === 'transitions' && <TransitionTable doc={doc} close={close} />}
       {modal?.type === 'signals' && (
         <SignalManager
           doc={doc}

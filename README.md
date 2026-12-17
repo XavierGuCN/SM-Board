@@ -16,11 +16,20 @@
 
 ## 输出信号表
 
-每行一个信号，每列一个状态。位宽、默认值和各状态的输出集中管理，信号顺序与状态图同步。
+默认每列一个信号，每行一个状态。支持切换行列、搜索和多选信号，按当前视图导出 CSV。筛选不影响画布上的信号显示。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/signals-dark.png">
-  <img src="docs/images/signals-light.png" alt="输出信号表按行列出信号，按列显示 S1 至 S6 的输出值" width="100%">
+  <img src="docs/images/signals-light.png" alt="输出信号表按列显示信号，按行显示各状态的输出值" width="100%">
+</picture>
+
+## 状态机转移表
+
+行是起点，列是终点。绿底 ✓ 表示有转移，空白表示没有。灰底 — 表示忽略自环。可选择是否计入全局条件。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/transitions-dark.png">
+  <img src="docs/images/transitions-light.png" alt="状态机转移表用低饱和度绿底对勾标明有转移关系的状态对" width="100%">
 </picture>
 
 ## 版本对比

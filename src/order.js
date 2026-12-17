@@ -26,38 +26,62 @@ export function moveSignal(doc, id, index) {
   return signals === doc.signals ? doc : { ...doc, signals }
 }
 
-export function moveWithKeys(e, doc, id, move) {
-  moveItemWithKeys(e, doc.states, id, move)
+// A filter changes which slots participate, not the positions of hidden signals.
+// Take descriptors from the current draft so a reorder never undoes a recent edit.
+export function moveVisibleSignal(doc, visibleSignals, id, index) {
+  if (visibleSignals === doc.signals) return moveSignal(doc, id, index)
+  const ids = new Set(visibleSignals.map((s) => s.id))
+  const visible = doc.signals.filter((s) => ids.has(s.id))
+  const next = reordered(visible, id, index)
+  if (next === visible) return doc
+  let i = 0
+  return { ...doc, signals: doc.signals.map((s) => (ids.has(s.id) ? next[i++] : s)) }
 }
 
-function moveItemWithKeys(e, list, id, move) {
-  if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+export function moveWithKeys(e, doc, id, move, horizontal = false) {
+  moveItemWithKeys(e, doc.states, id, move, horizontal)
+}
+
+function moveItemWithKeys(e, list, id, move, horizontal) {
+  const back = horizontal ? 'ArrowLeft' : 'ArrowUp'
+  const forward = horizontal ? 'ArrowRight' : 'ArrowDown'
+  if (!e.altKey || (e.key !== back && e.key !== forward)) return
   e.preventDefault()
   const button = e.currentTarget
-  move(id, list.findIndex((s) => s.id === id) + (e.key === 'ArrowUp' ? -1 : 1))
+  const from = list.findIndex((s) => s.id === id)
+  const to = from + (e.key === back ? -1 : 1)
+  if (from < 0 || to < 0 || to >= list.length) return
+  move(id, to)
   requestAnimationFrame(() => {
     if (!button.isConnected) return
     button.focus({ preventScroll: true })
     const scroll = button.closest('.sm-scroll')
     if (!scroll) return button.scrollIntoView({ block: 'nearest' })
-    // A sticky column header can hide a row that scrollIntoView considers visible.
-    const top = scroll.querySelector('thead th').getBoundingClientRect().bottom
-    const bottom = scroll.getBoundingClientRect().top + scroll.clientTop + scroll.clientHeight
-    const row = button.getBoundingClientRect()
-    if (row.top < top) scroll.scrollTop += row.top - top
-    else if (row.bottom > bottom) scroll.scrollTop += row.bottom - bottom
+    // Exclude the pinned row and column, which scrollIntoView considers visible.
+    const corner = scroll.querySelector('thead th').getBoundingClientRect()
+    const bounds = scroll.getBoundingClientRect()
+    const cell = button.closest('th').getBoundingClientRect()
+    if (horizontal) {
+      const right = bounds.left + scroll.clientLeft + scroll.clientWidth
+      if (cell.left < corner.right) scroll.scrollLeft += cell.left - corner.right
+      else if (cell.right > right) scroll.scrollLeft += cell.right - right
+    } else {
+      const bottom = bounds.top + scroll.clientTop + scroll.clientHeight
+      if (cell.top < corner.bottom) scroll.scrollTop += cell.top - corner.bottom
+      else if (cell.bottom > bottom) scroll.scrollTop += cell.bottom - bottom
+    }
   })
 }
 
-export function useSignalOrder(doc, move) {
-  const drag = useOrderDrag(doc.signals, move)
-  const sortable = doc.signals.length > 1
+export function useSignalOrder(doc, move, horizontal = false, signals = doc.signals) {
+  const drag = useOrderDrag(signals, move, horizontal)
+  const sortable = signals.length > 1
   function bind(id) {
     if (!sortable) return {}
     return {
       ...drag.bind(id),
-      'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
-      onKeyDown: (e) => moveItemWithKeys(e, doc.signals, id, move),
+      'aria-keyshortcuts': horizontal ? 'Alt+ArrowLeft Alt+ArrowRight' : 'Alt+ArrowUp Alt+ArrowDown',
+      onKeyDown: (e) => moveItemWithKeys(e, signals, id, move, horizontal),
     }
   }
   return { container: drag.container, bind, sortable }

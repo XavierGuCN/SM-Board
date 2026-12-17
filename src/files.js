@@ -362,17 +362,28 @@ function csvCell(value) {
   return '"' + safe.replace(/"/g, '""') + '"'
 }
 
-export function exportCSV(doc) {
-  const rows = [
-    ['状态编号', '状态名称', '初始状态', '备注', ...doc.signals.map((s) => s.name)],
-    ...doc.states.map((state) => [
-      state.code,
-      state.name,
-      state.id === doc.initial ? '是' : '否',
-      state.note,
-      ...doc.signals.map((s) => state.values[s.id] ?? s.defaultValue),
-    ]),
-  ]
+export function exportCSV(doc, signalsInRows = false) {
+  const rows = signalsInRows
+    ? [
+        ['信号名称', '位宽 (bit)', '默认值', '信号说明', ...doc.states.map((s) => s.code + ' · ' + s.name)],
+        ...doc.signals.map((signal) => [
+          signal.name,
+          signal.width,
+          signal.defaultValue,
+          signal.description,
+          ...doc.states.map((state) => state.values[signal.id] ?? signal.defaultValue),
+        ]),
+      ]
+    : [
+        ['状态编号', '状态名称', '初始状态', '备注', ...doc.signals.map((s) => s.name)],
+        ...doc.states.map((state) => [
+          state.code,
+          state.name,
+          state.id === doc.initial ? '是' : '否',
+          state.note,
+          ...doc.signals.map((s) => state.values[s.id] ?? s.defaultValue),
+        ]),
+      ]
   const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
   const blob = new Blob(['\uFEFF', csv, '\r\n'], { type: 'text/csv;charset=utf-8' })
   download(blob, doc.name + '-输出信号.csv')

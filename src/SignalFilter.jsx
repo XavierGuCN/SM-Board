@@ -1,0 +1,161 @@
+import React, { useId, useRef, useState } from 'react'
+import { Check, ListFilter, Search } from 'lucide-react'
+
+// This preference belongs to the local table view. The diagram, project data
+// and version history have their own visibility settings.
+export function useSignalView(projectId) {
+  const filterKey = 'stateflow.matrix.hidden.' + projectId
+  const axisKey = 'stateflow.matrix.axis'
+  const [columns, setColumns] = useState(() => {
+    try {
+      return localStorage.getItem(axisKey) !== 'rows'
+    } catch {
+      return true
+    }
+  })
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(filterKey)))
+    } catch {
+      return new Set()
+    }
+  })
+  function orient(next) {
+    setColumns(next)
+    try {
+      localStorage.setItem(axisKey, next ? 'columns' : 'rows')
+    } catch {}
+  }
+  function filter(next) {
+    setHidden(next)
+    try {
+      if (next.size) localStorage.setItem(filterKey, JSON.stringify([...next]))
+      else localStorage.removeItem(filterKey)
+    } catch {}
+  }
+  return { columns, orient, hidden, filter }
+}
+
+export default function SignalFilter({ signals, hidden, filter, count }) {
+  const id = useId()
+  const anchor = useRef(null)
+  const panel = useRef(null)
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase()
+  const matches = term
+    ? signals.filter((s) => s.name.toLowerCase().includes(term) || s.description?.toLowerCase().includes(term))
+    : signals
+
+  function setVisible(items, visible) {
+    const next = new Set(hidden)
+    for (const s of items) {
+      if (visible) next.delete(s.id)
+      else next.add(s.id)
+    }
+    filter(next)
+  }
+
+  function only(items) {
+    const keep = new Set(items.map((s) => s.id))
+    filter(new Set(signals.filter((s) => !keep.has(s.id)).map((s) => s.id)))
+  }
+
+  function position(e) {
+    if (e.newState !== 'open') return
+    const rect = anchor.current.getBoundingClientRect()
+    const style = panel.current.style
+    style.setProperty('--sm-filter-top', rect.bottom + 7 + 'px')
+    style.setProperty('--sm-filter-right', window.innerWidth - rect.right + 'px')
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={anchor}
+        className="sm-btn sm-filter-trigger"
+        aria-label="筛选信号"
+        data-active={count !== signals.length || undefined}
+        popoverTarget={id}
+      >
+        <ListFilter size={15} /> 筛选信号
+        {count !== signals.length && <b>{count}</b>}
+      </button>
+      <div
+        id={id}
+        ref={panel}
+        popover="auto"
+        className="sm-filter-panel"
+        role="group"
+        aria-label="信号筛选"
+        onBeforeToggle={position}
+        onToggle={(e) => {
+          if (e.newState === 'open') panel.current?.querySelector('input')?.focus({ preventScroll: true })
+          else setQuery('')
+        }}
+      >
+        <label className="sm-search">
+          <Search size={15} />
+          <input
+            type="search"
+            aria-label="搜索信号"
+            placeholder="搜索信号名或说明"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <div className="sm-filter-actions">
+          <span aria-live="polite">
+            已选 {count} / {signals.length}
+          </span>
+          {term && (
+            <button type="button" onClick={() => only(matches)} disabled={!matches.length}>
+              仅看匹配
+            </button>
+          )}
+          <button type="button" onClick={() => setVisible(matches, true)} disabled={!matches.length}>
+            {term ? '选中' : '全选'}
+          </button>
+          <button type="button" onClick={() => setVisible(matches, false)} disabled={!matches.length}>
+            {term ? '取消选中' : '清空'}
+          </button>
+        </div>
+        <div className="sm-filter-list">
+          {matches.map((s) => (
+            <div key={s.id} className="sm-filter-option">
+              <label title={s.name + (s.description ? ' · ' + s.description : '')}>
+                <input
+                  type="checkbox"
+                  checked={!hidden.has(s.id)}
+                  aria-label={s.name}
+                  onChange={(e) => setVisible([s], e.target.checked)}
+                />
+                <span className="truncate">{s.name}</span>
+                <small>{s.width} bit</small>
+              </label>
+              <button type="button" aria-label={'仅看 ' + s.name} onClick={() => only([s])}>
+                仅看
+              </button>
+            </div>
+          ))}
+          {!matches.length && <p>没有匹配的信号</p>}
+        </div>
+        <div className="sm-filter-bottom">
+          <button
+            type="button"
+            onClick={() => {
+              filter(new Set())
+              setQuery('')
+            }}
+          >
+            重置筛选
+          </button>
+          <button type="button" className="sm-btn sm-primary" popoverTarget={id} popoverTargetAction="hide">
+            <Check size={14} />
+            完成
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}

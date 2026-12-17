@@ -16,11 +16,20 @@ A finite-state machine editor for digital IC design. See transition conditions, 
 
 ## Output matrix
 
-Each row represents a signal and each column a state. Manage bit widths, defaults, and per-state values in one table. Signal order stays in sync with the diagram.
+Signals appear in columns and states in rows by default. Swap the axes, filter signals by name or description, and export the current view as CSV. Filters leave the diagram unchanged.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/signals-dark.png">
-  <img src="docs/images/signals-light.png" alt="The output matrix shows one column per state from S1 to S6" width="100%">
+  <img src="docs/images/signals-light.png" alt="The output matrix shows one row per state and one column per signal" width="100%">
+</picture>
+
+## State transition matrix
+
+Rows are source states and columns are destinations. Green checks mark transitions. Blank cells mean no transition. Gray dashes exclude self-loops. Global conditions are optional.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/transitions-dark.png">
+  <img src="docs/images/transitions-light.png" alt="Muted green cells with check marks indicate transitions between states" width="100%">
 </picture>
 
 ## Version comparison
