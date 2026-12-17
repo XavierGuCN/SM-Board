@@ -2,8 +2,9 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { zipSync } from 'fflate'
 
 // Only application files belong in the source ZIP. Project exports stay outside this directory.
-const folders = ['src', 'tests', 'scripts']
+const folders = ['src', 'tests', 'scripts', 'cloudflare']
 const names = [
+  '.github/workflows/pages.yml',
   'index.html',
   'package.json',
   'package-lock.json',

@@ -21,3 +21,6 @@ playwright-report/
 blob-report/
 coverage/
 sm-board-packages/
+
+# Cloudflare Pages Functions bundle
+.edge/

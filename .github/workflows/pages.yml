@@ -1,0 +1,34 @@
+name: Publish SM Board
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: sm-board-pages-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'XavierGuCN/SM-Board'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build production assets
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test scripts/verify-pages.test.mjs
+          npm run build:cloudflare
+      - name: Publish to Cloudflare and verify the live commit
+        run: node scripts/publish-pages.mjs

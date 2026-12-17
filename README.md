@@ -81,9 +81,13 @@ npm start
 
 ## Cloudflare 部署
 
-在 Git 仓库根目录运行 `npm run build:cloudflare`，发布 `dist` 目录。使用 Node.js 22.12 或更新的版本，安装依赖时保留开发依赖。构建过程不需要启动 Node 服务器。设置生产分支为 `main`，保留自动部署，不为其他分支发布预览。
+[线上应用](https://sm-board.pages.dev/) · [发布记录](https://github.com/XavierGuCN/SM-Board/actions/workflows/pages.yml) · [线上提交号](https://sm-board.pages.dev/version.json)
 
-Cloudflare Pages 会在构建时提供 `CF_PAGES_COMMIT_SHA`。部署完成后，访问 `/version.json` 可以核对当前上线的提交。浏览器在重新打开或刷新页面时检查最新版本。
+推送到 `main` 后，GitHub Actions 中的 **Publish SM Board** 会安装锁定的依赖、运行发布验证测试并执行 `npm run build:cloudflare`。工作流把构建后的 HTML 和源码 ZIP 一起发布到 Cloudflare，然后检查线上提交号。打开网站或刷新页面可加载新版本。Cloudflare 的不同节点可能需要约一分钟同步。
+
+应用通过 Cloudflare Pages 提供。Pages Function 使用 GitHub Actions 签发的短期 OIDC 令牌，校验仓库、分支、工作流、提交和构建内容。通过后，两个文件及提交号会写入专用的 Workers KV 绑定 `RELEASES`。这一过程不使用长期 API 密钥。KV 只保存当前应用发布包，不保存用户画布和版本历史。更新失败时保留上一次发布，读取服务不可用时使用 Pages 的静态备用版本。
+
+日常更新只需推送应用代码。发布入口本身单独维护。修改 `cloudflare/` 下的代码后，执行 `node --test scripts/verify-pages.test.mjs` 和 `node scripts/build-edge.mjs`，将 `.edge/_worker.js` 作为 Pages 高级模式入口与静态备用版本一起部署，并保留 KV 绑定。自行部署到别的仓库或域名时，同步调整工作流、发布脚本和入口中的来源校验。
 
 画布和版本历史与浏览器及站点地址关联。迁移到新地址前，在原站点的「版本历史」中选择「备份历史」，在新站点的项目菜单中导入备份。没有保存过版本时，直接导出项目 JSON 后再导入即可。
 
