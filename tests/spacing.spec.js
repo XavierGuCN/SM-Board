@@ -5,36 +5,41 @@ test.use({ viewport: { width: 1440, height: 900 } })
 // A hand-positioned column from an older project. Positions are state centers.
 const centers = [-119, 91, 309, 609, 810, 1096, 1292, 1551, 1796, 2028, 2215, 2428, 2676]
 const signals = Array.from({ length: 17 }, (_, i) => ({
-  id: 'signal' + i,
-  name: 'out_' + String(i).padStart(2, '0'),
+  id: 'signal_' + (i + 1),
+  name: 'signal_' + (i + 1),
   width: 1,
   description: '',
   defaultValue: '0',
 }))
 
-async function openColumn(page, count) {
+async function openColumn(page, count, outputs = signals) {
   const states = centers.slice(0, count).map((y, i) => ({
     id: 'step' + i,
-    name: '步骤' + i,
+    name: '状态' + i,
     x: 119,
     y,
-    note: ['', '等待输入', '保持输出\n检查反馈'][i % 3],
-    values: Object.fromEntries(signals.map((s, j) => [s.id, String((i + j) % 2)])),
+    note: ['', '备注一', '第一行\n第二行'][i % 3],
+    values: Object.fromEntries(outputs.map((s, j) => [s.id, String((i + j) % 2)])),
   }))
   const legacy = {
     name: '手动排列的状态机',
     states,
     initial: states[0].id,
-    transitions: states.slice(1).map((s, i) => ({ id: 't' + i, from: states[i].id, to: s.id, label: '' })),
-    signals,
-    visible: signals.slice(0, 2).map((s) => s.id),
+    texts: [{ id: 'condition', role: 'global', text: '条件一', x: 474, y: states[0].y }],
+    transitions: [
+      ...states.slice(1).map((s, i) => ({ id: 't' + i, from: states[i].id, to: s.id, label: '' })),
+      { id: 'global', from: 'condition', to: states[0].id, label: '' },
+    ],
+    signals: outputs,
+    visible: outputs.slice(0, 2).map((s) => s.id),
     showNotes: true,
     hiddenNotes: [],
   }
+  await page.addInitScript((doc) => {
+    const key = 'stateflow.editor.project.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
+  }, legacy)
   await page.goto('/')
-  await page.locator('svg.drawing [data-state]').first().waitFor()
-  await page.evaluate((doc) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(doc)), legacy)
-  await page.reload()
   await expect(page.locator('svg.drawing .output')).toHaveCount(count * 2)
   const initial = await boxes(page)
   expect(initial.map((b) => (b.top + b.bottom) / 2)).toEqual(centers.slice(0, count))
@@ -77,13 +82,13 @@ test('纵向手动布局在切换全部、部分、单个状态的输出和备�
   await button(page, '全不选')
   await checkColumn(page, initial, 0)
 
-  const subset = ['out_00', 'out_01', 'out_05', 'out_13', 'out_15']
+  const subset = ['signal_1', 'signal_2', 'signal_6', 'signal_14', 'signal_16']
   for (const [i, name] of subset.entries()) {
     await toggle(page, name)
     await checkColumn(page, initial, (i + 1) * n)
   }
   const notes = page.getByRole('switch', { name: '状态备注' })
-  const noteText = page.locator('svg.drawing text', { hasText: '等待输入' })
+  const noteText = page.locator('svg.drawing text', { hasText: '备注一' })
   await notes.click()
   await expect(noteText).toHaveCount(0)
   await checkColumn(page, initial, n * subset.length)
@@ -92,25 +97,25 @@ test('纵向手动布局在切换全部、部分、单个状态的输出和备�
   await checkColumn(page, initial, n * subset.length)
 
   await page.locator('.nav-state .code').filter({ hasText: /^S7$/ }).click()
-  await button(page, '切换此状态的 out_00 显示')
+  await button(page, '切换此状态的 signal_1 显示')
   await checkColumn(page, initial, n * subset.length - 1)
-  await button(page, '切换此状态的 out_16 显示')
+  await button(page, '切换此状态的 signal_17 显示')
   await checkColumn(page, initial, n * subset.length)
   await button(page, '切换此状态备注')
   await expect(noteText).toHaveCount(3)
   const mixed = await checkColumn(page, initial, n * subset.length)
   await page.reload()
   expect(await checkColumn(page, initial, n * subset.length)).toEqual(mixed)
-  await expect(page.locator('svg.drawing text', { hasText: 'out_16' })).toHaveCount(1)
+  await expect(page.locator('svg.drawing text', { hasText: 'signal_17' })).toHaveCount(1)
   await button(page, '显示S7的备注')
   await checkColumn(page, initial, n * subset.length)
   await button(page, '全选')
   expect(await checkColumn(page, initial, n * signals.length)).toEqual(expanded)
   await button(page, '全不选')
   await checkColumn(page, initial, 0)
-  await toggle(page, 'out_00')
+  await toggle(page, 'signal_1')
   await checkColumn(page, initial, n)
-  await toggle(page, 'out_01')
+  await toggle(page, 'signal_2')
   expect(await checkColumn(page, initial, 2 * n)).toEqual(initial)
 })
 
@@ -134,19 +139,19 @@ test('手动拖动中间状态后展开全部输出，再收起时精确恢复�
   await checkColumn(page, moved, signals.length * 3)
   await button(page, '全不选')
   await checkColumn(page, moved, 0)
-  await toggle(page, 'out_00')
+  await toggle(page, 'signal_1')
   await checkColumn(page, moved, 3)
-  await toggle(page, 'out_01')
+  await toggle(page, 'signal_2')
   expect(await checkColumn(page, moved, 6)).toEqual(moved)
 })
 
-test('12 步纵向示例可重新排列，展开和收起信号保留间距和缩放', async ({ page }) => {
-  await page.goto('/')
-  await button(page, '项目菜单')
-  await page.getByRole('menuitem', { name: '载入纵向示例' }).click()
-  await button(page, '确认载入纵向示例')
+test('纵向布局后展开和收起信号保留间距、全局条件对齐和缩放', async ({ page }) => {
+  const outputs = signals.slice(0, 8)
+  await openColumn(page, 12, outputs)
   await expect(page.locator('[data-state]')).toHaveCount(12)
+  const firstSignal = page.locator('[data-state] .output title').filter({ hasText: /^signal_1 =/ })
   await button(page, '纵向布局')
+  await expect(firstSignal).toHaveText(Array.from({ length: 12 }, (_, i) => 'signal_1 = ' + (i % 2)))
   const initial = await boxes(page)
   expect(gaps(initial)).toEqual(Array(11).fill(70))
   const zoom = await page.locator('.readout').textContent()
@@ -157,10 +162,10 @@ test('12 步纵向示例可重新排列，展开和收起信号保留间距和�
         (el) => el.transform.baseVal.getItem(0).matrix.f + el.querySelector('rect').getBBox().height / 2,
       )
   const aligned = async () =>
-    expect(await center('[data-text=halt]')).toEqual(await center('[data-state=step8]'))
+    expect(await center('[data-text=condition]')).toEqual(await center('[data-state=step0]'))
   await aligned()
   await button(page, '全选')
-  await checkColumn(page, initial, 12 * 8)
+  await checkColumn(page, initial, 12 * outputs.length)
   await aligned()
   await expect(page.locator('.readout')).toHaveText(zoom)
   await button(page, '全不选')

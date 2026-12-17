@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 const field = (page) => page.getByRole('spinbutton', { name: '纵向间距', exact: true })
@@ -31,21 +32,19 @@ async function frames(page) {
   )
 }
 
-test('新项目按状态框边缘预留 70 px，展开信号保持同一间距', async ({ page }) => {
+test('多列状态按状态框边缘预留 70 px，展开信号保持同一间距', async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
   await expect(field(page)).toHaveValue('70')
   const checkSpacing = async () => {
-    const { idle, check, run, stop, slow, pause } = await frames(page)
-    expect([
-      check.top - idle.bottom,
-      run.top - check.bottom,
-      slow.top - stop.bottom,
-      pause.top - slow.bottom,
-    ]).toEqual([70, 70, 70, 70])
+    const { n0, n1, n2, n7, n6, n3 } = await frames(page)
+    expect([n1.top - n0.bottom, n2.top - n1.bottom, n6.top - n7.bottom, n3.top - n6.bottom]).toEqual([
+      70, 70, 70, 70,
+    ])
   }
   await checkSpacing()
   await click(page, '全选')
-  await expect(page.locator('svg.drawing [data-state=idle] .output')).toHaveCount(8)
+  await expect(page.locator('svg.drawing [data-state=n0] .output')).toHaveCount(8)
   await checkSpacing()
 })
 

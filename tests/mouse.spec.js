@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -15,12 +16,16 @@ const view = (page) =>
       return { x: e, y: f, zoom: a }
     })
 
-test.beforeEach(async ({ page }) => {
+async function openCanvas(page) {
+  await seedCanvas(page)
   await page.goto('/')
-  await expect(state(page, 'idle')).toBeVisible()
-})
+  await expect(state(page, 'n0')).toBeVisible()
+}
 
-test('普通滚轮上下滚动，Shift 横向滚动，Ctrl 以鼠标位置为中心缩放', async ({ page }) => {
+test('空白画布上普通滚轮上下滚动，Shift 横向滚动，Ctrl 以鼠标位置为中心缩放', async ({ page }) => {
+  await page.goto('/')
+  await expect(drawing(page)).toBeVisible()
+  await expect(drawing(page).locator('[data-state], [data-edge], [data-text]')).toHaveCount(0)
   const box = await drawing(page).boundingBox()
   const x = Math.round(box.x + box.width * 0.31)
   const y = Math.round(box.y + box.height * 0.42)
@@ -52,20 +57,21 @@ test('普通滚轮上下滚动，Shift 横向滚动，Ctrl 以鼠标位置为中
 })
 
 test('选择工具直接框选，Shift 点击追加，双击空白处仍可新建状态', async ({ page }) => {
+  await openCanvas(page)
   await expect(page.getByRole('button', { name: /多选/ })).toHaveCount(0)
   await page.keyboard.press('m')
   await expect(button(page, '选择 (V)')).toHaveAttribute('aria-pressed', 'true')
   const start = await view(page)
-  const idle = await state(page, 'idle').boundingBox()
-  const check = await state(page, 'check').boundingBox()
-  await page.mouse.move(idle.x - 18, idle.y - 16)
+  const first = await state(page, 'n0').boundingBox()
+  const second = await state(page, 'n1').boundingBox()
+  await page.mouse.move(first.x - 18, first.y - 16)
   await page.mouse.down()
-  await page.mouse.move(check.x + check.width + 18, check.y + check.height + 16, { steps: 6 })
+  await page.mouse.move(second.x + second.width + 18, second.y + second.height + 16, { steps: 6 })
   await page.mouse.up()
   const selected = drawing(page).locator('.node.active .state-code')
   await expect(selected).toHaveText(['S0', 'S1'])
   expect(await view(page)).toEqual(start)
-  await state(page, 'run').click({ modifiers: ['Shift'] })
+  await state(page, 'n2').click({ modifiers: ['Shift'] })
   await expect(selected).toHaveText(['S0', 'S1', 'S2'])
   await expect(button(page, '完成')).toHaveCount(0)
   await expect(button(page, '分组')).toBeEnabled()
@@ -78,11 +84,12 @@ test('选择工具直接框选，Shift 点击追加，双击空白处仍可新�
 })
 
 test('空格拖动、中键拖动和手形工具都平移画布，不改变状态位置', async ({ page }) => {
-  const check = state(page, 'check')
-  const initial = await check.getAttribute('transform')
+  await openCanvas(page)
+  const second = state(page, 'n1')
+  const initial = await second.getAttribute('transform')
   async function pan(mouseButton, dx, dy) {
     const before = await view(page)
-    const box = await check.boundingBox()
+    const box = await second.boundingBox()
     const x = Math.round(box.x + box.width / 2)
     const y = Math.round(box.y + box.height / 2)
     await page.mouse.move(x, y)
@@ -93,7 +100,7 @@ test('空格拖动、中键拖动和手形工具都平移画布，不改变状�
     expect(after.x - before.x).toBeCloseTo(dx)
     expect(after.y - before.y).toBeCloseTo(dy)
     expect(after.zoom).toBe(before.zoom)
-    await expect(check).toHaveAttribute('transform', initial)
+    await expect(second).toHaveAttribute('transform', initial)
     await expect(drawing(page).locator('.node.active')).toHaveCount(0)
   }
   await page.keyboard.down('Space')

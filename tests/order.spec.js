@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs/promises'
-import { example } from '../src/model.js'
+import { fixture, seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 const button = (page, name) => page.getByRole('button', { name, exact: true }).click()
-const ids = example.states.map((s) => s.id)
-const codes = example.states.map((s) => s.code)
-const names = example.states.map((s) => s.name)
+const ids = fixture.states.map((s) => s.id)
+const codes = fixture.states.map((s) => s.code)
+const names = fixture.states.map((s) => s.name)
 const sidebarNames = (page) => page.locator('.state-section .nav-state .state-list-name')
 const sidebar = (page) => page.locator('.state-section .nav-state .code')
 const order = (page) => page.locator('.order-entry .order-code')
@@ -25,6 +25,7 @@ const column = (page) =>
       .map(([id]) => id),
   )
 test.beforeEach(async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
   await expect(sidebar(page)).toHaveText(codes)
 })
@@ -35,7 +36,7 @@ test('状态顺序弹窗支持拖动、上移、还原、取消和应用。可�
   await rows.nth(3).dragTo(rows.first())
   const orderNames = page.locator('.order-entry .order-name')
   await expect(order(page)).toHaveText(codes)
-  await expect(orderNames).toHaveText(['PAUSED', 'IDLE', 'CHECK', 'RUNNING', ...names.slice(4)])
+  await expect(orderNames).toHaveText(['STATE_3', 'STATE_0', 'STATE_1', 'STATE_2', ...names.slice(4)])
   await button(page, '还原顺序')
   await expect(order(page)).toHaveText(codes)
   await expect(orderNames).toHaveText(names)
@@ -47,10 +48,10 @@ test('状态顺序弹窗支持拖动、上移、还原、取消和应用。可�
   await button(page, '上移 S2')
   await page.getByRole('checkbox', { name: '同时按此顺序纵向排列画布' }).click()
   await button(page, '应用顺序')
-  const sorted = ['IDLE', 'RUNNING', 'CHECK', ...names.slice(3)]
+  const sorted = ['STATE_0', 'STATE_2', 'STATE_1', ...names.slice(3)]
   await expect(sidebar(page)).toHaveText(codes)
   await expect(sidebarNames(page)).toHaveText(sorted)
-  expect(await column(page)).toEqual(['idle', 'run', 'check', ...ids.slice(3)])
+  expect(await column(page)).toEqual(['n0', 'n2', 'n1', ...ids.slice(3)])
   await button(page, '撤销')
   expect(await positions(page)).toEqual(original)
   await expect(sidebar(page)).toHaveText(codes)
@@ -59,7 +60,7 @@ test('状态顺序弹窗支持拖动、上移、还原、取消和应用。可�
   await page.reload()
   await expect(sidebar(page)).toHaveText(codes)
   await expect(sidebarNames(page)).toHaveText(sorted)
-  expect(await column(page)).toEqual(['idle', 'run', 'check', ...ids.slice(3)])
+  expect(await column(page)).toEqual(['n0', 'n2', 'n1', ...ids.slice(3)])
 })
 test('侧栏拖动后按新顺序编号，保留位置、初始状态、转移和输出，支持撤销和 CSV 导出', async ({ page }) => {
   const initial = await saved(page)
@@ -67,13 +68,13 @@ test('侧栏拖动后按新顺序编号，保留位置、初始状态、转移�
   const rows = page.locator('.state-section .nav-state')
   await rows.last().scrollIntoViewIfNeeded()
   await rows.first().dragTo(rows.nth(2))
-  const sorted = ['CHECK', 'RUNNING', 'IDLE', ...names.slice(3)]
-  const sortedIds = ['check', 'run', 'idle', ...ids.slice(3)]
+  const sorted = ['STATE_1', 'STATE_2', 'STATE_0', ...names.slice(3)]
+  const sortedIds = ['n1', 'n2', 'n0', ...ids.slice(3)]
   await expect(sidebarNames(page)).toHaveText(sorted)
   await expect(sidebar(page)).toHaveText(codes)
   expect(await positions(page)).toEqual(original)
   const updated = await saved(page)
-  expect(updated.initial).toBe('idle')
+  expect(updated.initial).toBe('n0')
   expect(updated.transitions).toEqual(initial.transitions)
   expect(updated.states).toEqual(
     sortedIds.map((id, i) => ({ ...initial.states.find((s) => s.id === id), code: codes[i] })),
@@ -82,14 +83,14 @@ test('侧栏拖动后按新顺序编号，保留位置、初始状态、转移�
   for (const [i, id] of sortedIds.entries()) await expect(canvasCode(id)).toHaveText(codes[i])
   await button(page, '撤销')
   await expect(sidebarNames(page)).toHaveText(names)
-  await expect(canvasCode('idle')).toHaveText('S0')
+  await expect(canvasCode('n0')).toHaveText('S0')
   expect((await saved(page)).states).toEqual(initial.states)
   await button(page, '重做')
   await expect(sidebarNames(page)).toHaveText(sorted)
   await page.reload()
   await expect(sidebarNames(page)).toHaveText(sorted)
   await expect(sidebar(page)).toHaveText(codes)
-  await expect(canvasCode('idle')).toHaveText('S2')
+  await expect(canvasCode('n0')).toHaveText('S2')
   await button(page, '导出')
   const [file] = await Promise.all([
     page.waitForEvent('download'),
@@ -102,14 +103,14 @@ test('侧栏拖动后按新顺序编号，保留位置、初始状态、转移�
   expect(await column(page)).toEqual(sortedIds)
 })
 test('状态属性可以指定位置，信号表同步显示新顺序', async ({ page }) => {
-  await page.locator('[data-state=run]').click()
+  await page.locator('[data-state=n2]').click()
   const field = page.getByRole('combobox', { name: '状态顺序', exact: true })
   await field.selectOption({ label: '第 1 位' })
   await expect(field).toHaveValue('0')
   await expect(page.getByLabel('状态编号', { exact: true })).toHaveValue('S0')
-  await expect(page.locator('[data-state=run] .state-code')).toHaveText('S0')
+  await expect(page.locator('[data-state=n2] .state-code')).toHaveText('S0')
   await button(page, '信号管理')
   await expect(page.locator('.sm-state')).toHaveText(codes)
-  await expect(page.locator('.sm-state-name')).toHaveText(['RUNNING', 'IDLE', 'CHECK', ...names.slice(3)])
-  await expect(page.getByRole('textbox', { name: 'RUNNING 的 speed_ref', exact: true })).toHaveValue('120')
+  await expect(page.locator('.sm-state-name')).toHaveText(['STATE_2', 'STATE_0', 'STATE_1', ...names.slice(3)])
+  await expect(page.getByRole('textbox', { name: 'STATE_2 的 sig_2', exact: true })).toHaveValue("8'hA0")
 })

@@ -19,7 +19,6 @@ import {
   Image,
   FileSpreadsheet,
   FileCode2,
-  RotateCcw,
   TriangleAlert,
   Sun,
   Moon,
@@ -32,7 +31,8 @@ import VersionBar from './VersionBar'
 import { useVersionTabs } from './useVersionTabs'
 import ProjectDownload from './ProjectDownload'
 import { identify, readProjectFile, saveVersions } from './versionStore'
-import { example, blank, starter, sequenceExample, branchExample, uid } from './model'
+import { blank, uid } from './model'
+import { isUntouchedAutosave } from './legacyCanvas'
 import { maintainSequence } from './numbering'
 import { parseProject, exportProject, exportCSV, download } from './files'
 import { prepareFrames, layoutStates } from './geometry'
@@ -49,7 +49,7 @@ const embedded = document.querySelector('meta[name="stateflow-data"]')
 const STORAGE = 'stateflow.editor.project.v1' + (embedded?.dataset.key || '')
 const onlineBuild = location.protocol !== 'file:' && !import.meta.env.DEV
 let recovery = false
-function load() {
+async function load() {
   try {
     let raw
     try {
@@ -58,15 +58,20 @@ function load() {
       /* Local storage can be blocked for files. */
     }
     if (raw) {
+      const saved = JSON.parse(raw)
+      if (!embedded && raw.length < 4500 && (await isUntouchedAutosave(saved))) {
+        if (localStorage.getItem(STORAGE) !== raw) return load()
+        return { doc: blank(), activeId: 0 }
+      }
       const doc = parseProject(raw)
-      const tab = JSON.parse(raw)._activeVersionId
+      const tab = saved._activeVersionId
       return { doc, activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0 }
     }
-    const doc = embedded ? parseProject(decodeURIComponent(embedded.content)) : starter()
+    const doc = embedded ? parseProject(decodeURIComponent(embedded.content)) : blank()
     return { doc, activeId: 0 }
   } catch {
     recovery = true
-    return { doc: example, activeId: 0 }
+    return { doc: blank(), activeId: 0 }
   }
 }
 
@@ -291,7 +296,7 @@ function initialTheme() {
       : 'light'
 }
 
-function App() {
+function App({ initial }) {
   const flow = useEdgeFlow()
   const [theme, setTheme] = useState(initialTheme)
   useLayoutEffect(() => {
@@ -304,7 +309,6 @@ function App() {
     } catch {}
   }, [theme])
   const [{ doc, activeId }, setCurrent] = useState(() => {
-      const initial = load()
       return { doc: prepareFrames(identify(initial.doc)), activeId: initial.activeId }
     }),
     [saved, setSaved] = useState(!recovery)
@@ -532,7 +536,7 @@ function App() {
   useEffect(() => {
     try {
       if (recovery && doc === firstDoc.current) {
-        notify('无法读取本地项目，当前显示示例')
+        notify('无法读取本地项目，已打开空白画布，原数据未覆盖')
         return
       }
       // Store the tab and document atomically. This local marker is never exported.
@@ -664,42 +668,6 @@ function App() {
                 版本历史
               </MenuItem>
               <hr />
-              <MenuItem
-                icon={RotateCcw}
-                action={() =>
-                  popup('confirm', {
-                    title: '载入示例',
-                    text: '示例会替换当前项目，建议先导出 JSON 以保留现有内容。',
-                    next: starter(),
-                  })
-                }
-              >
-                载入电机示例
-              </MenuItem>
-              <MenuItem
-                icon={RotateCcw}
-                action={() =>
-                  popup('confirm', {
-                    title: '载入纵向示例',
-                    text: '载入 12 步顺序控制示例会替换当前项目。请先导出 JSON 以保留现有项目。',
-                    next: sequenceExample(),
-                  })
-                }
-              >
-                载入纵向示例
-              </MenuItem>
-              <MenuItem
-                icon={RotateCcw}
-                action={() =>
-                  popup('confirm', {
-                    title: '载入多列示例',
-                    text: '载入双通道示例会替换当前项目。请先导出 JSON 备份。载入后可在 S1 中切换信号，查看下方两列如何一起移动。',
-                    next: branchExample(),
-                  })
-                }
-              >
-                载入多列示例
-              </MenuItem>
               {onlineBuild && (
                 <MenuItem icon={FileCode2} action={() => save('source')} end="ZIP">
                   下载源代码
@@ -913,10 +881,9 @@ function App() {
 const query = new URLSearchParams(location.search)
 const packageName = !embedded && query.get('pack')?.trim()
 const requestedProject = !embedded && (packageName || query.get('export')?.trim())
-createRoot(document.getElementById('root')).render(
-  requestedProject ? (
-    <ProjectDownload name={requestedProject} storageKey={STORAGE} packaging={!!packageName} />
-  ) : (
-    <App />
-  ),
-)
+const root = createRoot(document.getElementById('root'))
+if (requestedProject) {
+  root.render(<ProjectDownload name={requestedProject} storageKey={STORAGE} packaging={!!packageName} />)
+} else {
+  load().then((initial) => root.render(<App initial={initial} />))
+}

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 const card = (page, id) => page.locator(`svg.drawing [data-state="${id}"] .node-base`)
@@ -110,22 +111,23 @@ test('自环两端和全局跳转的偏移连接点占用对应方向，手动�
 })
 
 test('已有下方状态时按列表顺序插入且不重叠，一步撤销和重做并刷新', async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
-  // Keep RUN below CHECK but free CHECK's bottom port for insertion.
-  await page.locator('[data-edge=e2] .edge-condition').click()
+  // Keep STATE_2 below STATE_1 but free STATE_1's bottom port for insertion.
+  await page.locator('[data-edge=e1] .edge-condition').click()
   await button(page, '删除转移').click()
-  await expectSides(page, 'check', ['right', 'bottom'])
+  await expectSides(page, 'n1', ['left', 'right', 'bottom'])
   const before = await saved(page)
-  await add(page, 'check', 'bottom')
+  await add(page, 'n1', 'bottom')
   await expect(page.locator('svg.drawing [data-state]')).toHaveCount(before.states.length + 1)
   const after = await saved(page)
-  const next = after.states[after.states.findIndex((s) => s.id === 'check') + 1]
+  const next = after.states[after.states.findIndex((s) => s.id === 'n1') + 1]
   const identities = (states) => states.map(({ id, code }) => [id, code])
   expect(after.states.filter((s) => s.id !== next.id).map((s) => s.id)).toEqual(before.states.map((s) => s.id))
   expect(next.code).toBe('S2')
   expect(after.states.map((s) => s.code)).toEqual(after.states.map((_, i) => 'S' + i))
   expect(new Set(after.states.map((s) => s.code)).size).toBe(after.states.length)
-  expect(after.transitions).toContainEqual(expect.objectContaining({ from: 'check', to: next.id }))
+  expect(after.transitions).toContainEqual(expect.objectContaining({ from: 'n1', to: next.id }))
   expect(after.transitions.filter((t) => t.to !== next.id)).toEqual(before.transitions)
   const b = await card(page, next.id).boundingBox()
   for (const s of before.states) {
@@ -147,10 +149,11 @@ test('已有下方状态时按列表顺序插入且不重叠，一步撤销和�
 })
 
 test('快速添加箭头仅在选择工具悬停状态时显示，不参与 SVG 导出', async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
-  const source = card(page, 'check')
-  await expectSides(page, 'check', ['right'])
-  await page.locator('[data-text=emergency]').hover()
+  const source = card(page, 'n1')
+  await expectSides(page, 'n1', ['left', 'right'])
+  await page.locator('[data-text=global0]').hover()
   await expect(arrows(page)).toHaveCount(0)
   for (const tool of ['平移 (H)', '添加转移 (T)', '添加状态 (S)']) {
     await button(page, tool).click()
@@ -158,23 +161,24 @@ test('快速添加箭头仅在选择工具悬停状态时显示，不参与 SVG 
     await expect(arrows(page)).toHaveCount(0)
   }
   await button(page, '选择 (V)').click()
-  await expectSides(page, 'check', ['right'])
+  await expectSides(page, 'n1', ['left', 'right'])
   await button(page, '导出').press('Enter')
   const pending = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: /SVG/ }).press('Enter')
   const svg = await readFile(await (await pending).path(), 'utf8')
-  expect(svg).toContain('CHECK')
+  expect(svg).toContain('STATE_1')
   expect(svg).not.toContain('data-quick-add')
 })
 
 test('初始状态只保留属性，画布和导出的图片都不自动画入口箭头', async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
   const marker = page.locator('svg.drawing path[marker-end]:not(.edge-line)')
-  await expect(card(page, 'idle')).toBeVisible()
+  await expect(card(page, 'n0')).toBeVisible()
   await expect(marker).toHaveCount(0)
-  await card(page, 'run').click()
+  await card(page, 'n2').click()
   await page.getByRole('checkbox', { name: '初始状态' }).click()
-  await expect(page.locator('[data-state="run"]')).toHaveAttribute('data-initial', 'true')
+  await expect(page.locator('[data-state="n2"]')).toHaveAttribute('data-initial', 'true')
   await expect(marker).toHaveCount(0)
   await button(page, '导出').click()
   const pending = page.waitForEvent('download')
@@ -187,5 +191,5 @@ test('初始状态只保留属性，画布和导出的图片都不自动画入�
     svg,
   )
   expect(entries).toBe(0)
-  expect(svg).toContain('e_stop == 1')
+  expect(svg).toContain('global_cond')
 })

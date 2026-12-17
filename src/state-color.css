@@ -88,7 +88,7 @@
 }
 
 /* Show both state identifiers within the narrow properties panel. */
-.priority-example {
+.priority-label {
   flex: none;
   width: 17px;
   color: var(--muted);

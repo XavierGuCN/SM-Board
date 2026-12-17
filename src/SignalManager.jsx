@@ -255,7 +255,7 @@ function SignalEditor({ signal, signals, onSubmit, onRemove, onCancel }) {
           <input
             autoFocus
             spellCheck={false}
-            placeholder="例如 motor_en"
+            placeholder="信号名称"
             maxLength={128}
             value={form.name}
             onChange={(e) => set('name', e.target.value)}

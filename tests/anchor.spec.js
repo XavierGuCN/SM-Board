@@ -34,19 +34,52 @@ async function drag(page, node, dx, dy) {
   await expect.poll(() => position(node)).not.toEqual(before)
 }
 
-test.beforeEach(async ({ page }) => {
+async function openBoard(page, withCaption = false) {
+  const doc = {
+    name: '锚定测试',
+    states: [
+      [0, 0],
+      [0, 225],
+      [380, 225],
+    ].map(([x, y], i) => ({
+      id: 's' + (i + 1),
+      code: 'S' + (i + 1),
+      name: '状态' + (i + 1),
+      x,
+      y,
+      note: '备注' + (i + 1),
+      values: {},
+    })),
+    initial: 's1',
+    signals: ['signal_1', 'signal_2'].map((id) => ({
+      id,
+      name: id,
+      width: 1,
+      description: '',
+      defaultValue: '0',
+    })),
+    visible: ['signal_1'],
+    texts: [{ id: 'condition', role: 'global', text: '条件一', x: 380, y: 0 }],
+    transitions: [{ id: 'edge', from: 'condition', to: 's1', label: '' }],
+  }
+  if (withCaption) doc.texts.push({ id: 'caption', role: 'note', text: '标注', x: 620, y: 225 })
+  await page.addInitScript((doc) => {
+    const key = 'stateflow.editor.project.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
+  }, doc)
   await page.goto('/')
-  await expect(state(page, 'pause')).toBeVisible()
+  await expect(state(page, 's3')).toBeVisible()
   for (let i = 0; i < 3; i++) await button(page, '缩小').click()
-})
+}
 
 for (const [tool, field, content] of [
-  ['文本框 (B)', '文本内容', '保持制动'],
-  ['全局条件 (G)', '全局跳转条件', 'reset == 1'],
+  ['文本框 (B)', '文本内容', '新文本'],
+  ['全局条件 (G)', '全局跳转条件', '条件二'],
 ]) {
   test(`${tool} 默认锚定最近状态，拖动修改偏移，更换目标和解除锚定时位置不跳动`, async ({ page }) => {
-    const owner = state(page, 'pause')
-    const next = state(page, 'slow')
+    await openBoard(page)
+    const owner = state(page, 's3')
+    const next = state(page, 's2')
     const r = await owner.boundingBox()
     await button(page, tool).click()
     await page.mouse.click(r.x + r.width + 110, r.y + r.height / 2)
@@ -54,7 +87,7 @@ for (const [tool, field, content] of [
     await input.fill(content)
     await input.blur()
     await expect(button(page, '锚定状态')).toHaveAttribute('aria-pressed', 'true')
-    await expect(target(page)).toHaveValue('pause')
+    await expect(target(page)).toHaveValue('s3')
     const text = page.locator('svg.drawing [data-text]').filter({ hasText: content })
 
     await drag(page, text, 17, -23)
@@ -66,8 +99,8 @@ for (const [tool, field, content] of [
 
     await text.click()
     const before = await position(text)
-    await target(page).selectOption('slow')
-    await expect(target(page)).toHaveValue('slow')
+    await target(page).selectOption('s2')
+    await expect(target(page)).toHaveValue('s2')
     expect(await position(text)).toEqual(before)
     const reassigned = await offset(text, next)
     await drag(page, next, -25, 11)
@@ -83,52 +116,54 @@ for (const [tool, field, content] of [
     expect(await position(text)).toEqual(fixed)
     await text.click()
     await button(page, '锚定状态').click()
-    await expect(target(page)).toHaveValue(/^(pause|slow)$/)
+    await expect(target(page)).toHaveValue(/^(s3|s2)$/)
     expect(await position(text)).toEqual(fixed)
   })
 }
 
 test('旧项目全局条件默认锚定跳转目标，删除目标保留当前位置，撤销重做恢复锚定与转移', async ({ page }) => {
-  const emergency = box(page, 'emergency')
-  const fault = state(page, 'fault')
-  const edge = page.locator('svg.drawing [data-edge=e12]')
-  await emergency.click()
-  await expect(target(page)).toHaveValue('fault')
-  const initial = await offset(emergency, fault)
-  await drag(page, fault, 28, 12)
-  expect(await offset(emergency, fault)).toEqual(initial)
-  const fixed = await position(emergency)
-  await fault.click()
+  await openBoard(page)
+  const condition = box(page, 'condition')
+  const destination = state(page, 's1')
+  const edge = page.locator('svg.drawing [data-edge=edge]')
+  await condition.click()
+  await expect(target(page)).toHaveValue('s1')
+  const initial = await offset(condition, destination)
+  await drag(page, destination, 28, 12)
+  expect(await offset(condition, destination)).toEqual(initial)
+  const fixed = await position(condition)
+  await destination.click()
   await button(page, '删除状态').click()
-  await expect(fault).toHaveCount(0)
+  await expect(destination).toHaveCount(0)
   await expect(edge).toHaveCount(0)
-  expect(await position(emergency)).toEqual(fixed)
-  await emergency.click()
+  expect(await position(condition)).toEqual(fixed)
+  await condition.click()
   await expect(button(page, '自由模式')).toHaveAttribute('aria-pressed', 'true')
   await button(page, '撤销').click()
   await expect(edge).toBeVisible()
-  await expect(target(page)).toHaveValue('fault')
-  expect(await offset(emergency, fault)).toEqual(initial)
+  await expect(target(page)).toHaveValue('s1')
+  expect(await offset(condition, destination)).toEqual(initial)
   await button(page, '重做').click()
   await page.reload()
-  expect(await position(emergency)).toEqual(fixed)
-  expect((await savedTexts(page)).find((t) => t.id === 'emergency').anchor).toBeNull()
+  expect(await position(condition)).toEqual(fixed)
+  expect((await savedTexts(page)).find((t) => t.id === 'condition').anchor).toBeNull()
 })
 
 test('状态备注支持框内、锚定与自由位置，外置后保留编辑和全局显示控制', async ({ page }) => {
-  const pause = state(page, 'pause')
-  const inline = pause.locator('text', { hasText: '暂停并保持制动' })
-  await pause.click()
+  await openBoard(page)
+  const owner = state(page, 's3')
+  const inline = owner.locator('text', { hasText: '备注3' })
+  await owner.click()
   await expect(inline).toBeVisible()
   await button(page, '锚定状态').click()
   await expect(inline).toHaveCount(0)
-  const external = (await savedTexts(page)).find((t) => t.noteFor === 'pause')
-  expect(external).toMatchObject({ role: 'note', anchor: { id: 'pause' } })
+  const external = (await savedTexts(page)).find((t) => t.noteFor === 's3')
+  expect(external).toMatchObject({ role: 'note', anchor: { id: 's3' } })
   const note = box(page, external.id)
-  await expect(note).toContainText('暂停并保持制动')
-  await pause.click()
-  await page.locator('#note').fill('等待恢复')
-  await expect(note).toContainText('等待恢复')
+  await expect(note).toContainText('备注3')
+  await owner.click()
+  await page.locator('#note').fill('更新后的备注')
+  await expect(note).toContainText('更新后的备注')
   await button(page, '返回显示设置').click()
   const toggle = page.getByRole('switch', { name: '状态备注' })
   await toggle.click()
@@ -136,60 +171,59 @@ test('状态备注支持框内、锚定与自由位置，外置后保留编辑�
   await toggle.click()
   await expect(note).toBeVisible()
   await page.reload()
-  await pause.click()
+  await owner.click()
   const fixed = await position(note)
   await button(page, '自由模式').click()
-  await drag(page, pause, -28, 18)
+  await drag(page, owner, -28, 18)
   expect(await position(note)).toEqual(fixed)
-  await pause.click()
+  await owner.click()
   await button(page, '框内').click()
   await expect(note).toHaveCount(0)
-  await expect(pause.locator('text', { hasText: '等待恢复' })).toBeVisible()
-  expect((await savedTexts(page)).some((t) => t.noteFor === 'pause')).toBe(false)
+  await expect(owner.locator('text', { hasText: '更新后的备注' })).toBeVisible()
+  expect((await savedTexts(page)).some((t) => t.noteFor === 's3')).toBe(false)
 })
 
-test('多列示例中标注跟随 S4 跨列移动，侧方全局条件跟随 S1 中心，自由模式保留坐标', async ({ page }) => {
-  await button(page, '项目菜单').click()
-  await page.getByRole('menuitem', { name: '载入多列示例' }).click()
-  await button(page, '确认载入多列示例').click()
-  const source = state(page, 'branch1')
-  const right = state(page, 'branch4')
+test('多列布局中标注跟随 S3 移动，侧方全局条件跟随 S1 中心，自由模式保留坐标', async ({ page }) => {
+  await openBoard(page, true)
+  const source = state(page, 's1')
+  const right = state(page, 's3')
   const caption = box(page, 'caption')
-  const reset = box(page, 'reset')
+  const condition = box(page, 'condition')
   const original = await position(caption)
   const aligned = await offset(caption, right)
-  const top = await position(reset)
-  const resetOffset = await offset(reset, source)
-  const signal = button(page, '切换此状态的 speed_ref 显示')
+  const top = await position(condition)
+  const conditionOffset = await offset(condition, source)
+  const signal = button(page, '切换此状态的 signal_2 显示')
   await source.click()
   await signal.click()
   expect((await position(caption)).y).toBe(original.y + 28)
   expect(await offset(caption, right)).toEqual(aligned)
-  expect((await position(reset)).y).toBe(top.y + 14)
+  expect((await position(condition)).y).toBe(top.y + 14)
   await caption.click()
-  await expect(target(page)).toHaveValue('branch4')
-  await expect(page.locator('[data-anchor-target="branch4"]')).toHaveCount(1)
+  await expect(target(page)).toHaveValue('s3')
+  await expect(page.locator('[data-anchor-target="s3"]')).toHaveCount(1)
   await button(page, '自由模式').click()
   await source.click()
   await signal.click()
   expect((await position(caption)).y).toBe(original.y + 28)
-  expect(await position(reset)).toEqual(top)
+  expect(await position(condition)).toEqual(top)
   await page.reload()
   expect((await position(caption)).y).toBe(original.y + 28)
   await button(page, '纵向布局').click()
   expect((await position(caption)).y).toBe(original.y + 28)
-  expect(await offset(reset, source)).toEqual(resetOffset)
+  expect(await offset(condition, source)).toEqual(conditionOffset)
 })
 
 test('从外置备注编辑内容，收回框内并重新加载仍保留修改', async ({ page }) => {
-  const idle = state(page, 'idle')
-  await idle.click()
+  await openBoard(page)
+  const first = state(page, 's1')
+  await first.click()
   await button(page, '锚定状态').click()
   await button(page, '设置备注样式').click()
-  await page.getByLabel('文本内容', { exact: true }).fill('确认启动信号')
+  await page.getByLabel('文本内容', { exact: true }).fill('另一条备注')
   await button(page, '收回框内').click()
-  await expect(idle).toContainText('确认启动信号')
+  await expect(first).toContainText('另一条备注')
   await page.reload()
-  await expect(idle).toContainText('确认启动信号')
+  await expect(first).toContainText('另一条备注')
   await expect(page.locator('.note-box')).toHaveCount(0)
 })

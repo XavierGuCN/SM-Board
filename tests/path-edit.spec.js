@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -11,6 +12,7 @@ const savedEdge = (page, id) =>
   }, id)
 
 async function edit(page, id, style) {
+  await seedCanvas(page)
   await page.goto('/')
   const edge = page.locator(`svg.drawing [data-edge="${id}"]`)
   await edge.locator('.edge-condition').click()
@@ -39,22 +41,22 @@ test('直线两端可独立定位，拖至另一状态改接终点，支持撤�
     .poll(() => savedEdge(page, 'e0'))
     .toMatchObject({
       style: 'straight',
-      from: 'idle',
+      from: 'n0',
       fromPort: 'left',
-      to: 'check',
+      to: 'n1',
       toPort: 'right',
     })
   const previous = await line.getAttribute('d')
-  const fault = await page.locator('[data-state=fault] .node-base').boundingBox()
-  await drag(page, grip(page, 'to'), { x: fault.x + fault.width * 0.7, y: fault.y + 1 })
+  const n6 = await page.locator('[data-state=n6] .node-base').boundingBox()
+  await drag(page, grip(page, 'to'), { x: n6.x + n6.width * 0.7, y: n6.y + 1 })
   await expect
     .poll(() => savedEdge(page, 'e0'))
     .toMatchObject({
-      from: 'idle',
+      from: 'n0',
       fromPort: 'left',
-      to: 'fault',
+      to: 'n6',
       toPort: 'top',
-      label: 'start',
+      label: 'cond_0',
     })
   expect((await savedEdge(page, 'e0')).toRatio).toBeCloseTo(0.7, 1)
   const redirected = await line.getAttribute('d')
@@ -65,7 +67,7 @@ test('直线两端可独立定位，拖至另一状态改接终点，支持撤�
   await expect(line).toHaveAttribute('d', redirected)
   await page.reload()
   await expect(line).toHaveAttribute('d', redirected)
-  await expect(page.locator('svg.drawing [data-edge]')).toHaveCount(13)
+  await expect(page.locator('svg.drawing [data-edge]')).toHaveCount(11)
 })
 
 const segment = (page, i) => page.locator(`svg.drawing [data-edge=e0] [data-grip=segment][data-index="${i}"]`)
@@ -160,11 +162,11 @@ test('拖动折线首段时保持两个连接点不动并自动补齐直角线�
       ([x, y], i) => i > 0 && Math.abs(x - target) < 1 && after[i - 1][0] === x && after[i - 1][1] !== y,
     ),
   ).toBe(true)
-  expect(await savedEdge(page, 'e0')).toMatchObject({ from: 'idle', to: 'check', label: 'start' })
+  expect(await savedEdge(page, 'e0')).toMatchObject({ from: 'n0', to: 'n1', label: 'cond_0' })
 })
 
 test('曲率滑块和贝塞尔控制点均可改变曲线，刷新后保留手动调整', async ({ page }) => {
-  const line = await edit(page, 'e3', '曲线')
+  const line = await edit(page, 'e7', '曲线')
   const controls = grip(page, 'control')
   const slider = page.getByRole('slider', { name: '曲率', exact: true })
   await expect(line).toHaveAttribute('d', /C/)
@@ -173,11 +175,11 @@ test('曲率滑块和贝塞尔控制点均可改变曲线，刷新后保留手�
   await slider.press('PageUp')
   await expect(line).not.toHaveAttribute('d', initial)
   const curvature = Number(await slider.inputValue())
-  await expect.poll(() => savedEdge(page, 'e3')).toMatchObject({ style: 'curve', curvature })
+  await expect.poll(() => savedEdge(page, 'e7')).toMatchObject({ style: 'curve', curvature })
   const adjusted = await line.getAttribute('d')
   await drag(page, controls.first(), { dx: 34, dy: -18 })
   await expect(line).not.toHaveAttribute('d', adjusted)
-  await expect.poll(async () => (await savedEdge(page, 'e3')).controls?.length).toBe(2)
+  await expect.poll(async () => (await savedEdge(page, 'e7')).controls?.length).toBe(2)
   const modified = await line.getAttribute('d')
   await page.reload()
   await expect(line).toHaveAttribute('d', modified)
@@ -220,7 +222,7 @@ test('缩小画布后末段中部仍可拖动，终点圆点不会接管线段�
       ([x, y], i) => i > 0 && Math.abs(x - target) < 1 && after[i - 1][0] === x && after[i - 1][1] !== y,
     ),
   ).toBe(true)
-  await expect.poll(() => savedEdge(page, 'e0')).toMatchObject({ from: 'idle', to: 'check', label: 'start' })
+  await expect.poll(() => savedEdge(page, 'e0')).toMatchObject({ from: 'n0', to: 'n1', label: 'cond_0' })
 })
 
 test('同一端口的自循环保持直角，拖动外侧线段后仍可保存并反向还原路径', async () => {

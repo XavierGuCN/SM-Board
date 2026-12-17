@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/test'
+import { seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
 test('图形对比独立渲染两个快照，缩放、平移和适应窗口同步且不影响画布', async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
   const button = (name) => page.getByRole('button', { name, exact: true })
   const dialog = page.getByRole('dialog', { name: '版本历史', exact: true })
@@ -12,15 +14,15 @@ test('图形对比独立渲染两个快照，缩放、平移和适应窗口同�
   await expect(button('查看版本 原始图形')).toBeVisible()
   await button('关闭').click()
 
-  const idle = page.locator('svg.drawing [data-state="idle"]')
-  await idle.locator('.node-base').click()
+  const firstState = page.locator('svg.drawing [data-state="n0"]')
+  await firstState.locator('.node-base').click()
   await page.getByLabel('状态名称', { exact: true }).fill('WAIT_FOR_SIGNAL')
   await button('版本历史').click()
   await button('图形对比').click()
   const panes = dialog.locator('.vg-area')
   const svg = panes.locator('svg')
   await expect(svg).toHaveCount(2)
-  await expect(panes.locator('[data-state="idle"] .state-name')).toHaveText(['IDLE', 'WAIT_FOR_SIGNAL'])
+  await expect(panes.locator('[data-state="n0"] .state-name')).toHaveText(['STATE_0', 'WAIT_FOR_SIGNAL'])
   await expect(panes.locator('[data-port], [data-quick-add], .edge-flow')).toHaveCount(0)
   expect(await page.evaluate(() => document.querySelectorAll('marker#tip0').length)).toBe(1)
 
@@ -42,7 +44,7 @@ test('图形对比独立渲染两个快照，缩放、平移和适应窗口同�
   await button('适应窗口').click()
   await expect.poll(view).toEqual(initial)
   await button('关闭').click()
-  await expect(idle.locator('.state-name')).toHaveText('WAIT_FOR_SIGNAL')
+  await expect(firstState.locator('.state-name')).toHaveText('WAIT_FOR_SIGNAL')
   await button('撤销').click()
-  await expect(idle.locator('.state-name')).toHaveText('IDLE')
+  await expect(firstState.locator('.state-name')).toHaveText('STATE_0')
 })

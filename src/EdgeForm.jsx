@@ -220,7 +220,7 @@ export default function EdgeForm({ doc, item, commit, remove }) {
             aria-label="转移条件"
             className="field code"
             value={item.label}
-            placeholder="例如 start == 1，按 Enter 换行"
+            placeholder="输入转移条件，按 Enter 换行"
             maxLength={4096}
             spellCheck={false}
             onChange={(e) => patch({ label: e.target.value }, 'label')}

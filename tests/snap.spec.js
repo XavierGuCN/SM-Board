@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -155,43 +156,45 @@ test('拖动分组成员吸附到组外状态时，整组平移且保持组内�
 })
 
 test('同宽状态向上或向下吸附时只显示一个净距，Alt 释放吸附，Esc 取消拖动', async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
-  const start = await box(page, 'check')
+  const start = await box(page, 'n1')
   const x = anchors(start).center,
     y = start.y + start.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + 5, y - 22, { steps: 4 })
   const all = ['left', 'center', 'right']
-  await checkGuides(page, 'idle', 'check', all)
+  await checkGuides(page, 'n0', 'n1', all)
   await page.mouse.move(x + 5, y + 22, { steps: 5 })
-  await checkGuides(page, 'run', 'check', all)
-  expect(anchors(await box(page, 'check')).center).toBeCloseTo(x, 1)
+  await checkGuides(page, 'n2', 'n1', all)
+  expect(anchors(await box(page, 'n1')).center).toBeCloseTo(x, 1)
   await page.keyboard.down('Alt')
   await checkCleared(page)
-  expect(anchors(await box(page, 'check')).center - x).toBeGreaterThan(3)
+  expect(anchors(await box(page, 'n1')).center - x).toBeGreaterThan(3)
   await page.keyboard.up('Alt')
-  await checkGuides(page, 'run', 'check', all)
-  expect(anchors(await box(page, 'check')).center).toBeCloseTo(x, 1)
+  await checkGuides(page, 'n2', 'n1', all)
+  expect(anchors(await box(page, 'n1')).center).toBeCloseTo(x, 1)
   await page.keyboard.press('Escape')
   await page.mouse.up()
   await checkCleared(page)
-  expect(await box(page, 'check')).toEqual(start)
+  expect(await box(page, 'n1')).toEqual(start)
 })
 
 test('狭窄间隙中居中吸附时转移条件让开距离标注，松开后恢复', async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
-  await page.locator('[data-state=idle]').click()
+  await page.locator('[data-state=n0]').click()
   await page.getByLabel('状态名称', { exact: true }).fill('WAITING_FOR_INPUT_SIGNAL')
   await button(page, '返回显示设置')
-  const start = await box(page, 'check')
-  const target = await box(page, 'idle')
+  const start = await box(page, 'n1')
+  const target = await box(page, 'n0')
   const x = anchors(start).center,
     y = start.y + start.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(anchors(target).center + 4, target.bottom + start.height / 2 + 40, { steps: 6 })
-  await checkGuides(page, 'idle', 'check', ['center'])
+  await checkGuides(page, 'n0', 'n1', ['center'])
   const condition = page.locator('[data-edge=e0] .edge-bg')
   const badge = await distance(page).evaluate((el) => el.parentNode.getBoundingClientRect().toJSON())
   const temp = await condition.evaluate((el) => el.getBoundingClientRect().toJSON())

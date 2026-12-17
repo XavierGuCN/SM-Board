@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test'
+import { seedCanvas } from './fixtures.js'
 import { readFile } from 'node:fs/promises'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const field = (scope, name) => scope.getByRole('textbox', { name, exact: true })
-const idle = (page) => page.locator('svg.drawing [data-state=idle]')
+const firstState = (page) => page.locator('svg.drawing [data-state=n0]')
 const condition = '[data-edge=e0] .edge-condition'
-const outputs = '[data-state=idle] .output'
+const outputs = '[data-state=n0] .output'
 const compact = (s) => s.replace(/\s/g, '')
 
 // Use Enter itself as well as pasted text, so a field which blurs or submits
@@ -55,8 +56,9 @@ async function checkDiagram(page, selector, value) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
-  await expect(idle(page)).toBeVisible()
+  await expect(firstState(page)).toBeVisible()
 })
 
 test('长转移条件自动折行且保留手动换行，刷新与导出时显示完整内容', async ({ page }) => {
@@ -68,8 +70,8 @@ test('长转移条件自动折行且保留手动换行，刷新与导出时显�
   const value = await enterLines(
     page,
     field(page, '转移条件'),
-    'request_valid && (motor_speed < speed_limit) && sensor_ready && !emergency_stop',
-    '  && 等待完成 && interlock_ack',
+    'request_valid && (count < limit) && condition_alpha && condition_beta && !blocked',
+    '  && 等待完成 && condition_gamma',
   )
   await page.reload()
   await expect(label.first()).toBeVisible()
@@ -80,34 +82,34 @@ test('长转移条件自动折行且保留手动换行，刷新与导出时显�
 })
 
 test('侧栏和信号表可双向编辑多行输出，保留缩进、空行、引号和长值', async ({ page }) => {
-  await idle(page).click()
-  const side = field(page, 'motor_en 输出')
-  const before = await idle(page)
+  await firstState(page).click()
+  const side = field(page, 'sig_0 输出')
+  const before = await firstState(page)
     .locator('.node-base')
     .evaluate((el) => el.getBBox().height)
-  const input = await enterLines(page, side, 'drive_enable', '  && permit')
+  const input = await enterLines(page, side, 'request_valid', '  && permit')
   await button(page, '信号管理').click()
   const dialog = page.getByRole('dialog')
-  const cell = field(dialog, 'IDLE 的 motor_en')
+  const cell = field(dialog, 'STATE_0 的 sig_0')
   await expect(cell).toHaveValue(input)
   const value = await enterLines(
     page,
     cell,
     'select_mode("safe", 1)',
-    '\n  motor_control_enable_when_feedback_is_valid && feedback_ok',
+    '\n  very_long_value_to_check_automatic_line_wrapping && !blocked',
   )
   await button(dialog, '保存更改').click()
   await expect(side).toHaveValue(value)
   await page.reload()
-  await expect(idle(page)).toBeVisible()
+  await expect(firstState(page)).toBeVisible()
   expect(
-    await idle(page)
+    await firstState(page)
       .locator('.node-base')
       .evaluate((el) => el.getBBox().height),
   ).toBeGreaterThan(before)
   await checkDiagram(page, outputs, value)
   const doc = JSON.parse(await download(page, /JSON/))
-  expect(doc.states.find((s) => s.id === 'idle').values.enable).toBe(value)
+  expect(doc.states.find((s) => s.id === 'n0').values.sig_0).toBe(value)
   const csv = await download(page, /CSV/)
   expect(csv.replace(/\r\n/g, '\n')).toContain('"' + value.replace(/"/g, '""') + '"')
 })
@@ -117,12 +119,13 @@ test('新增信号的多行默认值不提前提交，已有状态、侧栏和�
   const dialog = page.getByRole('dialog')
   await button(dialog, '添加信号').click()
   await field(dialog, '信号名称').fill('permit_out')
-  const value = await enterLines(page, field(dialog, '默认值'), '  permit', '  && ready  ')
+  const value = await enterLines(page, field(dialog, '默认值'), '  permit', '  && sig_7  ')
   await button(dialog, '添加信号').click()
-  for (const name of ['IDLE', 'CHECK']) await expect(field(dialog, name + ' 的 permit_out')).toHaveValue(value)
+  for (const name of ['STATE_0', 'STATE_1'])
+    await expect(field(dialog, name + ' 的 permit_out')).toHaveValue(value)
   await button(dialog, '保存更改').click()
   await page.reload()
-  await idle(page).click()
+  await firstState(page).click()
   await expect(field(page, 'permit_out 输出')).toHaveValue(value)
   const doc = JSON.parse(await download(page, /JSON/))
   const signal = doc.signals.find((s) => s.name === 'permit_out')

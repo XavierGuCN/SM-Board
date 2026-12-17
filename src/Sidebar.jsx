@@ -120,7 +120,7 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
           active={doc.showPriorities !== false}
           toggle={() => commit({ ...doc, showPriorities: doc.showPriorities === false })}
         >
-          <span className="code priority-example" aria-hidden="true">
+          <span className="code priority-label" aria-hidden="true">
             P1
           </span>
         </Switch>
@@ -636,7 +636,7 @@ function TextForm({ doc, item, commit, remove, choose }) {
           rows={5}
           maxLength={4096}
           spellCheck={false}
-          placeholder="例如 reset == 1"
+          placeholder="全局条件"
           value={item.text}
           onChange={(e) => update(e.target.value)}
         />

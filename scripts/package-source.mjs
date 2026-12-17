@@ -11,6 +11,11 @@ const names = [
   'playwright.config.js',
   'vite.config.js',
   'README.md',
+  'README.en.md',
+  'docs/development.md',
+  ...['board', 'signals', 'versions'].flatMap((view) =>
+    ['light', 'dark'].map((theme) => `docs/images/${view}-${theme}.png`),
+  ),
   ...folders.flatMap((dir) =>
     readdirSync(dir)
       .filter((name) => /\.(jsx?|mjs|css)$/.test(name))

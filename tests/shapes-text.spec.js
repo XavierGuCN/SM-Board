@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -8,11 +9,12 @@ const field = (page, name) => page.getByLabel(name, { exact: true })
 const state = (page, id) => page.locator(`svg.drawing [data-state="${id}"]`)
 const note = (page) => page.locator('svg.drawing .note-box[data-text]')
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('stateflow.editor.project.v1')))
-const formatted = { role: 'note', text: '启动阶段\n确认供电', bold: true, align: 'center', border: 'solid' }
+const formatted = { role: 'note', text: '阶段说明\n第二行文字', bold: true, align: 'center', border: 'solid' }
 
 test.beforeEach(async ({ page }) => {
+  await seedCanvas(page)
   await page.goto('/')
-  await expect(state(page, 'idle')).toBeVisible()
+  await expect(state(page, 'n0')).toBeVisible()
 })
 
 async function placeNote(page) {
@@ -41,11 +43,11 @@ async function download(page, format) {
 }
 
 test('八种外形使用不同轮廓，切换和撤销保留编号、名称、颜色、备注、输出及转移', async ({ page }) => {
-  const run = state(page, 'run')
-  await run.click()
+  const n2 = state(page, 'n2')
+  await n2.click()
   await click(page, '雾蓝色')
   const before = await saved(page)
-  const { code, name, note, values, tint } = before.states.find((s) => s.id === 'run')
+  const { code, name, note, values, tint } = before.states.find((s) => s.id === 'n2')
   const shapes = {
     矩形: 'rect',
     圆角矩形: 'rounded',
@@ -59,24 +61,24 @@ test('八种外形使用不同轮廓，切换和撤销保留编号、名称、�
   const outlines = new Set()
   for (const [label, shape] of Object.entries(shapes)) {
     await click(page, label)
-    await expect(run).toHaveAttribute('data-shape', shape)
-    const base = run.locator('.node-base')
+    await expect(n2).toHaveAttribute('data-shape', shape)
+    const base = n2.locator('.node-base')
     await expect(base).toHaveAttribute('stroke', tint)
     outlines.add(await base.evaluate((el) => el.getTotalLength().toFixed(2)))
-    await expect(run.locator('.state-code')).toHaveText(code)
-    await expect(run.locator('.state-name')).toHaveText(name)
-    await expect(run.locator('text', { hasText: note })).toBeVisible()
-    await expect(run.locator('.output')).toHaveCount(before.visible.length)
-    await expect(state(page, 'idle')).toHaveAttribute('data-shape', 'rect')
+    await expect(n2.locator('.state-code')).toHaveText(code)
+    await expect(n2.locator('.state-name')).toHaveText(name)
+    await expect(n2.locator('text', { hasText: note })).toBeVisible()
+    await expect(n2.locator('.output')).toHaveCount(before.visible.length)
+    await expect(state(page, 'n0')).toHaveAttribute('data-shape', 'rect')
   }
   expect(outlines.size).toBe(8)
   await click(page, '撤销')
-  await expect(run).toHaveAttribute('data-shape', 'ellipse')
+  await expect(n2).toHaveAttribute('data-shape', 'ellipse')
   await click(page, '重做')
   await page.reload()
-  await expect(run).toHaveAttribute('data-shape', 'diamond')
+  await expect(n2).toHaveAttribute('data-shape', 'diamond')
   const after = await saved(page)
-  expect(after.states.find((s) => s.id === 'run')).toMatchObject({
+  expect(after.states.find((s) => s.id === 'n2')).toMatchObject({
     shape: 'diamond',
     code,
     name,
@@ -105,7 +107,7 @@ test('普通文本框独立于状态与信号，刷新保留多行内容和格�
   await expect(field(page, '文本内容')).toHaveValue(formatted.text)
   await click(page, '删除文本框')
   await expect(box).toHaveCount(0)
-  await expect(page.locator('svg.drawing [data-text=emergency]')).toBeVisible()
+  await expect(page.locator('svg.drawing [data-text=global0]')).toBeVisible()
   await click(page, '撤销')
   await expect(box).toBeVisible()
   expect((await saved(page)).texts).toEqual(after.texts)
@@ -115,10 +117,10 @@ test('普通文本框不能作为转移的起点或终点，也不出现在转�
   const before = await saved(page)
   const box = await placeNote(page)
   const id = await box.getAttribute('data-text')
-  const idle = state(page, 'idle')
+  const n0 = state(page, 'n0')
   for (const pair of [
-    [box, idle],
-    [idle, box],
+    [box, n0],
+    [n0, box],
   ]) {
     await click(page, '添加转移 (T)')
     for (const target of pair) {
@@ -135,25 +137,25 @@ test('普通文本框不能作为转移的起点或终点，也不出现在转�
     await expect(select).toBeVisible()
     await expect(select.locator(`option[value="${id}"]`)).toHaveCount(0)
   }
-  await expect(field(page, '起始状态').locator('option[value=emergency]')).toHaveCount(1)
+  await expect(field(page, '起始状态').locator('option[value=global0]')).toHaveCount(1)
 })
 
 test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文本，JSON 可导回', async ({ page }) => {
   const box = await placeNote(page)
   await formatNote(page)
-  const run = state(page, 'run')
-  await run.click()
+  const n2 = state(page, 'n2')
+  await n2.click()
   await click(page, '六边形')
   const svg = await download(page, /SVG/)
   expect(svg).toContain('data-shape="hexagon"')
-  expect(svg).toContain('启动阶段')
-  expect(svg).toContain('确认供电')
+  expect(svg).toContain('阶段说明')
+  expect(svg).toContain('第二行文字')
   const csv = await download(page, /CSV/)
-  expect(csv).toContain('RUNNING')
-  expect(csv).not.toContain('启动阶段')
+  expect(csv).toContain('STATE_2')
+  expect(csv).not.toContain('阶段说明')
   const json = await download(page, /JSON/)
   const project = JSON.parse(json)
-  expect(project.states.find((s) => s.id === 'run').shape).toBe('hexagon')
+  expect(project.states.find((s) => s.id === 'n2').shape).toBe('hexagon')
   expect(project.texts.find((t) => t.role === 'note')).toMatchObject(formatted)
   await click(page, '矩形')
   await box.click()
@@ -163,19 +165,19 @@ test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文�
     .locator('input[type=file]')
     .setInputFiles({ name: 'shapes.json', mimeType: 'application/json', buffer: Buffer.from(json) })
   await click(page, '确认导入项目')
-  await expect(run).toHaveAttribute('data-shape', 'hexagon')
+  await expect(n2).toHaveAttribute('data-shape', 'hexagon')
   await expect(box).toBeVisible()
   expect((await saved(page)).texts.find((t) => t.role === 'note')).toMatchObject(formatted)
 })
 
 test('多选批量切换双圆形，保留状态间距和转移端点，撤销可恢复原形状', async ({ page }) => {
-  const idle = state(page, 'idle'),
-    check = state(page, 'check')
+  const n0 = state(page, 'n0'),
+    n1 = state(page, 'n1')
   const dimensions = async () =>
     page.evaluate(() => {
       const r = (id) => document.querySelector('[data-state="' + id + '"] .node-base').getBoundingClientRect()
-      const a = r('idle'),
-        b = r('check')
+      const a = r('n0'),
+        b = r('n1')
       const path = document.querySelector('[data-edge=e0] .edge-line')
       const at = (length) => path.getPointAtLength(length).matrixTransform(path.getScreenCTM())
       const zoom = path.getScreenCTM().a
@@ -186,10 +188,10 @@ test('多选批量切换双圆形，保留状态间距和转移端点，撤销�
       }
     })
   const before = await dimensions()
-  await idle.click()
-  await check.click({ modifiers: ['Shift'] })
+  await n0.click()
+  await n1.click({ modifiers: ['Shift'] })
   await click(page, '双圆形')
-  for (const selected of [idle, check]) {
+  for (const selected of [n0, n1]) {
     await expect(selected).toHaveAttribute('data-shape', 'doubleCircle')
     const frame = await selected
       .locator('.node-base')
@@ -201,16 +203,16 @@ test('多选批量切换双圆形，保留状态间距和转移端点，撤销�
   expect(after.start).toBeCloseTo(0, 1)
   expect(after.end).toBeCloseTo(3, 1)
   await click(page, '撤销')
-  await expect(idle).toHaveAttribute('data-shape', 'rect')
-  await expect(check).toHaveAttribute('data-shape', 'rect')
+  await expect(n0).toHaveAttribute('data-shape', 'rect')
+  await expect(n1).toHaveAttribute('data-shape', 'rect')
 })
 
 test('快捷键添加文本框，自由移动和改变字号宽度不会挤动状态，G 添加全局条件', async ({ page }) => {
   const before = await saved(page)
   await page.keyboard.press('b')
   // Use the actual gap, independent of camera framing and initial markers.
-  const upper = await state(page, 'lock').locator('.node-base').boundingBox()
-  const lower = await state(page, 'fault').locator('.node-base').boundingBox()
+  const upper = await state(page, 'n0').locator('.node-base').boundingBox()
+  const lower = await state(page, 'n1').locator('.node-base').boundingBox()
   await page.mouse.click(upper.x + 36, (upper.y + upper.height + lower.y) / 2)
   const box = note(page)
   await field(page, '文本内容').fill('流程说明')

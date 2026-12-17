@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { fixture, seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Shanghai' })
 
@@ -12,7 +13,7 @@ const tab = (page, name) => page.getByRole('tab', { name, exact: true })
 const bar = (page) => page.getByRole('tablist')
 const item = (page, name) => page.getByRole('menuitem', { name, exact: true })
 const history = (page) => page.getByRole('dialog', { name: '版本历史', exact: true })
-const state = (page) => page.locator('svg.drawing [data-state=idle]')
+const state = (page) => page.locator('svg.drawing [data-state=n0]')
 
 async function expectActive(page, name, stateName) {
   await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true')
@@ -40,11 +41,16 @@ async function context(page, name) {
 test.beforeEach(async ({ page }) => {
   // The browser's local date is one day ahead of UTC.
   await page.clock.setFixedTime(new Date('2026-07-08T01:30:00+08:00'))
-  await page.goto('/')
-  await expectActive(page, draft, 'IDLE')
 })
 
+async function openCanvas(page) {
+  await seedCanvas(page)
+  await page.goto('/')
+  await expectActive(page, draft, 'STATE_0')
+}
+
 test('底部加号按当地日期从左插入新版本，版本与工作草稿独立保存，刷新保持选中', async ({ page }) => {
+  await openCanvas(page)
   await expect(bar(page).getByRole('tab')).toHaveCount(1)
   const box = await bar(page).boundingBox()
   expect(box.y + box.height).toBeGreaterThan(page.viewportSize().height - 16)
@@ -70,12 +76,13 @@ test('底部加号按当地日期从左插入新版本，版本与工作草稿�
 })
 
 test('右键不切换画布，直接与当前版本对比，复制读取右键目标的独立内容', async ({ page }) => {
+  await openCanvas(page)
   await add(page, first)
   await renameState(page, 'STATE_A')
-  await field(page, 'motor_en 输出').fill('a_gate')
+  await field(page, 'sig_0 输出').fill('a_gate')
   await add(page, second)
   await renameState(page, 'STATE_B')
-  await field(page, 'motor_en 输出').fill('b_gate')
+  await field(page, 'sig_0 输出').fill('b_gate')
   await context(page, first)
   await expectActive(page, second, 'STATE_B')
   await item(page, '与当前版本对比').click()
@@ -90,7 +97,7 @@ test('右键不切换画布，直接与当前版本对比，复制读取右键�
   await expectActive(page, third, 'STATE_A')
   await expect(bar(page).getByRole('tab')).toHaveText([third, second, first, draft])
   await state(page).locator('.node-base').click()
-  await expect(field(page, 'motor_en 输出')).toHaveValue('a_gate')
+  await expect(field(page, 'sig_0 输出')).toHaveValue('a_gate')
   await renameState(page, 'STATE_COPY')
   await tab(page, first).click()
   await expectActive(page, first, 'STATE_A')
@@ -101,6 +108,9 @@ test('右键不切换画布，直接与当前版本对比，复制读取右键�
 })
 
 test('右键改名和星标同步到历史，删除文字为红色，取消删除保留版本，确认删除不复用编号', async ({ page }) => {
+  await page.goto('/')
+  await expectActive(page, draft)
+  await expect(page.locator('svg.drawing [data-state]')).toHaveCount(0)
   await add(page, first)
   await add(page, second)
   await tab(page, first).click()
@@ -137,10 +147,13 @@ test('右键改名和星标同步到历史，删除文字为红色，取消删�
 })
 
 test('同名新项目的版本和序号隔离，版本历史里另存的快照可从底栏切换', async ({ page }) => {
+  await openCanvas(page)
   await add(page, first)
+  const name = fixture.name
+  await expect(button(page, '项目菜单')).toHaveText(name)
   await button(page, '项目菜单').click()
   await item(page, '新建项目').click()
-  await field(page, '项目名称').fill('电机控制状态机')
+  await field(page, '项目名称').fill(name)
   await button(page, '创建').click()
   await expect(state(page)).toHaveCount(0)
   await expectActive(page, draft)
@@ -159,6 +172,7 @@ test('同名新项目的版本和序号隔离，版本历史里另存的快照�
 })
 
 test('从底栏删除当前版本切到相邻版本，从历史删除最后一个版本恢复工作草稿', async ({ page }) => {
+  await openCanvas(page)
   await renameState(page, 'ORIGINAL_DRAFT')
   await add(page, first)
   await renameState(page, 'FIRST_DESIGN')
@@ -186,6 +200,7 @@ test('从底栏删除当前版本切到相邻版本，从历史删除最后一�
 })
 
 test('切换多个版本后各自保留撤销和重做记录，不跨版本回退', async ({ page }) => {
+  await openCanvas(page)
   const undo = button(page, '撤销')
   const redo = button(page, '重做')
   await renameState(page, 'DRAFT_ROOT')
@@ -211,7 +226,7 @@ test('切换多个版本后各自保留撤销和重做记录，不跨版本回�
   await tab(page, draft).click()
   await expectActive(page, draft, 'DRAFT_ROOT')
   await undo.click()
-  await expectActive(page, draft, 'IDLE')
+  await expectActive(page, draft, 'STATE_0')
   await tab(page, first).click()
   await expectActive(page, first, 'DRAFT_ROOT')
   await redo.click()
@@ -219,6 +234,7 @@ test('切换多个版本后各自保留撤销和重做记录，不跨版本回�
 })
 
 test('在命名版本中备份历史，导入后草稿和当前修改分别保留', async ({ page }) => {
+  await openCanvas(page)
   const { readFile } = await import('node:fs/promises')
   await renameState(page, 'DRAFT_COPY')
   await add(page, first)
