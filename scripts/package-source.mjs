@@ -18,3 +18,22 @@ const names = [
 ]
 const files = Object.fromEntries(names.map((path) => ['SM Board/' + path, readFileSync(path)]))
 writeFileSync('dist/SM-Board-source.zip', zipSync(files, { level: 7 }))
+
+// Only publish the revision, never other CI environment variables.
+if (process.argv.includes('--cloudflare')) {
+  const commit = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA
+  const version = { commit: /^[a-f\d]{40}$/i.test(commit || '') ? commit : null }
+  writeFileSync('dist/version.json', JSON.stringify(version) + '\n')
+  writeFileSync(
+    'dist/_headers',
+    [
+      '/*',
+      '  Cache-Control: no-cache',
+      '  Referrer-Policy: no-referrer',
+      '  X-Content-Type-Options: nosniff',
+      '/SM-Board-source.zip',
+      '  Content-Disposition: attachment; filename="SM-Board-source.zip"',
+      '',
+    ].join('\n'),
+  )
+}

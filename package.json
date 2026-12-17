@@ -5,6 +5,7 @@
   "scripts": {
     "test": "playwright test",
     "build": "vite build && node scripts/package-source.mjs",
+    "build:cloudflare": "vite build --mode cloudflare && node scripts/package-source.mjs --cloudflare",
     "dev": "vite --host 0.0.0.0 --port 3000 --strictPort",
     "preview": "vite preview --host 0.0.0.0 --port 3000 --strictPort",
     "start": "node scripts/serve.mjs"

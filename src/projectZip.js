@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from 'fflate'
 import { uid } from './model.js'
 
-function projectStem(name) {
+export function projectStem(name) {
   // Keep both files at the root, including when a project name contains slashes.
   const safe = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+|[. ]+$/g, '')
   const stem = Array.from(safe).slice(0, 60).join('') || 'SM Board'
