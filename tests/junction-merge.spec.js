@@ -252,3 +252,36 @@ test('Drawing to the port or onto a merge adds a source, and removing siblings r
   expect(row[1].y).toBeCloseTo(row[0].y)
   expect(row[2].y).toBeCloseTo(row[0].y)
 })
+
+test('Right-clicking a shared return line retains the active branch and only edits the chosen transition', async ({
+  page,
+}) => {
+  await openMerge(page)
+  async function openSharedLine() {
+    // The horizontal SVG path has zero bounding-box height. Hit its painted midpoint.
+    const [x, y] = await page.locator('path[data-junction][data-run=h]').evaluate((line) => {
+      const p = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM())
+      return [p.x, p.y]
+    })
+    await page.mouse.click(x, y, { button: 'right' })
+  }
+  const menu = page.getByRole('menu', { name: 'Transition', exact: true })
+  const branch = menu.getByRole('combobox', { name: 'Transition on shared line' })
+  await page.locator('[data-edge=e3] .edge-condition').click()
+  await openSharedLine()
+  await expect(branch).toHaveValue('e3')
+  await expect(branch.locator('option')).toHaveCount(2)
+  await branch.selectOption('e4')
+  await expect(page.locator('[data-edge=e4]')).toHaveClass(/active/)
+  await menu.getByRole('menuitemradio', { name: 'Curve' }).click()
+  await expect(page.locator('[data-edge=e4] .edge-line')).toHaveAttribute('d', /C/)
+  await expect(page.locator('[data-edge=e3] .edge-line')).not.toHaveAttribute('d', /C/)
+  await page.keyboard.press('Control+z')
+  await openSharedLine()
+  await branch.selectOption('e3')
+  await menu.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(page.locator('[data-edge=e3]')).toHaveCount(0)
+  await expect(page.locator('[data-edge]')).toHaveCount(2)
+  await page.keyboard.press('Control+z')
+  await checkMerge(page)
+})

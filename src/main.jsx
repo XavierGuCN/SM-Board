@@ -162,8 +162,12 @@ function Shortcuts({ close }) {
         </p>
         <p>
           Connections use right angles by default. Aligned endpoints connect directly when the path is clear.
-          Drag an endpoint to reconnect, a line segment to move it, or a control point to bend a curve. You can
-          also restore automatic routing.
+          Drag an endpoint to reconnect, a line segment to move it, or a control point to bend a curve.
+        </p>
+        <p>
+          Right-click a line or its condition to change the line style, restore automatic routing or delete the
+          transition. On a shared line, choose the transition at the top of the menu. Select Polyline or Curve
+          again to reset manual edits while keeping the style and connection points.
         </p>
         <p>
           Auto and Polyline transitions from the same port share a line until their paths separate. A dot marks

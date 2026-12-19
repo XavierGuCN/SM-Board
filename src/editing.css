@@ -288,3 +288,21 @@
 .junction:hover .junction-halo {
   opacity: 0.85;
 }
+
+.edge-menu .field {
+  margin: 5px 5px 7px;
+  width: calc(100% - 10px);
+  font-size: 13px;
+}
+.edge-menu .reset-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.edge-menu > button[aria-checked='true'] {
+  background: var(--raised);
+  color: var(--ink);
+}
+.edge-menu > button > svg:first-child {
+  width: 26px;
+  flex: none;
+}

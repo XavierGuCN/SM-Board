@@ -4,13 +4,8 @@ import { transitionPriorities, movePriority } from './priorities'
 import { changedEdge, reversePatch } from './editing'
 import { junctionsForEdge } from './geometry'
 import { setJunction } from './junctions.js'
+import { LineChoices, changeLineStyle } from './LineChoices'
 
-const styles = [
-  ['auto', 'Auto', 'M3 13H13V3H24'],
-  ['straight', 'Straight', 'M3 13L24 3'],
-  ['polyline', 'Polyline', 'M3 13H13V3H24'],
-  ['curve', 'Curve', 'M3 13C16 13 10 3 24 3'],
-]
 const ports = { auto: 'Auto', top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' }
 const routes = {
   auto: 'Auto',
@@ -91,38 +86,14 @@ function JunctionFields({ junction, apply }) {
   )
 }
 
-function LineStyle({ item, patch }) {
+function LineStyle({ item, patch, selectStyle }) {
   const style = item.style || 'auto'
   const fixedPort = [item.fromPort, item.toPort].some((side) => side && side !== 'auto')
   return (
     <section className="form-group line-style">
       <div className="label">Line style</div>
       <div className="line-choices" role="group" aria-label="Line style">
-        {styles.map(([id, name, d]) => (
-          <button
-            key={id}
-            aria-pressed={style === id}
-            onClick={() => {
-              if (style === id) return
-              patch({ style: id === 'auto' ? undefined : id })
-            }}
-          >
-            <svg
-              width="27"
-              height="16"
-              aria-hidden="true"
-              viewBox="0 0 27 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d={d} strokeDasharray={id === 'auto' ? '3 3' : undefined} />
-            </svg>
-            {name}
-          </button>
-        ))}
+        <LineChoices item={item} onSelect={selectStyle} />
       </div>
       {style === 'auto' && !fixedPort && (
         <label className="auto-route">
@@ -154,7 +125,7 @@ function LineStyle({ item, patch }) {
           <div className="label-row">
             <label htmlFor="curvature">Curvature</label>
             <output className="code">{item.controls ? 'Manual' : (item.curvature ?? 50)}</output>
-            <button className="text-btn" onClick={() => patch({ controls: undefined, curvature: undefined })}>
+            <button className="text-btn" onClick={() => selectStyle('curve')}>
               Reset curve
             </button>
           </div>
@@ -177,7 +148,7 @@ function LineStyle({ item, patch }) {
             <button
               className="text-btn"
               disabled={!item.tracks && !item.bends}
-              onClick={() => patch({ tracks: undefined, bends: undefined })}
+              onClick={() => selectStyle('polyline')}
             >
               Reset path
             </button>
@@ -235,7 +206,7 @@ export default function EdgeForm({ doc, item, commit, remove, choose }) {
           apply={(preference) => commit(setJunction(doc, junction, preference))}
         />
       ))}
-      <LineStyle {...{ item, patch }} />
+      <LineStyle item={item} patch={patch} selectStyle={(style) => commit(changeLineStyle(doc, item, style))} />
       <section className="form-group edge-ends">
         {['from', 'to'].map((key) => {
           const start = key === 'from'

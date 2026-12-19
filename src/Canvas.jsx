@@ -38,6 +38,7 @@ import { LayoutGuides } from './LayoutGuides'
 import { Drawing } from './Graph'
 import { Outline } from './Shape'
 import { StateMenu } from './StateMenu'
+import { TransitionMenu } from './TransitionMenu'
 import { segmentAt, segmentPatch } from './segments'
 import { AlignmentGuides, GapLabel, EdgeEditor } from './EditingLayer'
 import { dragLayout, measureGap } from './snapping'
@@ -168,8 +169,8 @@ const Canvas = forwardRef(function Canvas(
     [moving, setMoving] = useState(false)
   const [full, setFull] = useState(false)
   const [hoverId, setHoverId] = useState(null)
-  const [stateMenu, setStateMenu] = useState(null)
-  const closeMenu = useCallback(() => setStateMenu(null), [])
+  const [contextMenu, setContextMenu] = useState(null)
+  const closeMenu = useCallback(() => setContextMenu(null), [])
   const fitted = useRef(true)
   const sourcePort = useRef({})
   const [pendingSources, setPendingSources] = useState([])
@@ -184,7 +185,7 @@ const Canvas = forwardRef(function Canvas(
     return graphOf(draft, drag)
   }, [doc, drag, preview])
   const hoverNode =
-    !stateMenu &&
+    !contextMenu &&
     mode === 'select' &&
     !space &&
     !drag &&
@@ -569,21 +570,37 @@ const Canvas = forwardRef(function Canvas(
       incoming: junction.incoming,
     }
   }
-  function openStateMenu(e) {
+  function openContextMenu(e) {
     const state = e.target.closest('[data-state]')?.dataset.state
     const groupId = e.target.closest('[data-group]')?.dataset.group
-    if (!state && !groupId) return
+    const junctionKey = e.target.closest('[data-junction]')?.dataset.junction
+    const edgeIds = junctionKey && graph.junctions.find((j) => j.key === junctionKey)?.edgeIds
+    const wire = e.target.closest('[data-edge]')
+    const edgeId = wire?.dataset.edge ?? e.target.closest('[data-editor]')?.dataset.editor
+    if (!state && !groupId && !edgeId && !edgeIds?.length) return
     e.preventDefault()
     if (gesture.current) return
-    const group = graph.groups.find((g) => (groupId ? g.id === groupId : g.ids.includes(state)))
-    const current = idsOf(selection)
-    const keep = state ? !e.altKey && current.includes(state) : group?.ids.every((id) => current.includes(id))
-    const target = keep ? selection : selectIds(group && (groupId || !e.altKey) ? group.ids : [state])
+    let target
+    if (edgeId || edgeIds?.length) {
+      const active = selection?.kind === 'edge' && edgeIds?.includes(selection.id)
+      target = { kind: 'edge', id: edgeId ?? (active ? selection.id : edgeIds[0]) }
+    } else {
+      const group = graph.groups.find((g) => (groupId ? g.id === groupId : g.ids.includes(state)))
+      const current = idsOf(selection)
+      const keep = state ? !e.altKey && current.includes(state) : group?.ids.every((id) => current.includes(id))
+      target = keep ? selection : selectIds(group && (groupId || !e.altKey) ? group.ids : [state])
+    }
     if (!target) return
     changeMode('select')
     lastHit.current = null
-    if (!keep) choose(target, false, true)
-    setStateMenu({ x: e.clientX, y: e.clientY, selection: target })
+    if (target !== selection) choose(target, false, true)
+    const label = wire?.querySelector('.edge-bg')?.getBoundingClientRect()
+    setContextMenu({ x: e.clientX, y: e.clientY, selection: target, edgeIds, label })
+  }
+  function chooseSharedEdge(id) {
+    const target = { kind: 'edge', id }
+    choose(target, false, true)
+    setContextMenu({ ...contextMenu, selection: target })
   }
   function pointerDown(e) {
     if (e.button > 1) return
@@ -957,7 +974,7 @@ const Canvas = forwardRef(function Canvas(
         ref={host}
         className={'canvas mode-' + activeMode + (moving ? ' panning' : '') + (drag ? ' dragging' : '')}
         data-moving-segment={segmentAxis || undefined}
-        onContextMenu={openStateMenu}
+        onContextMenu={openContextMenu}
         onPointerDown={pointerDown}
         onPointerMove={pointerMove}
         onPointerLeave={() => setHoverId(null)}
@@ -1104,17 +1121,28 @@ const Canvas = forwardRef(function Canvas(
           <PanelRightOpen size={18} />
         </button>
       )}
-      {stateMenu && stateMenu.selection === selection && (
-        <StateMenu
-          at={stateMenu}
-          close={closeMenu}
-          remove={remove}
-          doc={doc}
-          selection={selection}
-          commit={commit}
-          notify={notify}
-        />
-      )}
+      {contextMenu &&
+        contextMenu.selection === selection &&
+        (selection.kind === 'edge' ? (
+          <TransitionMenu
+            at={contextMenu}
+            close={closeMenu}
+            doc={doc}
+            remove={remove}
+            commit={commit}
+            choose={chooseSharedEdge}
+          />
+        ) : (
+          <StateMenu
+            at={contextMenu}
+            close={closeMenu}
+            remove={remove}
+            doc={doc}
+            selection={selection}
+            commit={commit}
+            notify={notify}
+          />
+        ))}
       {hint && (
         <div className="mode-tip">
           {hint}
