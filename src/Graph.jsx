@@ -312,19 +312,11 @@ function GlobalBox({ n, active, interactive, connecting, tones }) {
       <text x="16" y="25" fontSize="12" fontWeight="500" fill={tones.soft}>
         Global condition
       </text>
-      <Lines
-        className="condition-sources"
-        x={16}
-        y={43}
-        fontSize="12"
-        fill={tones.soft}
-        lines={n.sourceLines}
-      />
       {n.lines.map((line, i) => (
         <text
           key={i}
           x="16"
-          y={51 + n.sourceLines.length * 18 + i * 21}
+          y={51 + i * 21}
           fontSize="14"
           fill={n.text ? tones.ink : tones.soft}
           fontFamily={mono}
@@ -333,6 +325,15 @@ function GlobalBox({ n, active, interactive, connecting, tones }) {
           {line}
         </text>
       ))}
+      <Lines
+        className="condition-sources"
+        x={n.w - 16}
+        y={n.h - 16 - (n.sourceLines.length - 1) * 18}
+        textAnchor="end"
+        fontSize="12"
+        fill={tones.soft}
+        lines={n.sourceLines}
+      />
       {interactive && <Ports w={n.w} h={n.h} id={n.id} tones={tones} color={color} />}
     </g>
   )
@@ -437,7 +438,7 @@ export function Drawing({
   showFlow = false,
   tones = live,
 }) {
-  const { edges, nodes } = graph
+  const { edges, nodes, junctions = [] } = graph
   const selectedIds = idsOf(selection)
   const selectedStates = new Set(selectedIds)
   const conditions = new Map(nodes.filter((n) => n.kind === 'text' && n.role !== 'note').map((n) => [n.id, n]))
@@ -471,12 +472,30 @@ export function Drawing({
         ))}
       </defs>
       <Frames groups={graph.groups} selection={selection} tones={tones} interactive={interactive} />
+      {junctions.map((j) => {
+        const active = selection?.kind === 'edge' && j.edgeIds.includes(selection.id)
+        return (
+          <g key={j.key}>
+            <path
+              className="junction-stem"
+              d={j.path}
+              stroke={active ? tones.ink : tones.edge}
+              strokeWidth={active ? 2.7 : 1.8}
+              fill="none"
+            />
+            {interactive && showFlow && selectedStates.has(j.from) && <EdgeFlow edge={j} zoom={zoom} />}
+            {interactive && (
+              <path d={j.path} fill="none" stroke="transparent" strokeWidth={12 / zoom} data-junction={j.key} />
+            )}
+          </g>
+        )
+      })}
       {[...edges]
         .sort((a, b) => a.labelHeight - b.labelHeight)
         .map((e) => {
           const highlight = selection?.kind === 'edge' && selection.id === e.id
           const color = highlight ? tones.ink : tones.edge
-          const point = highlight ? labelPoint(e, nodes, zoom) : e.mid
+          const point = highlight && !e.junctionKey ? labelPoint(e, nodes, zoom) : e.mid
           const label = measurement
             ? besideMeasurement(point, e.labelWidth, e.labelHeight, measurement, nodes, zoom)
             : point
@@ -567,6 +586,37 @@ export function Drawing({
             </g>
           )
         })}
+      {junctions.map((j) => {
+        const active = selection?.kind === 'edge' && j.edgeIds.includes(selection.id)
+        const radius = interactive ? Math.max(4, Math.min(8, 4.5 / zoom)) : 4.5
+        return (
+          <g
+            key={j.key}
+            className={'junction' + (active ? ' active' : '')}
+            data-junction={j.key}
+            data-source={j.from}
+            aria-label={interactive ? 'Shared junction, ' + j.edgeIds.length + ' branches' : undefined}
+          >
+            {interactive && (
+              <>
+                <title>Drag to move the junction · Double-click to reset</title>
+                <circle cx={j.x} cy={j.y} r={Math.min(18, 11 / zoom)} fill="transparent" />
+                <circle
+                  className="junction-halo"
+                  cx={j.x}
+                  cy={j.y}
+                  r={radius + 3 / zoom}
+                  stroke={tones.ink}
+                  strokeWidth={1 / zoom}
+                  fill="none"
+                  pointerEvents="none"
+                />
+              </>
+            )}
+            <circle className="junction-dot" cx={j.x} cy={j.y} r={radius} fill={tones.ink} />
+          </g>
+        )
+      })}
       {nodes.map((n, index) =>
         n.role === 'note' ? (
           <NoteBox

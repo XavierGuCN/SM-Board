@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import { clamp, makeState, uid } from './model'
 import { graphOf, layoutStates } from './geometry'
+import { setJunction } from './junctions.js'
 import { recordPositions } from './reflow'
 import { moveText } from './annotations'
 import { followingLabel, includesSource, sourceSet, updateSources } from './conditionSources.js'
@@ -99,8 +100,8 @@ function MiniMap({ graph, view, size, move }) {
         }}
       >
         <g transform={`scale(${factor}) translate(${-x0} ${-y0})`}>
-          {graph.edges.map((e) => (
-            <path key={e.id} d={e.path} stroke="var(--edge)" strokeWidth={1 / factor} fill="none" />
+          {[...graph.junctions, ...graph.edges].map((e) => (
+            <path key={e.key ?? e.id} d={e.path} stroke="var(--edge)" strokeWidth={1 / factor} fill="none" />
           ))}
           {graph.nodes.map((n) => (
             <Outline
@@ -170,10 +171,14 @@ const Canvas = forwardRef(function Canvas(
   const [pendingSources, setPendingSources] = useState([])
   const [rect, setRect] = useState(null)
   const [preview, setPreview] = useState(null)
-  const graph = useMemo(
-    () => graphOf(preview ? changedEdge(doc, preview.id, preview.data) : doc, drag),
-    [doc, drag, preview],
-  )
+  const graph = useMemo(() => {
+    const draft = preview?.junction
+      ? setJunction(doc, preview.junction, preview.data)
+      : preview
+        ? changedEdge(doc, preview.id, preview.data)
+        : doc
+    return graphOf(draft, drag)
+  }, [doc, drag, preview])
   const hoverNode =
     mode === 'select' &&
     !space &&
@@ -489,6 +494,20 @@ const Canvas = forwardRef(function Canvas(
     const pos = { x: initial.x + (p.x - g.p.x), y: initial.y + (p.y - g.p.y) }
     return controlPatch(edge, index, pos)
   }
+  function junctionOffset(g, p) {
+    let dx = Math.round(g.junction.dx + p.x - g.p.x)
+    let dy = Math.round(g.junction.dy + p.y - g.p.y)
+    const snap = 5 / viewRef.current.z
+    const { side } = g.junction
+    if (side === 'top' || side === 'bottom') {
+      if (Math.abs(dx) < snap) dx = 0
+      dy = side === 'bottom' ? Math.max(10, dy) : Math.min(-10, dy)
+    } else {
+      if (Math.abs(dy) < snap) dy = 0
+      dx = side === 'right' ? Math.max(10, dx) : Math.min(-10, dx)
+    }
+    return { dx, dy }
+  }
   function pointerDown(e) {
     if (e.button > 1) return
     const p = local(e)
@@ -509,6 +528,19 @@ const Canvas = forwardRef(function Canvas(
       setRect(null)
       setPreview(null)
       return
+    }
+    const key = e.target.closest('[data-junction]')?.dataset.junction
+    if (key && !space && mode === 'select' && e.button === 0) {
+      const junction = graph.junctions.find((j) => j.key === key)
+      if (junction) {
+        const id =
+          selection?.kind === 'edge' && junction.edgeIds.includes(selection.id)
+            ? selection.id
+            : junction.edgeIds[0]
+        gesture.current = { type: 'junction', p, junction, id }
+        lastHit.current = gesture.current
+        return
+      }
     }
     const quick = e.target.closest('[data-quick-add]')?.dataset
     if (quick && !space && mode === 'select' && e.button === 0) {
@@ -610,6 +642,10 @@ const Canvas = forwardRef(function Canvas(
     if (!g.moved && Math.hypot(dx, dy) < 4) return
     g.moved = true
     setHoverId(null)
+    if (g.type === 'junction') {
+      setPreview({ junction: g.junction, id: g.id, data: junctionOffset(g, p) })
+      return
+    }
     if (g.type === 'link') setGhost({ from: from || g.node, ...(from ? sourcePort.current : g.source), ...p })
     if (g.type === 'toggle' && g.chosen.every((id) => g.previous.includes(id))) g.type = 'drag'
     if (g.type === 'drag') updateDrag(g, p, e.altKey)
@@ -635,6 +671,14 @@ const Canvas = forwardRef(function Canvas(
     setRect(null)
     setPreview(null)
     if (!g || e.type === 'pointercancel') return
+    if (g.type === 'junction') {
+      if (g.moved) {
+        const offset = junctionOffset(g, p)
+        if (offset.dx !== g.junction.dx || offset.dy !== g.junction.dy)
+          commit(setJunction(doc, g.junction, offset))
+      } else choose({ kind: 'edge', id: g.id })
+      return
+    }
     if (g.type === 'quick') {
       if (!g.moved && Math.hypot(p.px - g.p.px, p.py - g.p.py) < 5) quickAdd(g.node, g.side)
       return
@@ -787,7 +831,9 @@ const Canvas = forwardRef(function Canvas(
           // Pointer capture retargets the final click to the canvas.
           const hit = lastHit.current
           if (!hit || hit.hand || hit.moved || mode !== 'select') return
-          if (hit.type === 'drag' && hit.groupId) choose(selectIds(hit.members))
+          if (hit.type === 'junction') {
+            if (hit.junction.manual) commit(setJunction(doc, hit.junction, null))
+          } else if (hit.type === 'drag' && hit.groupId) choose(selectIds(hit.members))
           else if (hit.type === 'drag') choose({ kind: hit.kind, id: hit.node }, true)
           else if (hit.type === 'edge' || hit.grip === 'segment')
             choose({ kind: 'edge', id: hit.edge.id }, true)

@@ -1,3 +1,4 @@
+import { sharedPorts, reserveJunctionSpace, routeJunctions, junctionPosition } from './junctions.js'
 import { sourceLabel } from './conditionSources.js'
 import { routeAnchor } from './outline.js'
 import { outlineSize } from './shapes.js'
@@ -339,10 +340,38 @@ export function prepareFrames(doc) {
     : next
 }
 
+function parallelGroups(doc) {
+  const parallel = new Map()
+  doc.transitions.forEach((e) => {
+    const key = [e.from, e.to].sort().join('/')
+    if (!parallel.has(key)) parallel.set(key, [])
+    parallel.get(key).push(e)
+  })
+  return parallel
+}
+
+function portGroups(doc, nodes) {
+  const obstacles = nodes.filter((n) => n.role !== 'note')
+  const lanes = { left: [], right: [] }
+  let parallel
+  return sharedPorts(doc, nodes, (edge, a, b) => {
+    parallel ??= parallelGroups(doc)
+    const parallels = parallel.get([edge.from, edge.to].sort().join('/'))
+    return routeEdge(edge, a, b, obstacles, parallels.indexOf(edge), parallels.length, lanes, 0)
+  })
+}
+
+export function junctionForEdge(doc, edgeId) {
+  const nodes = placedNodes(doc)
+  const group = portGroups(doc, nodes).find((g) => g.edgeIds.includes(edgeId))
+  if (group) return junctionPosition(group, new Map(nodes.map((n) => [n.id, n])), doc.verticalGap)
+}
+
 // Place annotations only after resolving the state rows and any in-progress
 // drag. This keeps previews, committed moves and exports on the same geometry.
 export function placedNodes(doc, drag = null) {
   const nodes = positioned(nodeRects(doc), doc.verticalGap)
+  reserveJunctionSpace(nodes, portGroups(doc, nodes), doc.verticalGap)
   const lookup = new Map(nodes.map((n) => [n.id, n]))
   for (const n of nodes) {
     const move = drag?.positions?.get(n.id) ?? (n.id === drag?.id ? drag : null)
@@ -387,12 +416,7 @@ export function graphOf(doc, drag = null) {
       h: bottom - top,
     })
   }
-  const parallel = new Map()
-  doc.transitions.forEach((e) => {
-    const key = [e.from, e.to].sort().join('/')
-    if (!parallel.has(key)) parallel.set(key, [])
-    parallel.get(key).push(e)
-  })
+  const parallel = parallelGroups(doc)
   const priorities = doc.showPriorities === false ? null : transitionPriorities(doc)
   const lanes = { left: [], right: [] }
   const edges = doc.transitions.map((e) => {
@@ -434,7 +458,10 @@ export function graphOf(doc, drag = null) {
       global: a.kind === 'text',
     }
   })
-  placeLabels(edges, nodes)
+  const routes = new Map(edges.map((e) => [e.id, e]))
+  const ports = sharedPorts(doc, nodes, (edge) => routes.get(edge.id))
+  const junctions = routeJunctions(ports, lookup, edges, obstacles, doc.verticalGap)
+  placeLabels(edges, [...nodes, ...junctions.map((j) => ({ x: j.x, y: j.y, w: 14, h: 14 }))])
   let left = Infinity,
     right = -Infinity,
     top = Infinity,
@@ -446,6 +473,7 @@ export function graphOf(doc, drag = null) {
     bottom = Math.max(bottom, y + h / 2)
   }
   nodes.forEach((n) => add(n, n.w, n.h))
+  junctions.forEach((j) => j.points.forEach((p) => add(p, 12, 12)))
   groups.forEach((g) => add(g, g.w, g.h))
   edges.forEach((e) => {
     e.points.forEach((p) => add(p))
@@ -455,6 +483,7 @@ export function graphOf(doc, drag = null) {
   return {
     nodes,
     edges,
+    junctions,
     groups,
     dividers,
     bounds: {
@@ -499,8 +528,17 @@ export function layoutStates(doc) {
   // Traverse forward branches in state list order. Changing transition
   // priority must not reorder cards or affect the stored transitions.
   for (const targets of outgoing.values()) targets.sort((a, b) => order.get(a) - order.get(b))
-  // In a single column, leave room when
-  // pinned text is directly above or below a card in the new column.
+  // A downward fork visits its unplaced destinations as one row. Keep the
+  // closest column under the parent, respecting the existing left/right split.
+  const forks = new Map()
+  for (const group of portGroups(doc, all)) {
+    if (group.disabled || group.side !== 'bottom') continue
+    if (!forks.has(group.from)) forks.set(group.from, [])
+    forks.get(group.from).push(group.targets)
+  }
+  const oldX = new Map(nodes.map((n) => [n.id, n.x]))
+  const planned = new Map()
+  // Leave room for pinned text directly above or below a card.
   const clearance = new Map()
   const column = Math.max(...nodes.map((n) => n.w))
   for (const t of all) {
@@ -520,14 +558,37 @@ export function layoutStates(doc) {
   while (todo.length) {
     const id = todo.pop()
     if (visited.has(id)) continue
-    visited.add(id)
-    const n = byId.get(id)
-    const pad = clearance.get(id)
-    n.x = 0
-    n.y = y + (pad?.above || 0) + n.h / 2
-    y = n.y + n.h / 2 + (pad?.below || 0) + (doc.verticalGap ?? defaultVerticalGap)
+    const parent = planned.get(id)
+    const row = parent ? parent.ids.map((key) => byId.get(key)) : [byId.get(id)]
+    const top = y + Math.max(...row.map((n) => clearance.get(n.id)?.above ?? 0))
+    let left, right
+    for (const n of row) {
+      visited.add(n.id)
+      if (left === undefined) n.x = parent?.x ?? 0
+      else if (n.x < parent.oldX || (n.x === parent.oldX && right - parent.x > parent.x - left))
+        n.x = left - 140 - n.w / 2
+      else n.x = right + 140 + n.w / 2
+      left = Math.min(left ?? n.x, n.x - n.w / 2)
+      right = Math.max(right ?? n.x, n.x + n.w / 2)
+      n.y = top + n.h / 2
+    }
+    y =
+      top +
+      Math.max(...row.map((n) => n.h + (clearance.get(n.id)?.below ?? 0))) +
+      (doc.verticalGap ?? defaultVerticalGap)
+    for (const n of row) {
+      for (const targets of forks.get(n.id) ?? []) {
+        const ids = [...targets].filter((key) => !visited.has(key) && !planned.has(key))
+        if (ids.length < 2) continue
+        const delta = (key) => Math.abs(oldX.get(key) - oldX.get(n.id))
+        ids.sort((a, b) => delta(a) - delta(b) || order.get(a) - order.get(b))
+        const plan = { ids, x: n.x, oldX: oldX.get(n.id) }
+        for (const key of ids) planned.set(key, plan)
+      }
+    }
     if (!doc.useStateOrder)
-      for (let i = outgoing.get(id).length - 1; i >= 0; i--) todo.push(outgoing.get(id)[i])
+      for (const n of [...row].reverse())
+        for (let i = outgoing.get(n.id).length - 1; i >= 0; i--) todo.push(outgoing.get(n.id)[i])
   }
   return recordPositions({ ...doc, transitions: doc.transitions.map((e) => ({ ...e, route: 'auto' })) }, all)
 }

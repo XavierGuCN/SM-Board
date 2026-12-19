@@ -1,7 +1,9 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { ArrowDownUp, Trash2 } from 'lucide-react'
 import { transitionPriorities, movePriority } from './priorities'
 import { changedEdge, reversePatch } from './editing'
+import { junctionForEdge } from './geometry'
+import { setJunction } from './junctions.js'
 
 const styles = [
   ['auto', 'Auto', 'M3 13H13V3H24'],
@@ -18,6 +20,72 @@ const routes = {
   below: 'Route below',
   left: 'Route left',
   right: 'Route right',
+}
+
+function JunctionFields({ junction, apply }) {
+  const { dx, dy, edgeIds, disabled, manual } = junction
+  function offset(axis, value) {
+    const initial = String(Number(value.toFixed(3)))
+    const [positive, negative] = axis === 'X' ? ['right', 'left'] : ['bottom', 'top']
+    return (
+      <label>
+        {axis}
+        <input
+          key={initial}
+          aria-label={'Junction ' + axis + ' offset'}
+          className="field code"
+          type="number"
+          step="any"
+          min={junction.side === positive ? 10 : -1e8}
+          max={junction.side === negative ? -10 : 1e8}
+          defaultValue={initial}
+          onBlur={({ currentTarget: field }) => {
+            const next = field.valueAsNumber
+            if (!Number.isFinite(next) || !field.validity.valid || next === Number(initial)) {
+              field.value = initial
+              return
+            }
+            apply(axis === 'X' ? { dx: next, dy } : { dx, dy: next })
+          }}
+          onKeyDown={(event) => {
+            if (!['Enter', 'Escape'].includes(event.key)) return
+            event.preventDefault()
+            event.stopPropagation()
+            if (event.key === 'Escape') event.currentTarget.value = initial
+            event.currentTarget.blur()
+          }}
+        />
+        <span>px</span>
+      </label>
+    )
+  }
+  return (
+    <section className="form-group junction-fields">
+      <div className="junction-heading">
+        <label>
+          <input
+            type="checkbox"
+            checked={!disabled}
+            onChange={(e) => apply(e.target.checked ? null : { disabled: true })}
+          />
+          Shared junction
+        </label>
+        <button className="text-btn" disabled={!manual || disabled} onClick={() => apply(null)}>
+          Reset junction
+        </button>
+      </div>
+      {!disabled && (
+        <div className="junction-offsets">
+          {offset('X', dx)}
+          {offset('Y', dy)}
+        </div>
+      )}
+      <p className="edge-help">
+        {edgeIds.length} branches
+        {disabled ? ' start at this port.' : '. Drag the dot or set offsets from the start port.'}
+      </p>
+    </section>
+  )
 }
 
 function LineStyle({ item, patch }) {
@@ -130,6 +198,7 @@ function LineStyle({ item, patch }) {
 export default function EdgeForm({ doc, item, commit, remove, choose }) {
   const texts = (doc.texts ?? []).filter((t) => t.role !== 'note')
   const fromText = texts.find((t) => t.id === item.from)
+  const junction = useMemo(() => junctionForEdge(doc, item.id), [doc, item.id])
   const priorities = transitionPriorities(doc)
   const priority = priorities.get(item.id)
   const { siblings, rank } = priority
@@ -155,6 +224,13 @@ export default function EdgeForm({ doc, item, commit, remove, choose }) {
             </span>
           </button>
         </section>
+      )}
+      {junction && (
+        <JunctionFields
+          key={junction.key}
+          junction={junction}
+          apply={(preference) => commit(setJunction(doc, junction, preference))}
+        />
       )}
       <LineStyle {...{ item, patch }} />
       <section className="form-group edge-ends">

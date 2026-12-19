@@ -161,6 +161,11 @@ function Shortcuts({ close }) {
           also restore automatic routing.
         </p>
         <p>
+          Auto and Polyline transitions from the same port to different states share a junction. Drag the dot to
+          move it, or double-click to reset it. Select a line to enter exact offsets or turn off Shared
+          junction. Vertical layout places the destinations of a downward fork side by side.
+        </p>
+        <p>
           Select one or more states to see red dots follow their outgoing transitions. Click empty space to
           clear the selection or turn off Flow animation in the sidebar.
         </p>

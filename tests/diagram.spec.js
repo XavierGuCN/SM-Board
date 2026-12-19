@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -70,9 +71,9 @@ test('放置多行全局条件文本框，拖动后连接目标状态，保存�
   await field(page, 'Global condition').fill('reset == 1\n|| timeout')
   await expect(box.locator('text')).toHaveText([
     'Global condition',
-    'From no states',
     'reset == 1',
     '|| timeout',
+    'From no states',
   ])
   const original = await box.getAttribute('transform')
   const b = await box.boundingBox()
@@ -102,4 +103,47 @@ test('放置多行全局条件文本框，拖动后连接目标状态，保存�
   await click(page, 'Undo')
   await expect(boxes).toHaveCount(2)
   await expect(page.locator('.edge')).toHaveCount(12)
+})
+
+test('Wrapped sources sit below the condition, aligned to the bottom right on canvas and in SVG', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const key = 'stateflow.editor.project.v1'
+    const doc = JSON.parse(localStorage.getItem(key))
+    for (const i of [1, 3, 5]) doc.states[i].code = 'CUSTOM_STATE_' + i
+    doc.texts[0].sourceIds = ['n1', 'n3', 'n5']
+    doc.texts[0].text = 'reset == 1\n|| timeout'
+    localStorage.setItem(key, JSON.stringify(doc))
+  })
+  await page.reload()
+  async function checkLayout() {
+    const box = page.locator('.global-box')
+    await expect(box.locator('.condition-sources')).toHaveText(
+      'From CUSTOM_STATE_1、CUSTOM_STATE_3、CUSTOM_STATE_5',
+    )
+    const { lines, frame, condition } = await box.evaluate((g) => {
+      const bounds = (el) => DOMRect.fromRect(el.getBBox()).toJSON()
+      return {
+        lines: Array.from(g.querySelectorAll('.condition-sources tspan'), bounds),
+        frame: bounds(g.querySelector('.text-base')),
+        condition: bounds(g.querySelectorAll('text')[2]),
+      }
+    })
+    expect(lines.length).toBeGreaterThan(1)
+    expect(lines[0].y).toBeGreaterThan(condition.y + condition.height)
+    for (const line of lines) {
+      expect(line.x).toBeGreaterThanOrEqual(14)
+      expect(Math.abs(frame.width - (line.x + line.width) - 16)).toBeLessThan(2)
+    }
+    const last = lines.at(-1)
+    expect(frame.height - (last.y + last.height)).toBeGreaterThan(8)
+    expect(frame.height - (last.y + last.height)).toBeLessThan(18)
+  }
+  await checkLayout()
+  await click(page, 'Export')
+  const pending = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: /SVG/ }).click()
+  await page.setContent(await readFile(await (await pending).path(), 'utf8'))
+  await checkLayout()
 })

@@ -16,6 +16,18 @@ function nearestGap(center, intervals) {
 
 export function placeLabels(edges, nodes) {
   const occupied = nodes.slice()
+  // Keep a displaced condition off neighbouring wires. This especially
+  // matters for a short horizontal exit with a second line turning down.
+  const branches = new Map()
+  for (const e of edges) {
+    if (!e.junctionKey) continue
+    if (!branches.has(e.junctionKey)) branches.set(e.junctionKey, [])
+    for (const { x, y, axis, length } of e.segments) {
+      branches
+        .get(e.junctionKey)
+        .push({ id: e.id, x, y, w: axis === 'h' ? length : 0, h: axis === 'v' ? length : 0 })
+    }
+  }
   const labels = edges.filter((e) => e.labelWidth).sort((a, b) => a.labelHeight - b.labelHeight)
   for (const e of labels) {
     const { x, y } = e.mid
@@ -24,7 +36,8 @@ export function placeLabels(edges, nodes) {
     const w = e.labelWidth,
       h = e.labelHeight
     let blocked = false
-    for (const n of occupied) {
+    const siblings = branches.get(e.junctionKey)?.filter((line) => line.id !== e.id)
+    for (const n of siblings ? occupied.concat(siblings) : occupied) {
       const dx = (n.w + w) / 2 + 5,
         dy = (n.h + h) / 2 + 5
       const overX = Math.abs(n.x - x) < dx,

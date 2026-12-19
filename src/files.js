@@ -103,6 +103,31 @@ function textBox(box, field) {
 
 const ports = ['auto', 'left', 'right', 'top', 'bottom']
 
+// Junction preferences belong to a source port, not to a transition.
+// An unconfigured port has no entry and uses the automatic layout.
+function junctions(list, field) {
+  check(Array.isArray(list), field + ' has an invalid junction list.')
+  const seen = new Set()
+  return list.map((entry, i) => {
+    const label = field + ' junction ' + (i + 1)
+    const { side, ratio, dx, dy, disabled } = record(entry, label)
+    check(side !== 'auto' && ports.includes(side), label + ' has an invalid side.')
+    check(Number.isFinite(ratio) && ratio >= 0 && ratio <= 1, label + ' ratio must be between 0 and 1.')
+    const key = side + ':' + ratio
+    check(!seen.has(key), label + ' repeats a source port.')
+    seen.add(key)
+    if (disabled === true) {
+      check(Object.keys(entry).length === 3, label + ' must only specify its port and disabled setting.')
+      return { side, ratio, disabled }
+    }
+    check(
+      Object.keys(entry).length === 4 && [dx, dy].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e8),
+      label + ' requires valid horizontal and vertical offsets.',
+    )
+    return { side, ratio, dx, dy }
+  })
+}
+
 function transitionShape(edge, field) {
   const shape = {}
   if (edge.style !== undefined) {
@@ -256,6 +281,7 @@ export function parseProject(rawString) {
       shape: s.shape ?? 'rounded',
       ...(s.tint == null ? {} : { tint: tint(s.tint, field) }),
       ...geometry(s, field),
+      ...(s.junctions === undefined ? {} : { junctions: junctions(s.junctions, field) }),
       name: name(s.name, field + ' name'),
       icon: s.icon === undefined ? 'circle' : id(s.icon, field + ' icon'),
       color: color(s.color, field),
