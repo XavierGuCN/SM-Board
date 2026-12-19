@@ -1,4 +1,5 @@
-import { defaultVerticalGap, maxVerticalGap, neutralColor, stateCodeError } from './model.js'
+import { defaultVerticalGap, maxVerticalGap, neutralColor, priorityModes, stateCodeError } from './model.js'
+import { priorityMode } from './priorities.js'
 import { shapeNames } from './shapes.js'
 
 // Build a fresh document from known fields. Imported IDs become object keys in the editor.
@@ -303,7 +304,7 @@ export function parseProject(rawString) {
     codes.add(code)
   })
   const stateIds = new Set(states.map((s) => s.id))
-  const { texts: textItems = [], groups: groupItems = [], showPriorities = true } = input
+  const { texts: textItems = [], groups: groupItems = [] } = input
   const grouped = new Set()
   const groups = items(
     groupItems,
@@ -319,7 +320,6 @@ export function parseProject(rawString) {
     },
     { uniqueNames: false },
   )
-  check(typeof showPriorities === 'boolean', 'Invalid transition priority display setting.')
   const withRemark = new Set()
   const byState = new Map(states.map((s) => [s.id, s]))
   const texts = items(textItems, 'Text box', (box, field) => {
@@ -377,6 +377,15 @@ export function parseProject(rawString) {
   check(states.length ? stateIds.has(input.initial) : input.initial === '', 'Invalid initial state.')
   const { visible = [...signalIds], showNotes = true, hiddenNotes = [] } = input
   check(typeof showNotes === 'boolean', 'Invalid note display setting.')
+  const { labelBackground = true, labelBorder = false, showPriorities = true } = input
+  check(typeof labelBackground === 'boolean', 'Invalid condition background setting.')
+  check(typeof labelBorder === 'boolean', 'Invalid condition border setting.')
+  check(
+    typeof showPriorities === 'boolean' &&
+      (input.priorityMode === undefined ||
+        (typeof input.priorityMode === 'string' && Object.hasOwn(priorityModes, input.priorityMode))),
+    'Invalid transition priority display setting.',
+  )
   const { verticalGap = defaultVerticalGap } = input
   check(
     Number.isInteger(verticalGap) && verticalGap >= 0 && verticalGap <= maxVerticalGap,
@@ -396,8 +405,10 @@ export function parseProject(rawString) {
     visible: references(visible, signalIds, 'Visible signals'),
     showNotes,
     showLabels: input.showLabels !== false,
+    labelBackground,
+    labelBorder,
     showBlocks: input.showBlocks !== false,
-    showPriorities,
+    priorityMode: priorityMode(input),
     hiddenNotes: references(hiddenNotes, stateIds, 'Hidden notes'),
   }
 }

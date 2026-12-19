@@ -89,3 +89,57 @@ export function placeLabels(edges, nodes, ports) {
     occupied.push({ ...e.mid, w, h })
   }
 }
+
+// Global references float outside the state. Choose the clear side of its
+// top-right corner after routing, so a badge never changes a wire's path.
+export function globalBadges(nodes, globals, edges, groups, occupied) {
+  if (!globals.size) return []
+  const badges = []
+  const obstacles = [
+    ...occupied,
+    ...groups.map((g) => ({ x: g.x, y: g.top + 17, w: g.w, h: 34 })),
+    ...edges.filter((e) => e.labelWidth).map((e) => ({ ...e.mid, w: e.labelWidth, h: e.labelHeight })),
+    ...edges.flatMap((e) =>
+      e.segments.map(({ x, y, axis, length }) => ({
+        x,
+        y,
+        w: axis === 'h' ? length : 2,
+        h: axis === 'v' ? length : 2,
+      })),
+    ),
+  ]
+  for (const n of nodes) {
+    const rules = globals.get(n.id)
+    if (!rules) continue
+    const cells = []
+    let row = 0,
+      width = 0,
+      w = 0
+    for (const rule of rules) {
+      const size = Math.ceil(7.3 * rule.label.length) + 12
+      if (width && width + size > Math.max(86, n.w / 2 - 12)) {
+        row++
+        width = 0
+      }
+      cells.push({ ...rule, x: width, y: 21 * row, w: size })
+      w = Math.max(w, width + size)
+      width += size + 3
+    }
+    const h = row * 21 + 18
+    const above = n.top - 7 - h / 2
+    const right = n.right + 8 + w / 2
+    const candidates = [
+      { x: n.right - w / 2, y: above },
+      { x: right, y: n.top + h / 2 },
+      { x: right, y: above },
+      { x: n.right - w / 2, y: above - h - 4 },
+    ]
+    const clear = (p) =>
+      !obstacles.some((r) => Math.abs(r.x - p.x) < (r.w + w) / 2 + 3 && Math.abs(r.y - p.y) < (r.h + h) / 2 + 3)
+    const point = candidates.find(clear) ?? candidates[0]
+    const badge = { state: n.id, cells, w, h, ...point }
+    obstacles.push(badge)
+    badges.push(badge)
+  }
+  return badges
+}

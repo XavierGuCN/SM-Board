@@ -72,6 +72,7 @@ export function EdgeEditor({ edge: e, z }) {
   const curve = e.handles.length === 2
   return (
     <g data-editor={e.id}>
+      <SegmentTargets edge={e} zoom={z} handles />
       {curve &&
         e.handles.map((p, i) => {
           const a = i === 0 ? e.start : e.end
@@ -97,10 +98,11 @@ export function EdgeEditor({ edge: e, z }) {
 }
 
 // A single run has a midpoint grip. Multi-segment paths use bars along each run.
-export function SegmentTargets({ edge, zoom, active }) {
+export function SegmentTargets({ edge, zoom, handles = false }) {
   const scale = 1 / Math.max(zoom, 0.35)
   const single = edge.segments.length === 1
   return edge.segments.map(({ x, y, length, axis }, i) => {
+    if (handles && length * zoom < 17) return null
     const a = edge.points[i],
       b = edge.points[i + 1]
     const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
@@ -121,40 +123,38 @@ export function SegmentTargets({ edge, zoom, active }) {
         transform={`translate(${x} ${y}) rotate(${angle})`}
       >
         <title>{title}</title>
-        <rect
-          className="segment-hit"
-          x={-length / 2}
-          y={-7 * scale}
-          width={length}
-          height={14 * scale}
-          rx={3 * scale}
-          fill="var(--ink)"
-          fillOpacity="0"
-        />
-        {active &&
-          length * zoom >= 17 &&
-          (single ? (
-            <circle
-              className="line-midpoint"
-              r={4.75 * scale}
-              fill="var(--ink)"
-              stroke="var(--canvas)"
-              strokeWidth={1.4 * scale}
-            />
-          ) : (
-            <rect
-              transform={'scale(' + scale + ')'}
-              x={-halfWidth}
-              y="-2.5"
-              width={halfWidth * 2}
-              height="5"
-              rx="2"
-              fill="var(--panel)"
-              stroke="var(--ink)"
-              strokeWidth="1.45"
-              pointerEvents="none"
-            />
-          ))}
+        {!handles ? (
+          <rect
+            className="segment-hit"
+            x={-length / 2}
+            y={-7 * scale}
+            width={length}
+            height={14 * scale}
+            rx={3 * scale}
+            fill="var(--ink)"
+            fillOpacity="0"
+          />
+        ) : single ? (
+          <circle
+            className="line-midpoint"
+            r={4.75 * scale}
+            fill="var(--ink)"
+            stroke="var(--canvas)"
+            strokeWidth={1.4 * scale}
+          />
+        ) : (
+          <rect
+            transform={'scale(' + scale + ')'}
+            x={-halfWidth}
+            y="-2.5"
+            width={halfWidth * 2}
+            height="5"
+            rx="2"
+            fill="var(--panel)"
+            stroke="var(--ink)"
+            strokeWidth="1.45"
+          />
+        )}
       </g>
     )
   })

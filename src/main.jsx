@@ -157,8 +157,13 @@ function Shortcuts({ close }) {
         <h3>Transitions</h3>
         <p>
           Drag a handle from one state to another, or choose Add transition and click the source and target.
-          Click the same state twice for a self-loop. Select a line to edit its condition, priority and shape.
-          Each source has its own priority order, starting at P1.
+          Click the same state twice for a self-loop. Click a condition or its priority to edit it in the
+          sidebar. Select the line to bring its drag handles above the label.
+        </p>
+        <p>
+          In Display settings, choose Background and Border independently. Auto shows priorities when a source
+          has multiple outgoing transitions, including applicable global conditions. Always shows every rank.
+          Off hides ranks and global badges. Each state has its own local priority order, starting at P1.
         </p>
         <p>
           As you drag a state, straight lines bend at right angles when their endpoints move out of alignment.
@@ -201,8 +206,9 @@ function Shortcuts({ close }) {
           it to keep the current sources as a fixed selection.
         </p>
         <p>
-          Global conditions share one priority order, starting at G1. Marking a state as initial does not add an
-          incoming transition. Use a global condition to draw one.
+          Global conditions share one priority order, starting at G1. Badges above a state show which global
+          conditions apply to it. Hover over a badge to read the condition. To draw an incoming transition to
+          the initial state, use a global condition.
         </p>
         <h3>Transition table</h3>
         <p>

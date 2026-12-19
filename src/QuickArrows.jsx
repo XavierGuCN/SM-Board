@@ -37,6 +37,9 @@ export function arrowPositions(node, graph, zoom) {
       )
     const free = candidates.filter(clear)
     const fitsLabel = (p) =>
+      !graph.badges.some(
+        (b) => Math.abs(p.x - b.x) < b.w / 2 + radius && Math.abs(p.y - b.y) < b.h / 2 + radius,
+      ) &&
       !graph.edges.some(
         (e) =>
           e.labelWidth &&

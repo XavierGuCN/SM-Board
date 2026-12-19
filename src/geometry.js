@@ -13,8 +13,8 @@ import { edgePath } from './paths.js'
 import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.js'
 import { pinAt, pinnedPoint, nearestState } from './anchors.js'
 import { clamp, defaultShape, defaultVerticalGap } from './model.js'
-import { transitionPriorities } from './priorities.js'
-import { placeLabels } from './labels.js'
+import { canvasPriorities } from './priorities.js'
+import { placeLabels, globalBadges } from './labels.js'
 export const mono = '"SFMono-Regular", Consolas, "Liberation Mono", monospace'
 export const sans =
   'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
@@ -456,7 +456,7 @@ export function graphOf(doc, drag = null) {
     })
   }
   const parallel = parallelGroups(doc)
-  const priorities = doc.showPriorities === false ? null : transitionPriorities(doc)
+  const { labels, globals } = canvasPriorities(doc)
   const lanes = { left: [], right: [] }
   // Only re-evaluate wires whose endpoints move relative to each other.
   // A rigid group move, a curve or a hand-routed path keeps its own geometry.
@@ -477,7 +477,7 @@ export function graphOf(doc, drag = null) {
     const group = parallel.get([e.from, e.to].sort().join('/'))
     const a = lookup.get(e.from),
       b = lookup.get(e.to)
-    const priority = priorities?.get(e.id).label ?? ''
+    const priority = labels.get(e.id) ?? ''
     const text = doc.showLabels === false ? '' : e.label
     const pw = priority ? Math.ceil(measure(priority, 12)) + 16 : 0
     const room = Math.abs(a.x - b.x) - (a.w + b.w) / 2
@@ -537,6 +537,7 @@ export function graphOf(doc, drag = null) {
     }
   }
   placeLabels(edges, occupied, ports)
+  const badges = globalBadges(nodes, globals, edges, groups, occupied)
   let left = Infinity,
     right = -Infinity,
     top = Infinity,
@@ -550,6 +551,7 @@ export function graphOf(doc, drag = null) {
   nodes.forEach((n) => add(n, n.w, n.h))
   junctions.forEach((j) => j.points.forEach((p) => add(p, 12, 12)))
   groups.forEach((g) => add(g, g.w, g.h))
+  badges.forEach((b) => add(b, b.w, b.h))
   edges.forEach((e) => {
     e.points.forEach((p) => add(p))
     if (e.labelWidth) add(e.mid, e.labelWidth, e.labelHeight)
@@ -558,6 +560,9 @@ export function graphOf(doc, drag = null) {
   return {
     nodes,
     edges,
+    badges,
+    labelBackground: doc.labelBackground !== false,
+    labelBorder: !!doc.labelBorder,
     junctions,
     disabledJunctions: ports.filter((g) => g.disabled).map((g) => junctionPosition(g, lookup, doc.verticalGap)),
     groups,

@@ -35,7 +35,7 @@ test('修改同一起点的转移优先级，其他起点互不影响，刷新�
   await click(page, 'Redo')
   await page.reload()
   await expect(retryRank).toHaveText('P1')
-  await page.getByRole('switch', { name: 'Show priorities' }).click()
+  await page.getByRole('button', { name: 'Off', exact: true }).click()
   await expect(page.locator('.edge-priority')).toHaveCount(0)
   await expect(retry.locator('.edge-condition')).toHaveText('retry')
 })
@@ -62,6 +62,8 @@ test('手动设置颜色、修改编号和名称、切换主题、恢复默认�
 })
 
 test('放置多行全局条件文本框，拖动后连接目标状态，保存及撤销删除', async ({ page }) => {
+  // The new global condition has no sources yet. Show even inactive priorities.
+  await click(page, 'Always')
   for (let i = 0; i < 3; i++) await click(page, 'Zoom out')
   await click(page, 'Global condition (G)')
   await page.locator('svg.drawing').click({ position: { x: 125, y: 350 } })

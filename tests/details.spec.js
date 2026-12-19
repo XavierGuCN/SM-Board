@@ -43,7 +43,7 @@ test('可编辑单个状态的备注和输出，单独隐藏备注，设为初�
   await page.getByRole('switch', { name: 'Show conditions' }).click()
   await expect(page.locator('.edge-condition')).toHaveCount(0)
   await expect(priorities).toHaveText(['P1', 'P2', 'P1', 'P2', 'G1'])
-  await page.getByRole('switch', { name: 'Show priorities' }).click()
+  await page.getByRole('button', { name: 'Off', exact: true }).click()
   await expect(page.locator('.edge text')).toHaveCount(0)
   await page.reload()
   await expect(page.locator('.edge text')).toHaveCount(0)

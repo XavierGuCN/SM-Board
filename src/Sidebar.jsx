@@ -19,11 +19,12 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { isAutoCode, numberByPosition } from './numbering'
-import { transitionPriorities } from './priorities'
+import { priorityMode, transitionPriorities } from './priorities.js'
 import { applyVerticalGap } from './geometry'
 import {
   defaultVerticalGap,
   maxVerticalGap,
+  priorityModes,
   stateCodeError,
   toggled,
   outputShown,
@@ -32,6 +33,7 @@ import {
   toggleAllSignals,
 } from './model'
 import './state-color.css'
+import './condition-display.css'
 import './shapes.css'
 import { ShapePicker } from './Shape'
 import { NoteForm } from './NoteForm'
@@ -53,6 +55,63 @@ function Switch({ active, label, toggle, children }) {
         <span />
       </span>
     </button>
+  )
+}
+
+function ConditionDisplay({ doc, commit }) {
+  const mode = priorityMode(doc)
+  return (
+    <>
+      <Switch
+        label="Show conditions"
+        active={doc.showLabels !== false}
+        toggle={() => commit({ ...doc, showLabels: doc.showLabels === false })}
+      >
+        <Tags />
+      </Switch>
+      <div className="condition-appearance">
+        <label>
+          <input
+            type="checkbox"
+            aria-label="Condition background"
+            checked={doc.labelBackground !== false}
+            onChange={(e) => commit({ ...doc, labelBackground: e.target.checked })}
+          />
+          Background
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            aria-label="Condition border"
+            checked={doc.labelBorder === true}
+            onChange={(e) => commit({ ...doc, labelBorder: e.target.checked })}
+          />
+          Border
+        </label>
+      </div>
+      <div className="switch-row priority-control" role="group" aria-label="Priorities">
+        <span className="code priority-label" aria-hidden="true">
+          P1
+        </span>
+        Priorities
+        <div className="priority-modes">
+          {Object.entries(priorityModes).map(([value, label]) => (
+            <button
+              key={value}
+              aria-pressed={mode === value}
+              title={
+                value === 'auto'
+                  ? 'Show priorities for multiple outgoing transitions, including global conditions'
+                  : undefined
+              }
+              onClick={() => mode !== value && commit({ ...doc, priorityMode: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -110,22 +169,7 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
         >
           <MessageSquareText />
         </Switch>
-        <Switch
-          label="Show conditions"
-          active={doc.showLabels !== false}
-          toggle={() => commit({ ...doc, showLabels: doc.showLabels === false })}
-        >
-          <Tags />
-        </Switch>
-        <Switch
-          label="Show priorities"
-          active={doc.showPriorities !== false}
-          toggle={() => commit({ ...doc, showPriorities: doc.showPriorities === false })}
-        >
-          <span className="code priority-label" aria-hidden="true">
-            P1
-          </span>
-        </Switch>
+        <ConditionDisplay doc={doc} commit={commit} />
         <Switch label="Flow animation" active={showFlow} toggle={toggleFlow}>
           <MoveRight />
         </Switch>
@@ -736,7 +780,16 @@ export default function Sidebar(props) {
           <PanelRightClose size={17} />
         </button>
       </div>
-      <div className="scroll-area" key={selection?.kind === 'multi' ? 'multi' : selection?.id || 'view'}>
+      <div
+        className="scroll-area"
+        key={
+          selection?.kind === 'multi'
+            ? 'multi'
+            : selection?.label
+              ? 'label-' + selection.id
+              : selection?.id || 'view'
+        }
+      >
         <Form {...props} item={item} />
       </div>
       {!item && (

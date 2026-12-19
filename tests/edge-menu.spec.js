@@ -15,6 +15,7 @@ const stored = (page) =>
 test.beforeEach(async ({ page }) => {
   const doc = {
     ...blank(),
+    priorityMode: 'always',
     initial: 'n0',
     states: [
       [0, 0],

@@ -7,6 +7,7 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 
 async function openReturn(page) {
   const doc = blank()
+  doc.priorityMode = 'always'
   doc.initial = 's1'
   doc.states = [
     [692, 0],

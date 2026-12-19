@@ -30,6 +30,15 @@ async function open(page, positions, transition) {
   return edge
 }
 
+// A label click selects its text. Use the exposed stroke to raise the midpoint.
+async function selectLine(page, line) {
+  const [x, y] = await line.evaluate((path) => {
+    const p = path.getPointAtLength(16).matrixTransform(path.getScreenCTM())
+    return [p.x, p.y]
+  })
+  await page.mouse.click(x, y)
+}
+
 for (const vertical of [true, false]) {
   test(`${vertical ? 'Vertical' : 'Horizontal'} straight wire can be bent, reset, and bent again from its midpoint`, async ({
     page,
@@ -46,9 +55,10 @@ for (const vertical of [true, false]) {
     const direct = await line.getAttribute('d')
     async function bend(offset) {
       await expect(button(page, 'Straight')).toHaveAttribute('aria-pressed', 'true')
+      await selectLine(page, line)
       const segment = edge.locator('[data-grip=segment]')
       await expect(segment).toHaveCount(1)
-      const grip = segment.locator('.line-midpoint')
+      const grip = page.locator('[data-editor=wire] .line-midpoint')
       await expect(grip).toBeVisible()
       const box = await grip.boundingBox()
       const x = box.x + box.width / 2,
@@ -63,7 +73,7 @@ for (const vertical of [true, false]) {
     }
     const manual = await bend(85)
     if (vertical) {
-      await edge.locator('.edge-condition').click({ button: 'right' })
+      await edge.locator('.edge-condition').click({ button: 'right', position: { x: 3, y: 8 } })
       const reset = page.getByRole('menuitemradio', { name: 'Polyline', exact: true })
       await expect(reset).toHaveAttribute('aria-checked', 'true')
       await reset.click()
@@ -136,5 +146,6 @@ test('Reset of the initial polyline uses projected ports, not the two state cent
   await button(page, 'Polyline').click()
   await expect(line).toHaveAttribute('d', straight)
   await expect(button(page, 'Straight')).toHaveAttribute('aria-pressed', 'true')
-  await expect(edge.locator('.line-midpoint')).toBeVisible()
+  await selectLine(page, line)
+  await expect(page.locator('[data-editor=wire] .line-midpoint')).toBeVisible()
 })

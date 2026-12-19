@@ -14,10 +14,14 @@ const savedEdge = (page, id) =>
 async function edit(page, id, style) {
   await seedCanvas(page)
   await page.goto('/')
-  const edge = page.locator(`svg.drawing [data-edge="${id}"]`)
-  await edge.locator('.edge-condition').click()
+  const line = page.locator(`svg.drawing [data-edge="${id}"] .edge-line`)
+  const [x, y] = await line.evaluate((path) => {
+    const p = path.getPointAtLength(16).matrixTransform(path.getScreenCTM())
+    return [p.x, p.y]
+  })
+  await page.mouse.click(x, y)
   await button(page, style)
-  return edge.locator('.edge-line')
+  return line
 }
 
 async function drag(page, handle, target) {
@@ -86,7 +90,7 @@ async function vertices(line) {
   return points
 }
 
-// Grab the actual stroke, away from its midpoint. Pixel deltas map to SVG units via the canvas zoom.
+// Grab an exposed stroke or the raised grip at its midpoint. Pixel deltas map to SVG units via the canvas zoom.
 async function slide(page, line, i, dx, dy, fraction) {
   const points = await vertices(line)
   const [ax, ay] = points[i],
@@ -119,7 +123,7 @@ test('拖动折线中段只沿垂直于该段的方向移动，点击不增点�
   await expect(segment(page, 2)).toHaveCount(1)
   await slide(page, line, 2, 0, 0, 0.5)
   await expect(line).toHaveAttribute('d', original)
-  const z = await slide(page, line, 2, 52, 10, 0.33)
+  const z = await slide(page, line, 2, 52, 10, 0.5)
   const right = await vertices(line)
   expect(right).toHaveLength(before.length)
   for (const [i, [x, y]] of before.entries()) {
@@ -189,11 +193,12 @@ test('曲率滑块和贝塞尔控制点均可改变曲线，刷新后保留手�
   await expect(line).toHaveAttribute('d', modified)
 })
 
-test('未选中时可直接拖动标签下的线段，贴齐合并后还能再次拉出绕行', async ({ page }) => {
+test('点选线段后可拖动覆盖标签的控制点，贴齐合并后还能再次拉出绕行', async ({ page }) => {
   const line = await edit(page, 'e0', 'Polyline')
   const before = await vertices(line)
   await page.mouse.click(395, 180)
   await expect(grip(page, 'from')).toHaveCount(0)
+  await slide(page, line, 0, 0, 0, 0.6)
   const zoom = await line.evaluate((el) => el.getScreenCTM().a)
   await slide(page, line, 2, (before[0][0] - before[2][0]) * zoom, 0, 0.5)
   await expect(line).toHaveAttribute('d', /^M[^LCQ]+L[^LCQ]+$/)

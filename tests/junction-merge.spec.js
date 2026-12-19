@@ -10,6 +10,7 @@ const card = (page, id) => page.locator(`[data-state=s${id}] .node-base`)
 async function openMerge(page, ids = [1, 2, 3, 4]) {
   const doc = {
     ...blank(),
+    priorityMode: 'always',
     initial: 's1',
     states: ids.map((id) => ({
       id: 's' + id,

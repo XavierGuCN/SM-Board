@@ -1,7 +1,7 @@
-import { defaultVerticalGap, neutralColor } from './model.js'
+import { defaultVerticalGap, neutralColor, priorityModes } from './model.js'
 import { followingLabel } from './conditionSources.js'
 import { isAutoCode } from './numbering.js'
-import { transitionPriorities } from './priorities.js'
+import { priorityMode, transitionPriorities } from './priorities.js'
 import { shapeNames } from './shapes.js'
 
 const byId = (items = []) => new Map(items.map((item) => [item.id, item]))
@@ -88,7 +88,9 @@ function settings({ doc, ref }) {
     'Layout order': doc.useStateOrder ? 'State list' : 'Transition paths',
     'State notes': onOff(doc.showNotes !== false),
     'Transition condition': onOff(doc.showLabels !== false),
-    'Transition priority': onOff(doc.showPriorities !== false),
+    'Condition background': onOff(doc.labelBackground !== false),
+    'Condition border': onOff(doc.labelBorder === true),
+    'Transition priority': priorityModes[priorityMode(doc)],
     'Block guides': onOff(doc.showBlocks !== false),
   }
 }

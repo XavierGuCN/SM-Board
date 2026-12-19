@@ -649,10 +649,13 @@ const Canvas = forwardRef(function Canvas(
     const node = textId || e.target.closest('[data-state]')?.dataset.state
     const groupId = e.target.closest('[data-group]')?.dataset.group
     const group = graph.groups.find((g) => (groupId ? g.id === groupId : g.ids.includes(node)))
+    // A label owns its whole area, including any transparent padding.
+    // Only a visible handle on a selected line may take precedence.
+    const label = !!e.target.closest('.edge-label')
     let grip = e.target.closest('[data-grip]')?.dataset
     const edgeId = e.target.closest('[data-edge]')?.dataset.edge
     const edge = graph.edges.find((line) => line.id === (edgeId ?? (grip ? selection?.id : undefined)))
-    if (edgeId && edge?.segments.length && mode === 'select') {
+    if (!label && edgeId && edge?.segments.length && mode === 'select') {
       const index = segmentAt(edge, p, viewRef.current.z)
       if (index >= 0) grip = { grip: 'segment', index }
     }
@@ -693,6 +696,7 @@ const Canvas = forwardRef(function Canvas(
       node,
       groupId,
       edge,
+      label,
       source,
       previous,
       chosen,
@@ -792,8 +796,8 @@ const Canvas = forwardRef(function Canvas(
       return
     }
     if (g.type === 'grip') {
-      if (g.grip === 'segment' && selection?.id !== g.edge.id)
-        choose({ kind: 'edge', id: g.edge.id }, false, g.moved && compact)
+      if (g.grip === 'segment' && (selection?.id !== g.edge.id || selection?.label))
+        choose({ kind: 'edge', id: g.edge.id }, false, compact ? g.moved : !sidebar)
       if (!g.moved) return
       const patch = patchAt(g, p)
       if (patch) commit(changedEdge(doc, g.edge.id, patch))
@@ -889,7 +893,7 @@ const Canvas = forwardRef(function Canvas(
       if (g.node) notify('Click an empty area of the canvas.')
       else add(p)
     }
-    if (g.type === 'edge') choose({ kind: 'edge', id: g.edge.id })
+    if (g.type === 'edge') choose({ kind: 'edge', id: g.edge.id, label: g.label }, false, !sidebar && !compact)
     if (g.type === 'pan' && !g.moved && !g.hand) {
       choose(null)
       changeMode('select')
@@ -991,7 +995,7 @@ const Canvas = forwardRef(function Canvas(
           } else if (hit.type === 'drag' && hit.groupId) choose(selectIds(hit.members))
           else if (hit.type === 'drag') choose({ kind: hit.kind, id: hit.node }, true)
           else if (hit.type === 'edge' || hit.grip === 'segment')
-            choose({ kind: 'edge', id: hit.edge.id }, true)
+            choose({ kind: 'edge', id: hit.edge.id, label: hit.label }, true)
           else if (hit.type === 'rect' && !hit.node && !hit.edge && !hit.modifier) add(local(e))
         }}
         style={{
@@ -1022,7 +1026,9 @@ const Canvas = forwardRef(function Canvas(
             />
             {hoverNode && <QuickArrows node={hoverNode} arrows={arrows} add={quickAdd} />}
             {measurement && <GapLabel measurement={measurement} />}
-            {selectedEdge && activeMode === 'select' && <EdgeEditor edge={selectedEdge} z={view.z} />}
+            {selectedEdge && !marquee.label && activeMode === 'select' && (
+              <EdgeEditor edge={selectedEdge} z={view.z} />
+            )}
             {rect && (
               <rect
                 className="selection-area"

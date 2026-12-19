@@ -26,8 +26,8 @@
   --nodeLine: #696969;
   --nodeRule: #d9d9d9;
   --nodeHeader: #f7f7f7;
-  --labelFill: #fff;
-  --labelLine: #d4d4d4;
+  --badgeFill: #eaeaea;
+  --labelLine: #bdbdbd;
   --valueFill: #efefef;
 }
 :root[data-theme='dark'] {
@@ -58,8 +58,8 @@
   --nodeLine: #898989;
   --nodeRule: #4d4d4d;
   --nodeHeader: #373737;
-  --labelFill: #323232;
-  --labelLine: #535353;
+  --badgeFill: #373737;
+  --labelLine: #626262;
   --valueFill: #464646;
 }
 :root {
@@ -453,9 +453,12 @@ h3 {
   stroke: var(--ink);
   stroke-width: 2.3;
 }
-.edge:hover .edge-bg {
-  fill: var(--hover);
-  stroke: var(--ink);
+.edge-label:not(.active):hover text {
+  fill: var(--ink);
+}
+.edge-label.active text {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .floating,
 .mini-wrap {

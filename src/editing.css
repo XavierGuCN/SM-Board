@@ -14,9 +14,6 @@
 .edge-grip:hover > circle:nth-child(3) {
   stroke-width: 2.5;
 }
-.edge.active:hover .edge-bg {
-  fill: var(--accent);
-}
 .scroll-area .form-group.line-style,
 .scroll-area .form-group.edge-details,
 .scroll-area .form-group.edge-ends {

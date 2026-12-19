@@ -169,7 +169,7 @@ function LineStyle({ item, patch, selectStyle, canStraighten }) {
   )
 }
 
-export default function EdgeForm({ doc, item, commit, remove, choose }) {
+export default function EdgeForm({ doc, item, commit, remove, choose, selection }) {
   const texts = (doc.texts ?? []).filter((t) => t.role !== 'note')
   const fromText = texts.find((t) => t.id === item.from)
   const { junctions, canStraighten } = useMemo(() => edgeDetails(doc, item.id), [doc, item.id])
@@ -178,8 +178,44 @@ export default function EdgeForm({ doc, item, commit, remove, choose }) {
   const { siblings, rank } = priority
   const patch = (data, group) =>
     commit(changedEdge(doc, item.id, data), group ? item.id + '-' + group : undefined)
+  const details = (
+    <section className="form-group edge-details">
+      <label className="stack">
+        Transition condition
+        <textarea
+          rows={3}
+          id="edge-label"
+          aria-label="Transition condition"
+          className="field code"
+          value={item.label}
+          placeholder="Enter a condition. Press Enter for a new line."
+          maxLength={4096}
+          spellCheck={false}
+          onChange={(e) => patch({ label: e.target.value }, 'label')}
+        />
+      </label>
+      <label className="stack">
+        Transition priority
+        <select
+          className="field code"
+          aria-label="Transition priority"
+          value={rank}
+          onChange={(e) => commit(movePriority(doc, priority, Number(e.target.value)))}
+        >
+          {siblings.map((edge, i) => (
+            <option key={edge.id} value={i + 1}>
+              {priorities.get(edge.id).label}
+              {i === 0 ? ' (highest)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {fromText && <p className="edge-help">Global conditions share one priority order. G1 is highest.</p>}
+    </section>
+  )
   return (
     <>
+      {selection?.label && details}
       {fromText && (
         <section className="form-group">
           <button
@@ -291,39 +327,7 @@ export default function EdgeForm({ doc, item, commit, remove, choose }) {
           </button>
         )}
       </section>
-      <section className="form-group edge-details">
-        <label className="stack">
-          Transition condition
-          <textarea
-            rows={3}
-            id="edge-label"
-            aria-label="Transition condition"
-            className="field code"
-            value={item.label}
-            placeholder="Enter a condition. Press Enter for a new line."
-            maxLength={4096}
-            spellCheck={false}
-            onChange={(e) => patch({ label: e.target.value }, 'label')}
-          />
-        </label>
-        <label className="stack">
-          Transition priority
-          <select
-            className="field code"
-            aria-label="Transition priority"
-            value={rank}
-            onChange={(e) => commit(movePriority(doc, priority, Number(e.target.value)))}
-          >
-            {siblings.map((edge, i) => (
-              <option key={edge.id} value={i + 1}>
-                {priorities.get(edge.id).label}
-                {i === 0 ? ' (highest)' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        {fromText && <p className="edge-help">Global conditions share one priority order. G1 is highest.</p>}
-      </section>
+      {!selection?.label && details}
       <button className="remove-btn" onClick={remove}>
         <Trash2 size={15} />
         Delete transition

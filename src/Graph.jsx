@@ -19,7 +19,7 @@ const tokens = [
   'nodeLine',
   'nodeHeader',
   'nodeRule',
-  'labelFill',
+  'badgeFill',
   'labelLine',
   'accent',
   'on-accent',
@@ -339,41 +339,22 @@ function GlobalBox({ n, active, interactive, connecting, tones }) {
     </g>
   )
 }
-// While editing, move the selected label clear of the drag handles.
-function labelPoint(edge, nodes, zoom) {
-  const grips = [...edge.handles, ...edge.segments, edge.start, edge.end].filter(Boolean)
-  const r = 9 / Math.max(0.32, zoom)
-  const w = edge.labelWidth / 2
-  const h = edge.labelHeight / 2
-  const { x, y } = edge.mid
-  // Prefer the side of a vertical run so the label never covers its midpoint.
-  const side = [
-    { x: w + r + 5, y: 0 },
-    { x: -w - r - 5, y: 0 },
-  ]
-  const above = [
-    { x: 0, y: -h - 4 - r },
-    { x: 0, y: h + 4 + r },
-  ]
-  const vertical = edge.segments.length === 1 && edge.segments[0].axis === 'v'
-  const offsets = [
-    { x: 0, y: 0 },
-    ...(vertical ? side : above),
-    ...(vertical ? above : side),
-    { x: w + r + 5, y: -h - 4 - r },
-    { x: -w - r - 5, y: h + 4 + r },
-    { x: w + r + 5, y: h + 4 + r },
-    { x: -w - r - 5, y: -h - 4 - r },
-  ]
-  for (const shift of offsets) {
-    const a = x + shift.x,
-      b = y + shift.y
-    if (grips.some((p) => Math.abs(p.x - a) < w + r && Math.abs(p.y - b) < h + r)) continue
-    if (nodes.some((n) => n.right > a - w && n.left < a + w && n.bottom > b - h && n.top < b + h)) continue
-    return { x: a, y: b }
-  }
-  return edge.mid
+// Leave the grid visible through an unshaded label, without drawing the
+// transition through its text. Hit areas stay outside the clipped paint.
+function LabelCutout({ id, graph, edge, label }) {
+  const { left, top, width, height } = graph.bounds
+  const w = edge.labelWidth,
+    h = edge.labelHeight
+  return (
+    <clipPath id={id}>
+      <path
+        clipRule="evenodd"
+        d={`M${left - 32} ${top - 32}h${width + 64}v${height + 64}h${-width - 64}Z M${label.x - w / 2} ${label.y - h / 2}h${w}v${h}h${-w}Z`}
+      />
+    </clipPath>
+  )
 }
+
 // Keep the measurement on its guide. Shift a conflicting condition only
 // during the drag, leaving the actual path and its stored label untouched.
 function besideMeasurement(point, width, height, measurements, nodes, zoom) {
@@ -520,13 +501,14 @@ export function Drawing({
       })}
       {[...edges]
         .sort((a, b) => a.labelHeight - b.labelHeight)
-        .map((e) => {
+        .map((e, index) => {
           const highlight = selection?.kind === 'edge' && selection.id === e.id
+          const selectedLabel = highlight && selection.label
           const color = highlight ? tones.ink : tones.edge
-          const point = highlight && !e.junctionKey && !e.mergeKey ? labelPoint(e, nodes, zoom) : e.mid
           const label = measurement
-            ? besideMeasurement(point, e.labelWidth, e.labelHeight, measurement, nodes, zoom)
-            : point
+            ? besideMeasurement(e.mid, e.labelWidth, e.labelHeight, measurement, nodes, zoom)
+            : e.mid
+          const cutout = !graph.labelBackground && e.labelWidth ? 'sf-label-' + index : null
           return (
             <g
               className={'edge' + (highlight ? ' active' : '')}
@@ -536,45 +518,52 @@ export function Drawing({
               aria-label={[e.priority, e.text].filter(Boolean).join(' ') || 'Transition'}
             >
               {!!e.labelWidth && <title>{[e.priority, e.text && e.label].filter(Boolean).join(' ')}</title>}
-              <path
-                className="edge-line"
-                d={e.path}
-                fill="none"
-                stroke={color}
-                strokeDasharray={e.global ? '6 4' : undefined}
-                strokeWidth={highlight ? 2.7 : 1.8}
-                markerEnd={e.mergeKey ? undefined : highlight ? 'url(#tip1)' : 'url(#tip0)'}
-              />
-              {flowing.has(e.id) && <EdgeFlow edge={e} zoom={zoom} />}
+              {cutout && <LabelCutout id={cutout} graph={graph} edge={e} label={label} />}
+              <g clipPath={cutout ? 'url(#' + cutout + ')' : undefined}>
+                <path
+                  className="edge-line"
+                  d={e.path}
+                  fill="none"
+                  stroke={color}
+                  strokeDasharray={e.global ? '6 4' : undefined}
+                  strokeWidth={highlight ? 2.7 : 1.8}
+                  markerEnd={e.mergeKey ? undefined : highlight ? 'url(#tip1)' : 'url(#tip0)'}
+                />
+                {flowing.has(e.id) && <EdgeFlow edge={e} zoom={zoom} />}
+                {e.wireMid && (
+                  <path
+                    className="label-leader"
+                    d={`M${e.wireMid.x} ${e.wireMid.y} L${label.x} ${label.y}`}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth={1}
+                    strokeDasharray="3 3"
+                    opacity=".65"
+                    pointerEvents="none"
+                  />
+                )}
+              </g>
               {interactive &&
                 (e.segments.length ? (
-                  <SegmentTargets edge={e} zoom={zoom} active={highlight} />
+                  <SegmentTargets edge={e} zoom={zoom} />
                 ) : (
                   <path d={e.path} fill="none" stroke="transparent" strokeWidth="16" />
                 ))}
-              {e.wireMid && (
-                <path
-                  className="label-leader"
-                  d={`M${e.wireMid.x} ${e.wireMid.y} L${label.x} ${label.y}`}
-                  fill="none"
-                  stroke={color}
-                  strokeWidth={1}
-                  strokeDasharray="3 3"
-                  opacity=".65"
-                  pointerEvents="none"
-                />
-              )}
               {!!e.labelWidth && (
-                <g transform={`translate(${label.x} ${label.y})`}>
+                <g
+                  className={'edge-label' + (selectedLabel ? ' active' : '')}
+                  transform={`translate(${label.x} ${label.y})`}
+                >
                   <rect
                     className="edge-bg"
                     x={-e.labelWidth / 2}
                     y={-e.labelHeight / 2}
                     width={e.labelWidth}
                     height={e.labelHeight}
-                    rx="6.5"
-                    fill={highlight ? tones.accent : tones.labelFill}
-                    stroke={highlight ? tones.accent : tones.labelLine}
+                    rx="5"
+                    pointerEvents="all"
+                    fill={graph.labelBackground ? tones.canvas : 'none'}
+                    stroke={graph.labelBorder ? (selectedLabel ? tones.ink : tones.labelLine) : 'none'}
                     strokeWidth="1"
                   />
                   {e.priority && (
@@ -586,7 +575,7 @@ export function Drawing({
                       fontSize="12"
                       fontWeight="700"
                       fontFamily={mono}
-                      fill={highlight ? tones['on-accent'] : tones.soft}
+                      fill={selectedLabel ? tones.ink : tones.soft}
                     >
                       {e.priority}
                     </text>
@@ -594,7 +583,7 @@ export function Drawing({
                   {e.priority && e.text && (
                     <path
                       d={`M${e.pw - e.labelWidth / 2} ${5 - e.labelHeight / 2}v${e.labelHeight - 10}`}
-                      stroke={highlight ? tones['on-accent'] : tones.labelLine}
+                      stroke={selectedLabel ? tones.ink : tones.labelLine}
                     />
                   )}
                   {e.text && (
@@ -606,7 +595,7 @@ export function Drawing({
                       textAnchor={e.lines.length === 1 ? 'middle' : 'start'}
                       fontSize={13}
                       fontFamily={mono}
-                      fill={highlight ? tones['on-accent'] : tones.text}
+                      fill={selectedLabel ? tones.ink : tones.text}
                     />
                   )}
                 </g>
@@ -689,6 +678,41 @@ export function Drawing({
           />
         ),
       )}
+      {graph.badges.map((badge) => (
+        <g
+          key={badge.state}
+          data-global-state={badge.state}
+          transform={`translate(${badge.x - badge.w / 2} ${badge.y - badge.h / 2})`}
+        >
+          {badge.cells.map((cell) => {
+            const active = selection?.kind === 'edge' && selection.id === cell.id
+            return (
+              <g
+                key={cell.id}
+                className="global-badge"
+                data-global-edge={cell.id}
+                transform={`translate(${cell.x} ${cell.y})`}
+              >
+                <title>
+                  {[cell.label, cell.condition].filter(Boolean).join(' · ')} → {cell.target}
+                </title>
+                <rect width={cell.w} height="18" rx="4" fill={active ? tones.accent : tones.badgeFill} />
+                <text
+                  x={cell.w / 2}
+                  y="13"
+                  fontSize="12"
+                  fontFamily={mono}
+                  fontWeight="600"
+                  textAnchor="middle"
+                  fill={active ? tones['on-accent'] : tones.soft}
+                >
+                  {cell.label}
+                </text>
+              </g>
+            )
+          })}
+        </g>
+      ))}
     </g>
   )
 }

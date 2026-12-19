@@ -71,7 +71,7 @@ async function bent(line) {
 }
 
 async function checkStyle(page, name) {
-  await condition(page).click({ button: 'right' })
+  await condition(page).click({ button: 'right', position: { x: 3, y: 8 } })
   await expect(page.getByRole('menuitemradio', { name, exact: true })).toHaveAttribute('aria-checked', 'true')
   await page.keyboard.press('Escape')
   await expect(button(page, name)).toHaveAttribute('aria-pressed', 'true')

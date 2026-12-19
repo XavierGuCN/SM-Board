@@ -1,0 +1,53 @@
+.condition-appearance,
+.condition-appearance label,
+.priority-modes {
+  display: flex;
+  align-items: center;
+}
+.condition-appearance {
+  flex-wrap: wrap;
+  padding-left: 28px;
+  gap: 0 18px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.condition-appearance label {
+  gap: 7px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.condition-appearance label:hover {
+  color: var(--ink);
+}
+.condition-appearance input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.switch-row.priority-control {
+  align-items: center;
+  min-height: 34px;
+}
+.priority-modes {
+  margin-left: auto;
+  border-radius: 7px;
+  padding: 3px;
+  background: var(--raised);
+}
+.priority-modes button {
+  min-height: 23px;
+  font-size: 12px;
+  padding: 0 6px;
+  color: var(--soft);
+  border-radius: 5px;
+}
+.priority-modes button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.priority-modes button[aria-pressed='true'] {
+  color: var(--on-accent);
+  background: var(--accent);
+}
