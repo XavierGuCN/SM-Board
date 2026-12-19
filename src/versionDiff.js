@@ -106,13 +106,17 @@ function stateFields(s, ctx, other, extra) {
     Color: extra(color(s.color), neutralColor),
     Position: point(s),
   }
-  // Match preferences by source port. Resetting an override restores the
-  // automatic position, and the order of entries carries no meaning.
-  for (const { side, ratio } of other.states.get(s.id)?.junctions ?? []) {
-    fields['Junction · ' + port(side, ratio)] = 'Auto'
-  }
-  for (const { side, ratio, disabled, dx, dy } of s.junctions ?? []) {
-    fields['Junction · ' + port(side, ratio)] = disabled ? 'Off' : px(point({ x: dx, y: dy }))
+  // Match by direction and port. Resetting a preference restores automatic placement.
+  for (const [key, label] of [
+    ['junctions', 'Junction · '],
+    ['incomingJunctions', 'Merge junction · '],
+  ]) {
+    for (const { side, ratio } of other.states.get(s.id)?.[key] ?? []) {
+      fields[label + port(side, ratio)] = 'Auto'
+    }
+    for (const { side, ratio, disabled, dx, dy } of s[key] ?? []) {
+      fields[label + port(side, ratio)] = disabled ? 'Off' : px(point({ x: dx, y: dy }))
+    }
   }
   // Keep non-default values on the added/removed object itself instead of
   // emitting a second change record for every row of the output matrix.

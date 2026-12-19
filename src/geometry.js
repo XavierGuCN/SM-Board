@@ -353,18 +353,22 @@ export function previewBranch(graph, dot, target, { port, ratio }) {
   const { nodes, edges, junctions } = graph
   const joint = dot.rootKey ? junctions.find((j) => j.key === dot.rootKey) : dot
   const obstacles = nodes.filter((n) => n.role !== 'note')
-  const edge = { to: target.id, toPort: port }
+  const { incoming } = joint
+  const owner = nodes.find((n) => n.id === (incoming ? joint.to : joint.from))
+  const [a, b] = incoming ? [target, owner] : [owner, target]
+  const edge = { from: a.id, to: b.id, [incoming ? 'fromPort' : 'toPort']: port }
   if (port === 'auto') {
-    const source = nodes.find((n) => n.id === joint.from)
-    const { end, endPort } = routeEdge(edge, source, target, obstacles, 0, 1, { left: [], right: [] }, 0)
-    Object.assign(edge, { end, endPort })
+    Object.assign(edge, routeEdge(edge, a, b, obstacles, 0, 1, { left: [], right: [] }, 0))
+  } else if (incoming) {
+    edge.startPort = port
+    edge.start = anchor(target, port, ratio)
   } else {
     edge.endPort = port
     edge.end = anchor(target, port, ratio, 3)
   }
   Object.assign(edge, routeBranch(joint, edge, target, obstacles))
   const siblings = edges
-    .filter((e) => e.junctionKey === joint.key)
+    .filter((e) => (incoming ? e.mergeKey : e.junctionKey) === joint.key)
     .map((e) => ({ ...e, points: e.fullBranch ?? e.points }))
   const splits = splitBranches(joint, [...siblings, edge])
   const existing = junctions.filter((j) => j.rootKey === joint.key)
@@ -393,10 +397,12 @@ function portGroups(doc, nodes) {
   })
 }
 
-export function junctionForEdge(doc, edgeId) {
+export function junctionsForEdge(doc, edgeId) {
   const nodes = placedNodes(doc)
-  const group = portGroups(doc, nodes).find((g) => g.edgeIds.includes(edgeId))
-  if (group) return junctionPosition(group, new Map(nodes.map((n) => [n.id, n])), doc.verticalGap)
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  return portGroups(doc, nodes)
+    .filter((g) => g.edgeIds.includes(edgeId))
+    .map((g) => junctionPosition(g, byId, doc.verticalGap))
 }
 
 // Place annotations only after resolving the state rows and any in-progress
@@ -498,15 +504,18 @@ export function graphOf(doc, drag = null) {
   const occupied = [...nodes]
   for (const j of junctions) {
     occupied.push({ x: j.x, y: j.y, w: 14, h: 14 })
-    if (j.rootKey)
+    for (let i = 1; i < j.points.length; i++) {
+      const a = j.points[i - 1],
+        b = j.points[i]
       occupied.push({
-        x: (j.start.x + j.x) / 2,
-        y: (j.start.y + j.y) / 2,
-        w: Math.abs(j.x - j.start.x),
-        h: Math.abs(j.y - j.start.y),
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        w: Math.abs(a.x - b.x),
+        h: Math.abs(a.y - b.y),
       })
+    }
   }
-  placeLabels(edges, occupied)
+  placeLabels(edges, occupied, ports)
   let left = Infinity,
     right = -Infinity,
     top = Infinity,
@@ -578,8 +587,9 @@ export function layoutStates(doc) {
   const forks = new Map()
   for (const group of portGroups(doc, all)) {
     if (group.disabled || group.side !== 'bottom') continue
-    if (!forks.has(group.from)) forks.set(group.from, [])
-    forks.get(group.from).push(group.targets)
+    const id = group.incoming ? group.to : group.from
+    if (!forks.has(id)) forks.set(id, [])
+    forks.get(id).push(group.peers)
   }
   const oldX = new Map(nodes.map((n) => [n.id, n.x]))
   const planned = new Map()

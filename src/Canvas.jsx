@@ -468,10 +468,18 @@ const Canvas = forwardRef(function Canvas(
     choose(null)
   }
   function connect(a, b, src = {}, dst = {}) {
-    // A junction is only a routing aid. Its new wire belongs to the original
-    // state and port, and cannot become a self-loop or a global condition.
-    if (src.junctionKey && (a === b || !doc.states.some((s) => s.id === b))) {
-      notify('Choose a different state as the branch target.')
+    // The user can start the gesture on a merge dot. That port is the
+    // destination of the new transition, regardless of drag direction.
+    if (src.incoming) [a, b, src, dst] = [b, a, dst, src]
+    if (
+      (src.junctionKey || dst.junctionKey) &&
+      (a === b || !doc.states.some((s) => s.id === a) || !doc.states.some((s) => s.id === b))
+    ) {
+      notify(
+        dst.junctionKey
+          ? 'Choose a different state as the source.'
+          : 'Choose a different state as the branch target.',
+      )
       return
     }
     if (doc.texts.some((t) => t.role === 'note' && (t.id === a || t.id === b))) {
@@ -545,7 +553,15 @@ const Canvas = forwardRef(function Canvas(
       x: g.junction.x + offset.dx - g.junction.dx,
       y: g.junction.y + offset.dy - g.junction.dy,
     }
-    setGhost({ from: g.junction.from, ...g.source, ...p, movePoint })
+    setGhost({ from: g.junction.to ?? g.junction.from, ...g.source, ...p, movePoint })
+  }
+  function portOf(junction) {
+    return {
+      port: junction.side,
+      ratio: junction.ratio,
+      junctionKey: junction.key,
+      incoming: junction.incoming,
+    }
   }
   function pointerDown(e) {
     if (e.button > 1) return
@@ -578,10 +594,7 @@ const Canvas = forwardRef(function Canvas(
             ? selection.id
             : junction.edgeIds[0]
         const linkOnly = mode === 'connect'
-        const source =
-          linkOnly || hit.classList.contains('junction')
-            ? { port: junction.side, ratio: junction.ratio, junctionKey: key }
-            : null
+        const source = linkOnly || hit.classList.contains('junction') ? portOf(junction) : null
         gesture.current = { type: 'junction', p, junction, id, source, linkOnly }
         lastHit.current = gesture.current
         return
@@ -718,10 +731,13 @@ const Canvas = forwardRef(function Canvas(
     if (!g || e.type === 'pointercancel') return
     if (g.type === 'junction') {
       const dest = g.moved && g.source && nodeAt(graph.nodes, p, viewRef.current.z, true)
+      const owner = g.junction.to ?? g.junction.from
       if (dest) {
-        connect(g.junction.from, dest.id, g.source, attachment(dest, p, viewRef.current.z))
+        connect(owner, dest.id, g.source, attachment(dest, p, viewRef.current.z))
       } else if (g.linkOnly) {
-        if (!g.moved) beginLink(g.junction.from, g.source)
+        if (!g.moved && from && g.junction.incoming && !sourcePort.current.incoming)
+          connect(from, owner, sourcePort.current, g.source)
+        else if (!g.moved) beginLink(owner, g.source)
         else changeMode('select')
       } else if (g.moved) {
         const offset = junctionOffset(g, p)
@@ -796,9 +812,11 @@ const Canvas = forwardRef(function Canvas(
     }
     if (g.type === 'note-link') {
       notify(
-        sourcePort.current.junctionKey
-          ? 'Choose a state as the branch target.'
-          : 'To connect a condition to a state, use Global condition.',
+        sourcePort.current.incoming
+          ? 'Choose a state as the source.'
+          : sourcePort.current.junctionKey
+            ? 'Choose a state as the branch target.'
+            : 'To connect a condition to a state, use Global condition.',
       )
       return
     }
@@ -806,13 +824,17 @@ const Canvas = forwardRef(function Canvas(
       const dest = g.moved
         ? nodeAt(graph.nodes, p, viewRef.current.z)
         : graph.nodes.find((n) => n.id === g.node)
-      if (dest && (g.moved || from))
-        connect(
-          from || g.node,
-          dest.id,
-          from ? sourcePort.current : g.source,
-          g.moved ? attachment(dest, p, viewRef.current.z) : g.source,
+      const source = from ? sourcePort.current : g.source
+      const merge =
+        g.moved &&
+        !dest &&
+        !source.incoming &&
+        graph.junctions.find(
+          (j) => j.incoming && Math.hypot(j.x - p.x, j.y - p.y) <= Math.min(18, 11 / viewRef.current.z),
         )
+      if (merge) connect(from || g.node, merge.to, source, portOf(merge))
+      else if (dest && (g.moved || from))
+        connect(from || g.node, dest.id, source, g.moved ? attachment(dest, p, viewRef.current.z) : g.source)
       else if (!g.moved) beginLink(g.node, g.source)
     }
     if (g.type === 'place') {
@@ -836,12 +858,13 @@ const Canvas = forwardRef(function Canvas(
   const origin = ghost && graph.nodes.find((n) => n.id === ghost.from)
   const joint = ghost?.junctionKey && graph.junctions.find((j) => j.key === ghost.junctionKey)
   const over = joint && nodeAt(graph.nodes, ghost, view.z, true)
-  const target = over && over.kind !== 'text' && over.id !== joint.from ? over : null
+  const target = over && over.kind !== 'text' && over.id !== origin.id ? over : null
   const originPoint = joint || (origin ? pointAt(origin, ghost.port, ghost.ratio) : ghost?.pin)
   const movePoint = !over && ghost?.movePoint
   const branch = target ? previewBranch(graph, joint, target, attachment(target, ghost, view.z)) : null
+  const [sourceState, targetState] = joint?.incoming ? [target, origin] : [origin, target]
   const branchTip = target
-    ? `Add ${origin.code} → ${target.code} · P${1 + graph.edges.filter((e) => e.from === joint.from).length}`
+    ? `Add ${sourceState.code} → ${targetState.code} · P${1 + graph.edges.filter((e) => e.from === sourceState.id).length}`
     : over
       ? 'Choose a different state'
       : movePoint
@@ -880,6 +903,7 @@ const Canvas = forwardRef(function Canvas(
       return graph.junctions.length
         ? 'Choose a state, junction or global condition'
         : 'Choose a state or global condition'
+    if (sourcePort.current.incoming) return 'Choose the source state'
     return sourcePort.current.junctionKey || doc.texts.some((t) => t.id === from)
       ? 'Choose the target state'
       : 'Choose a target or click the source again for a self-loop'
@@ -943,7 +967,7 @@ const Canvas = forwardRef(function Canvas(
               selection={marquee}
               zoom={view.z}
               connecting={mode === 'connect' || !!ghost}
-              from={joint?.from || from}
+              from={joint?.to || joint?.from || from}
               branchTarget={target?.id}
               drawingBranch={!!joint || !!sourcePort.current.junctionKey}
             />
@@ -977,7 +1001,7 @@ const Canvas = forwardRef(function Canvas(
                 stroke="var(--ink)"
                 strokeWidth="2"
                 strokeDasharray="6 4"
-                markerEnd={movePoint ? undefined : 'url(#tip1)'}
+                markerEnd={movePoint || joint?.incoming ? undefined : 'url(#tip1)'}
               />
             )}
             {branch?.split && (

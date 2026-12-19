@@ -14,18 +14,20 @@ function nearestGap(center, intervals) {
   return best
 }
 
-export function placeLabels(edges, nodes) {
+export function placeLabels(edges, nodes, ports) {
   const occupied = nodes.slice()
-  // Keep a displaced condition off neighbouring wires. This especially
-  // matters for a short horizontal exit with a second line turning down.
-  const branches = new Map()
-  for (const e of edges) {
-    if (!e.junctionKey) continue
-    if (!branches.has(e.junctionKey)) branches.set(e.junctionKey, [])
-    for (const { x, y, axis, length } of e.segments) {
-      branches
-        .get(e.junctionKey)
-        .push({ id: e.id, x, y, w: axis === 'h' ? length : 0, h: axis === 'v' ? length : 0 })
+  // Even if sharing is disabled, one port's wires can hit another
+  // transition's label. Reserve the other legs at both ends of each wire.
+  const neighbours = new Map()
+  const byId = new Map(edges.map((e) => [e.id, e]))
+  for (const { edgeIds } of ports) {
+    const runs = []
+    for (const id of edgeIds) {
+      if (!neighbours.has(id)) neighbours.set(id, [])
+      neighbours.get(id).push(runs)
+      for (const { x, y, axis, length } of byId.get(id).segments) {
+        runs.push({ id, x, y, w: axis === 'h' ? length : 0, h: axis === 'v' ? length : 0 })
+      }
     }
   }
   const labels = edges.filter((e) => e.labelWidth).sort((a, b) => a.labelHeight - b.labelHeight)
@@ -36,8 +38,11 @@ export function placeLabels(edges, nodes) {
     const w = e.labelWidth,
       h = e.labelHeight
     let blocked = false
-    const siblings = branches.get(e.junctionKey)?.filter((line) => line.id !== e.id)
-    for (const n of siblings ? occupied.concat(siblings) : occupied) {
+    const siblings = neighbours
+      .get(e.id)
+      ?.flat()
+      .filter((line) => line.id !== e.id)
+    for (const n of siblings?.length ? occupied.concat(siblings) : occupied) {
       const dx = (n.w + w) / 2 + 5,
         dy = (n.h + h) / 2 + 5
       const overX = Math.abs(n.x - x) < dx,

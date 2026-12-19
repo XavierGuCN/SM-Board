@@ -454,6 +454,7 @@ export function Drawing({
     const sources = sourceSet(scopeDoc, condition, edge.to)
     return selectedIds.some((id) => id !== edge.to && includesSource(sources, id))
   }
+  const flowing = new Set(interactive && showFlow ? edges.filter(showOutgoing).map((e) => e.id) : [])
   return (
     <g fontFamily={sans}>
       <defs>
@@ -480,12 +481,14 @@ export function Drawing({
           <g key={j.key}>
             <path
               className="junction-stem"
+              data-direction={j.incoming ? 'incoming' : 'outgoing'}
+              markerEnd={j.incoming && !j.rootKey ? (active ? 'url(#tip1)' : 'url(#tip0)') : undefined}
               d={j.path}
               stroke={active ? tones.ink : tones.edge}
               strokeWidth={active ? 2.7 : 1.8}
               fill="none"
             />
-            {interactive && showFlow && selectedStates.has(j.from) && <EdgeFlow edge={j} zoom={zoom} />}
+            {j.edgeIds.some((id) => flowing.has(id)) && <EdgeFlow edge={j} zoom={zoom} />}
             {interactive && (
               <path
                 d={j.path}
@@ -493,7 +496,7 @@ export function Drawing({
                 stroke="transparent"
                 strokeWidth={12 / zoom}
                 data-junction={j.key}
-                data-run={j.rootKey ? (j.x === j.start.x ? 'v' : 'h') : undefined}
+                data-run={j.rootKey ? (j.end.x === j.start.x ? 'v' : 'h') : undefined}
               />
             )}
           </g>
@@ -504,7 +507,7 @@ export function Drawing({
         .map((e) => {
           const highlight = selection?.kind === 'edge' && selection.id === e.id
           const color = highlight ? tones.ink : tones.edge
-          const point = highlight && !e.junctionKey ? labelPoint(e, nodes, zoom) : e.mid
+          const point = highlight && !e.junctionKey && !e.mergeKey ? labelPoint(e, nodes, zoom) : e.mid
           const label = measurement
             ? besideMeasurement(point, e.labelWidth, e.labelHeight, measurement, nodes, zoom)
             : point
@@ -524,9 +527,9 @@ export function Drawing({
                 stroke={color}
                 strokeDasharray={e.global ? '6 4' : undefined}
                 strokeWidth={highlight ? 2.7 : 1.8}
-                markerEnd={highlight ? 'url(#tip1)' : 'url(#tip0)'}
+                markerEnd={e.mergeKey ? undefined : highlight ? 'url(#tip1)' : 'url(#tip0)'}
               />
-              {interactive && showFlow && showOutgoing(e) && <EdgeFlow edge={e} zoom={zoom} />}
+              {flowing.has(e.id) && <EdgeFlow edge={e} zoom={zoom} />}
               {interactive &&
                 (e.segments.length ? (
                   <SegmentTargets edge={e} zoom={zoom} active={highlight} />
@@ -605,14 +608,20 @@ export function Drawing({
             data-junction={j.key}
             data-split={j.rootKey ? 'auto' : undefined}
             data-source={j.from}
-            aria-label={interactive ? 'Shared junction, ' + j.edgeIds.length + ' branches' : undefined}
+            data-target={j.to}
+            data-direction={j.incoming ? 'incoming' : 'outgoing'}
+            aria-label={
+              interactive
+                ? (j.incoming ? 'Merge junction, ' : 'Shared junction, ') + j.edgeIds.length + ' branches'
+                : undefined
+            }
           >
             {interactive && (
               <>
                 <title>
-                  {j.rootKey
-                    ? 'Drag to a state to add a transition · Drag to move the shared line · Double-click to reset'
-                    : 'Drag to a state to add a transition · Drag to empty space to move · Double-click to reset'}
+                  {j.incoming ? 'Drag to a state to add a source' : 'Drag to a state to add a transition'}
+                  {j.rootKey ? ' · Drag to move the shared line' : ' · Drag to empty space to move'}
+                  {' · Double-click to reset'}
                 </title>
                 <circle cx={j.x} cy={j.y} r={Math.min(18, 11 / zoom)} fill="transparent" />
                 <circle

@@ -6,17 +6,19 @@ const pathOf = (points) => 'M' + points.map(({ x, y }) => x + ',' + y).join(' L'
 
 // Enter the dot in the original direction even after a sideways drag. Both
 // perpendicular exits then remain available to the branches.
-export function stemPath(start, point, side) {
+export function stemPath(start, point, side, incoming = false, lane = 0) {
   const end = { x: point.x, y: point.y }
   const points = [start]
   if (start.x !== end.x && start.y !== end.y) {
     const key = axis(side)
     const d = end[key] - start[key]
-    const bend = end[key] - Math.sign(d) * Math.min(18, Math.abs(d) / 2)
+    const inset = Math.sign(d) * Math.min(18, Math.abs(d) / 2)
+    const bend = lane ? start[key] + inset : end[key] - inset
     points.push({ ...start, [key]: bend }, { ...end, [key]: bend })
   }
   points.push(end)
-  return { path: pathOf(points), points }
+  if (incoming) points.reverse()
+  return { path: pathOf(points), points, start: points[0], end: points.at(-1) }
 }
 
 // Merge parallel runs but reject reversals, especially at the final arrow.
@@ -35,14 +37,14 @@ function simplify(route) {
   return points
 }
 
-function route(start, side, { end, endPort, to }, obstacles) {
+function route(start, side, { end, endPort, to, lane, toDot, crossesDiagonal }, obstacles) {
   const target = obstacles.find((n) => n.id === to)
   const key = axis(endPort),
     sign = direction(endPort)
   // Turn outside the bounding box even if the tip is on a sloped outline.
   const rim = Math.max(sign * end[key], target ? sign * target[endPort] : -Infinity)
   const gap = sign * start[key] - rim
-  const tail = { ...end, [key]: sign * (rim + (gap > 0 ? Math.min(22, gap / 2) : 22)) }
+  const tail = toDot ? end : { ...end, [key]: sign * (rim + (gap > 0 ? Math.min(22, gap / 2) : 22)) }
   const forward = axis(side)
   const blocked = new Set()
   let best,
@@ -52,6 +54,8 @@ function route(start, side, { end, endPort, to }, obstacles) {
     if (!points || points.length < 2) return
     const first = points[1][forward] - start[forward]
     if (direction(side) * first < 0) return
+    // A merge accepts a side approach, but never a U-turn along its stem.
+    if (toDot && sign * (points.at(-2)[key] - end[key]) < 0) return
     // A side branch should split at the dot, not continue down the middle.
     let cost = points.length * 16 + (first ? 28 : 0)
     for (let i = 1; i < points.length; i++) {
@@ -80,6 +84,13 @@ function route(start, side, { end, endPort, to }, obstacles) {
   // forward direction before correcting a small offset. Otherwise a
   // slight drag creates a second dot almost on top of the first.
   const cross = forward === 'x' ? 'y' : 'x'
+  // Offset a reciprocal leg before entering the shared return line.
+  // Keep the user's connection point and reject a blocked detour.
+  if (lane && key === forward && sign !== direction(side) && gap > 28) {
+    const turn = { ...tail, [cross]: end[cross] + lane }
+    tryPath({ ...start, [cross]: turn[cross] }, turn)
+    if (best && score < 1e6) return best
+  }
   const inColumn =
     target &&
     (forward === 'y'
@@ -89,6 +100,32 @@ function route(start, side, { end, endPort, to }, obstacles) {
     const bend = start[key] - sign * Math.min(16, gap / 3)
     tryPath({ ...start, [key]: bend }, { ...end, [key]: bend })
     if (best && score < 1e6) return best
+  }
+  if (toDot) {
+    // Approach both dots laterally when they face one another. Stagger
+    // opposite diagonals so they cannot share the same middle segment.
+    if (forward === key && start[cross] !== end[cross] && start[key] !== end[key]) {
+      const span = end[cross] - start[cross]
+      const turn = start[cross] + span * 0.42
+      if (crossesDiagonal) {
+        // Cross the opposite wire once in the open space between rows.
+        const middle = (start[key] + end[key]) / 2
+        const far = end[cross] - span * 0.32
+        tryPath(
+          { ...start, [cross]: turn },
+          { [cross]: turn, [key]: middle },
+          { [cross]: far, [key]: middle },
+          { ...end, [cross]: far },
+        )
+        if (best && score < 1e6) return best
+      }
+      tryPath({ ...start, [cross]: turn }, { ...end, [cross]: turn })
+      if (best && score < 1e6) return best
+    }
+    const x = (start.x + end.x) / 2,
+      y = (start.y + end.y) / 2
+    tryPath({ x, y: start.y }, { x, y: end.y })
+    tryPath({ x: start.x, y }, { x: end.x, y })
   }
   tryPath({ x: start.x, y: tail.y })
   tryPath({ x: tail.x, y: start.y })
@@ -103,22 +140,49 @@ function route(start, side, { end, endPort, to }, obstacles) {
     for (const x of [left, right]) tryPath({ x, y: start.y }, { x, y: tail.y })
     for (const y of [top, bottom]) tryPath({ x: start.x, y }, { x: tail.x, y })
   }
-  return best ?? [start, { x: tail.x, y: start.y }, tail, end]
+  return (
+    best ?? (toDot ? [start, { x: end.x, y: start.y }, end] : [start, { x: tail.x, y: start.y }, tail, end])
+  )
 }
 
 export function branchPath(junction, edge, obstacles = []) {
-  const start = { x: junction.x, y: junction.y }
-  const manual = edge.style === 'polyline' && edge.tracks && trackPath(start, edge.end, edge.tracks)
-  const points = manual?.length >= 2 ? manual : route(start, junction.side, edge, obstacles)
+  const dot = { x: junction.x, y: junction.y }
+  const incoming = junction.incoming
+  const start = incoming ? edge.start : dot
+  const end = incoming ? dot : edge.end
+  const manual = edge.style === 'polyline' && edge.tracks && trackPath(start, end, edge.tracks)
+  if (manual?.length >= 2) return describeBranch(manual, edge)
+  // Solve both kinds of fan from the dot towards the card, then orient
+  // the painted path so selection and flow always run from source to target.
+  const lane = junction.returnPeers?.has(edge.from) ? junction.lane : 0
+  const landing = incoming ? { end: start, endPort: edge.startPort, to: edge.from, lane } : edge
+  const points = route(dot, junction.side, landing, obstacles)
+  return describeBranch(incoming ? points.reverse() : points, edge)
+}
+
+export function betweenJunctions(fork, merge, edge, obstacles, diagonals) {
+  const start = { x: fork.x, y: fork.y }
+  const end = { x: merge.x, y: merge.y }
+  const manual = edge.style === 'polyline' && edge.tracks && trackPath(start, end, edge.tracks)
+  if (manual?.length >= 2) return describeBranch(manual, edge)
+  const forward = axis(fork.side)
+  const cross = forward === 'y' ? 'x' : 'y'
+  const diagonal = (a, b) => JSON.stringify([forward, start[forward], end[forward], a[cross], b[cross]])
+  const crossesDiagonal = diagonals.has(diagonal(end, start))
+  diagonals.add(diagonal(start, end))
+  const points = route(start, fork.side, { end, endPort: merge.side, toDot: true, crossesDiagonal }, obstacles)
   return describeBranch(points, edge)
 }
 
-// Labels and drag handles belong to the part after the last fork.
+// Labels and drag handles belong to the unshared part of the transition.
 export function describeBranch(points, edge) {
   const segments = describeSegments(points)
-  // Prefer the last run to keep each condition next to its own destination.
   const room = (s) => s.length - ((s.axis === 'v' ? edge.labelHeight : edge.labelWidth) || 0)
-  const label =
-    segments.findLast((s) => room(s) >= 18) || segments.reduce((a, b) => (room(a) > room(b) ? a : b))
+  // Keep merge labels anchored at the source, including when a long
+  // condition needs to be displaced with a short leader by placeLabels.
+  const preferred = edge.mergeKey
+    ? (segments.find((s) => s.axis === segments[0].axis && room(s) >= 12) ?? segments[0])
+    : segments.findLast((s) => room(s) >= 18)
+  const label = preferred || segments.reduce((a, b) => (room(a) > room(b) ? a : b))
   return { path: pathOf(points), points, mid: { x: label.x, y: label.y }, handles: [], segments }
 }

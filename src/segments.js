@@ -137,7 +137,7 @@ export function segmentPatch(edge, i, dx, dy, zoom) {
   if (next.length < 2 || (edge.from === edge.to && next.length < 4)) return null
   // A secondary junction only trims the displayed line. Store tracks
   // relative to the primary dot so edits survive a reflow or a removed sibling.
-  const full = edge.fullBranch ? clean([edge.fullBranch[0], ...next]) : next
+  const full = edge.fullBranch ? clean([edge.fullBranch[0], ...next, edge.fullBranch.at(-1)]) : next
   return { style: 'polyline', tracks: encode(full), bends: undefined }
 }
 

@@ -166,9 +166,12 @@ function Shortcuts({ close }) {
           priority. You can also press T, click the dot and then click the target. Press Esc to cancel.
         </p>
         <p>
-          Drag the first dot to empty space to reposition it. The other dots follow their destinations. Drag one
-          to shift the shared line, or double-click to reset. Select a line to set offsets or turn off Shared
-          junction. Vertical layout places the destinations of a downward fork side by side.
+          Transitions into the same port merge into one arrow. Each condition stays near its source. Drag a
+          merge dot onto another state to add it as a source, or draw from that state to the dot.
+        </p>
+        <p>
+          Drag the main dot to empty space to move it. Drag another dot to shift the shared line. Double-click
+          to reset. Select a line to adjust or disable Shared junction or Merge junction independently.
         </p>
         <p>
           Select one or more states to see red dots follow their outgoing transitions. Click empty space to

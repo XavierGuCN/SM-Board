@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import { ArrowDownUp, Trash2 } from 'lucide-react'
 import { transitionPriorities, movePriority } from './priorities'
 import { changedEdge, reversePatch } from './editing'
-import { junctionForEdge } from './geometry'
+import { junctionsForEdge } from './geometry'
 import { setJunction } from './junctions.js'
 
 const styles = [
@@ -23,7 +23,7 @@ const routes = {
 }
 
 function JunctionFields({ junction, apply }) {
-  const { dx, dy, edgeIds, disabled, manual } = junction
+  const { dx, dy, edgeIds, disabled, manual, incoming } = junction
   function offset(axis, value) {
     const initial = String(Number(value.toFixed(3)))
     const [positive, negative] = axis === 'X' ? ['right', 'left'] : ['bottom', 'top']
@@ -32,7 +32,7 @@ function JunctionFields({ junction, apply }) {
         {axis}
         <input
           key={initial}
-          aria-label={'Junction ' + axis + ' offset'}
+          aria-label={(incoming ? 'Merge junction ' : 'Junction ') + axis + ' offset'}
           className="field code"
           type="number"
           step="any"
@@ -68,10 +68,10 @@ function JunctionFields({ junction, apply }) {
             checked={!disabled}
             onChange={(e) => apply(e.target.checked ? null : { disabled: true })}
           />
-          Shared junction
+          {incoming ? 'Merge junction' : 'Shared junction'}
         </label>
         <button className="text-btn" disabled={!manual || disabled} onClick={() => apply(null)}>
-          Reset junction
+          {incoming ? 'Reset merge' : 'Reset junction'}
         </button>
       </div>
       {!disabled && (
@@ -81,10 +81,11 @@ function JunctionFields({ junction, apply }) {
         </div>
       )}
       <p className="edge-help">
-        {edgeIds.length} branches
-        {disabled
-          ? ' start at this port.'
-          : '. Drag the dot to a state to add a transition, or to empty space to move it.'}
+        {edgeIds.length} {incoming ? 'transitions end' : 'branches start'} at this port.
+        {!disabled &&
+          (incoming
+            ? ' Drag the dot to a state to add it as a source, or to empty space to move the merge.'
+            : ' Drag the dot to a state to add a transition, or to empty space to move it.')}
       </p>
     </section>
   )
@@ -200,7 +201,7 @@ function LineStyle({ item, patch }) {
 export default function EdgeForm({ doc, item, commit, remove, choose }) {
   const texts = (doc.texts ?? []).filter((t) => t.role !== 'note')
   const fromText = texts.find((t) => t.id === item.from)
-  const junction = useMemo(() => junctionForEdge(doc, item.id), [doc, item.id])
+  const junctions = useMemo(() => junctionsForEdge(doc, item.id), [doc, item.id])
   const priorities = transitionPriorities(doc)
   const priority = priorities.get(item.id)
   const { siblings, rank } = priority
@@ -227,13 +228,13 @@ export default function EdgeForm({ doc, item, commit, remove, choose }) {
           </button>
         </section>
       )}
-      {junction && (
+      {junctions.map((junction) => (
         <JunctionFields
           key={junction.key}
           junction={junction}
           apply={(preference) => commit(setJunction(doc, junction, preference))}
         />
-      )}
+      ))}
       <LineStyle {...{ item, patch }} />
       <section className="form-group edge-ends">
         {['from', 'to'].map((key) => {

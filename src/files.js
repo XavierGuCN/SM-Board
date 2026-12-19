@@ -103,18 +103,18 @@ function textBox(box, field) {
 
 const ports = ['auto', 'left', 'right', 'top', 'bottom']
 
-// Junction preferences belong to a source port, not to a transition.
+// Incoming and outgoing preferences are independent, even on the same port.
 // An unconfigured port has no entry and uses the automatic layout.
-function junctions(list, field) {
-  check(Array.isArray(list), field + ' has an invalid junction list.')
+function junctions(list, field, kind = 'junction') {
+  check(Array.isArray(list), field + ' has an invalid ' + kind + ' list.')
   const seen = new Set()
   return list.map((entry, i) => {
-    const label = field + ' junction ' + (i + 1)
+    const label = field + ' ' + kind + ' ' + (i + 1)
     const { side, ratio, dx, dy, disabled } = record(entry, label)
     check(side !== 'auto' && ports.includes(side), label + ' has an invalid side.')
     check(Number.isFinite(ratio) && ratio >= 0 && ratio <= 1, label + ' ratio must be between 0 and 1.')
     const key = side + ':' + ratio
-    check(!seen.has(key), label + ' repeats a source port.')
+    check(!seen.has(key), label + ' repeats a port.')
     seen.add(key)
     if (disabled === true) {
       check(Object.keys(entry).length === 3, label + ' must only specify its port and disabled setting.')
@@ -282,6 +282,9 @@ export function parseProject(rawString) {
       ...(s.tint == null ? {} : { tint: tint(s.tint, field) }),
       ...geometry(s, field),
       ...(s.junctions === undefined ? {} : { junctions: junctions(s.junctions, field) }),
+      ...(s.incomingJunctions === undefined
+        ? {}
+        : { incomingJunctions: junctions(s.incomingJunctions, field, 'merge junction') }),
       name: name(s.name, field + ' name'),
       icon: s.icon === undefined ? 'circle' : id(s.icon, field + ' icon'),
       color: color(s.color, field),
