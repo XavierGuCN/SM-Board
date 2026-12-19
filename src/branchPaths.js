@@ -4,6 +4,10 @@ const axis = (side) => (side === 'left' || side === 'right' ? 'x' : 'y')
 const direction = (side) => (side === 'left' || side === 'top' ? -1 : 1)
 const pathOf = (points) => 'M' + points.map(({ x, y }) => x + ',' + y).join(' L')
 
+export function describeStem(points) {
+  return { path: pathOf(points), points, start: points[0], end: points.at(-1) }
+}
+
 // Enter the dot in the original direction even after a sideways drag. Both
 // perpendicular exits then remain available to the branches.
 export function stemPath(start, point, side, incoming = false, lane = 0) {
@@ -17,8 +21,7 @@ export function stemPath(start, point, side, incoming = false, lane = 0) {
     points.push({ ...start, [key]: bend }, { ...end, [key]: bend })
   }
   points.push(end)
-  if (incoming) points.reverse()
-  return { path: pathOf(points), points, start: points[0], end: points.at(-1) }
+  return describeStem(incoming ? points.reverse() : points)
 }
 
 // Merge parallel runs but reject reversals, especially at the final arrow.
@@ -57,7 +60,9 @@ function route(start, side, { end, endPort, to, lane, toDot, crossesDiagonal }, 
     // A merge accepts a side approach, but never a U-turn along its stem.
     if (toDot && sign * (points.at(-2)[key] - end[key]) < 0) return
     // A side branch should split at the dot, not continue down the middle.
-    let cost = points.length * 16 + (first ? 28 : 0)
+    // With perpendicular ports a single clear elbow continuing the stem
+    // is already a distinct leg. Do not send it down a sibling's line.
+    let cost = points.length * 16 + (first && key === forward ? 28 : 0)
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1],
         b = points[i]

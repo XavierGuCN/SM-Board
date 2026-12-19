@@ -21,7 +21,7 @@ export function describeSegments(points) {
 }
 
 // Removing a zero-length segment also merges its collinear neighbours.
-function clean(points) {
+export function clean(points) {
   const out = []
   for (const p of points) {
     let b = out.at(-1)
@@ -38,7 +38,7 @@ function clean(points) {
 
 // Only store the free, interior segments. Their offsets follow both ports
 // during reflow without introducing diagonal lines or accumulating rounding.
-function encode(points) {
+export function encode(points) {
   const a = points[0],
     b = points.at(-1)
   const first = axisOf(a, points[1])
@@ -113,8 +113,10 @@ export function segmentPatch(edge, i, dx, dy, zoom) {
   const { path, index } = squared(edge, i)
   const a = path[index],
     b = path[index + 1]
-  const first = index === 0,
-    last = index === path.length - 2
+  // A segment meeting the middle of a stem slides along it. The hidden
+  // part back to the routing anchor is restored below, without an extra jog.
+  const first = index === 0 && !edge.slidingStart,
+    last = index === path.length - 2 && !edge.slidingEnd
   let value = a[key] + delta
   // Snap to nearby parallel runs so dragging a detour back removes it.
   for (const j of [index - 2, index + 2]) {
@@ -138,6 +140,7 @@ export function segmentPatch(edge, i, dx, dy, zoom) {
   // A secondary junction only trims the displayed line. Store tracks
   // relative to the primary dot so edits survive a reflow or a removed sibling.
   const full = edge.fullBranch ? clean([edge.fullBranch[0], ...next, edge.fullBranch.at(-1)]) : next
+  if (full.length < 2) return null
   return { style: 'polyline', tracks: encode(full), bends: undefined }
 }
 

@@ -2,7 +2,7 @@ import {
   sharedPorts,
   reserveJunctionSpace,
   routeBranch,
-  splitBranches,
+  resolveJunction,
   routeJunctions,
   junctionPosition,
 } from './junctions.js'
@@ -351,7 +351,8 @@ export function prepareFrames(doc) {
 // move the destination away from the pointer before the user releases it.
 export function previewBranch(graph, dot, target, { port, ratio }) {
   const { nodes, edges, junctions } = graph
-  const joint = dot.rootKey ? junctions.find((j) => j.key === dot.rootKey) : dot
+  const visible = dot.rootKey ? junctions.find((j) => j.key === dot.rootKey) : dot
+  const joint = visible.routingRoot ?? visible
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const { incoming } = joint
   const owner = nodes.find((n) => n.id === (incoming ? joint.to : joint.from))
@@ -370,8 +371,8 @@ export function previewBranch(graph, dot, target, { port, ratio }) {
   const siblings = edges
     .filter((e) => (incoming ? e.mergeKey : e.junctionKey) === joint.key)
     .map((e) => ({ ...e, points: e.fullBranch ?? e.points }))
-  const splits = splitBranches(joint, [...siblings, edge])
-  const existing = junctions.filter((j) => j.rootKey === joint.key)
+  const splits = resolveJunction(joint, [...siblings, edge])
+  const existing = junctions.filter((j) => j.key === joint.key || j.rootKey === joint.key)
   const split = splits.find((p) => !existing.some((j) => p.x === j.x && p.y === j.y))
   return { path: edge.path, split }
 }
@@ -398,11 +399,10 @@ function portGroups(doc, nodes) {
 }
 
 export function junctionsForEdge(doc, edgeId) {
-  const nodes = placedNodes(doc)
-  const byId = new Map(nodes.map((n) => [n.id, n]))
-  return portGroups(doc, nodes)
-    .filter((g) => g.edgeIds.includes(edgeId))
-    .map((g) => junctionPosition(g, byId, doc.verticalGap))
+  // The inspector and the canvas must agree after a leg slides past a
+  // routing anchor. Keep disabled ports available for re-enabling too.
+  const { junctions, disabledJunctions } = graphOf(doc)
+  return [...junctions, ...disabledJunctions].filter((j) => !j.rootKey && j.edgeIds.includes(edgeId))
 }
 
 // Place annotations only after resolving the state rows and any in-progress
@@ -538,6 +538,7 @@ export function graphOf(doc, drag = null) {
     nodes,
     edges,
     junctions,
+    disabledJunctions: ports.filter((g) => g.disabled).map((g) => junctionPosition(g, lookup, doc.verticalGap)),
     groups,
     dividers,
     bounds: {

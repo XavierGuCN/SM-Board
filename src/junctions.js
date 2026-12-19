@@ -1,6 +1,7 @@
 import { anchor } from './outline.js'
 import { defaultVerticalGap } from './model.js'
-import { branchPath, describeBranch, stemPath, betweenJunctions } from './branchPaths.js'
+import { clean as cleanPath, encode as encodeTracks } from './segments.js'
+import { branchPath, describeBranch, describeStem, stemPath, betweenJunctions } from './branchPaths.js'
 import { stateBlocks } from './reflow.js'
 
 const opposite = { top: 'bottom', right: 'left', bottom: 'top', left: 'right' }
@@ -23,7 +24,14 @@ export function setJunction(doc, junction, preference) {
     else delete updated[field]
     return updated
   })
-  return { ...doc, states }
+  if (!junction.rebase || preference?.disabled) return { ...doc, states }
+  // An explicit move replaces the old routing anchor. Rebase the edited
+  // tracks so they follow the visible junction rather than its old bend.
+  const transitions = doc.transitions.map((e) => {
+    const tracks = junction.rebase.get(e.id)
+    return tracks ? { ...e, tracks } : e
+  })
+  return { ...doc, states, transitions }
 }
 
 // Use the actual attachment, including centered automatic ports. Parallel
@@ -202,7 +210,7 @@ export function routeBranch(joint, edge, target, obstacles) {
 // The first runs of several wires may lie on the same line leaving the
 // primary dot. Only merge that common prefix, never a later crossing. Walk
 // each side from near to far, emitting one stem between consecutive turns.
-export function splitBranches(root, edges) {
+function splitBranches(root, edges) {
   const splits = []
   // Walk away from the common port in both cases. Restore the real
   // transition direction before computing labels and editing handles.
@@ -251,6 +259,104 @@ export function splitBranches(root, edges) {
   return splits
 }
 
+// A dragged leg can run backwards over its own stem. Its true meeting
+// point is the turn on that stem, not the original routing anchor. Only
+// inspect the immediately adjacent runs, never an unrelated crossing.
+export function resolveJunction(root, edges) {
+  const { incoming } = root
+  const trunk = incoming ? root.points.slice().reverse() : root.points
+  const anchor = trunk.at(-1),
+    previous = trunk.at(-2)
+  const axis = previous.x === anchor.x ? 'y' : 'x'
+  const cross = axis === 'x' ? 'y' : 'x'
+  const direction = Math.sign(previous[axis] - anchor[axis])
+  const length = Math.abs(previous[axis] - anchor[axis])
+  const bent = trunk.length > 2
+  // Leave room for the arrowhead or endpoint grip on a straight stem.
+  const limit = bent ? length : length - 12
+  const levels = new Map()
+  const rebase = new Map()
+  for (const edge of edges) {
+    const points = edge.points
+    const turn = points.at(incoming ? -2 : 1)
+    let distance = 0
+    if (points.length > 2 && turn[cross] === anchor[cross] && limit > 0) {
+      const delta = direction * (turn[axis] - anchor[axis])
+      // Protect the opposite state port on a short, two-segment leg.
+      if (delta > 1e-6 && (bent || delta <= limit || points.length > 3)) distance = Math.min(limit, delta)
+    }
+    if (!levels.has(distance)) levels.set(distance, [])
+    levels.get(distance).push(edge)
+  }
+  if (levels.size === 1 && levels.has(0)) return [root, ...splitBranches(root, edges)]
+
+  // Walk from the port outwards. The nearest turn owns the arrow, and
+  // every further turn with two or more remaining legs is a secondary dot.
+  const stops = [...levels.keys()].sort((a, b) => b - a)
+  const dots = []
+  const remaining = new Set(edges)
+  let last
+  for (const distance of stops) {
+    const group = levels.get(distance)
+    const point = { ...anchor, [axis]: anchor[axis] + direction * distance }
+    const single = remaining.size === 1
+    const end = single ? last : point
+    if (!last) {
+      const stem = distance === length ? trunk.slice(0, -1) : [...trunk.slice(0, -1), end]
+      dots.push({
+        ...root,
+        ...end,
+        dx: root.dx + end.x - anchor.x,
+        dy: root.dy + end.y - anchor.y,
+        manual: true,
+        routingRoot: root,
+        rebase,
+        ...describeStem(incoming ? stem.reverse() : stem),
+      })
+    } else if (!single) {
+      dots.push({
+        ...root,
+        ...point,
+        rootKey: root.key,
+        key: JSON.stringify([root.key, 'tap', group[0].id]),
+        edgeIds: [...remaining].map((e) => e.id),
+        ...stemPath(last, point, root.side, incoming),
+      })
+    }
+    for (const edge of group) {
+      remaining.delete(edge)
+      if (!distance && !single) continue
+      const outward = incoming ? edge.points.slice().reverse() : edge.points.slice()
+      edge.fullBranch ??= edge.points
+      if (distance) {
+        outward.shift()
+        if (bent && distance === length && outward[0][axis] !== point[axis]) {
+          // The leg continues past the last elbow. Keep the rest of that
+          // run private, since the stem turns towards the state here.
+          outward.unshift(point)
+        } else {
+          outward[0] = point
+          if (outward.length > 2) outward[1] = { ...outward[1], [axis]: point[axis] }
+          if (!single) edge[incoming ? 'slidingEnd' : 'slidingStart'] = true
+        }
+      }
+      if (single) outward.unshift(end)
+      const points = cleanPath(incoming ? outward.reverse() : outward)
+      if (points.length === 1) points.push(points[0])
+      Object.assign(edge, describeBranch(points, edge))
+      if (edge.tracks) {
+        const port = { x: dots[0].x, y: dots[0].y }
+        const full = incoming ? [...points, port] : [port, ...points]
+        const path = cleanPath(full)
+        if (path.length >= 2) rebase.set(edge.id, encodeTracks(path))
+      }
+    }
+    if (!single) dots.push(...splitBranches({ ...root, ...point }, group))
+    last = end
+  }
+  return dots
+}
+
 export function routeJunctions(groups, byId, edges, obstacles, gap) {
   const junctions = []
   const wires = new Map(edges.map((e) => [e.id, e]))
@@ -274,7 +380,7 @@ export function routeJunctions(groups, byId, edges, obstacles, gap) {
   }
   for (const joint of roots.values()) {
     const branches = joint.edgeIds.map((id) => wires.get(id))
-    junctions.push(joint, ...splitBranches(joint, branches))
+    junctions.push(...resolveJunction(joint, branches))
   }
   return junctions
 }
