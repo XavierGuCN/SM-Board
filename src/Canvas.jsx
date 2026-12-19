@@ -838,18 +838,20 @@ const Canvas = forwardRef(function Canvas(
     }
     if (g.type === 'drag') {
       if (g.moved) {
-        const { positions } = dragLayout(g, p, viewRef.current.z, e.altKey)
+        const drop = dragLayout(g, p, viewRef.current.z, e.altKey)
         // A short pull can snap straight back. Don't record an empty undo step.
-        if (g.origins.every((n) => positions.get(n.id).x === n.x && positions.get(n.id).y === n.y)) return
+        if (!drop.displaced) return
         if (g.kind === 'text') {
-          commit(moveText(doc, g.node, positions.get(g.node), graph.nodes))
+          commit(moveText(doc, g.node, drop.positions.get(g.node), graph.nodes))
         } else {
-          commit(
-            recordPositions(
-              doc,
-              graph.nodes.map((n) => (positions.has(n.id) ? { ...n, ...positions.get(n.id) } : n)),
-            ),
-          )
+          // Pointer-up can land beyond the last preview. Derive both position
+          // and style from the final snapped geometry, in a single undo step.
+          const { nodes, edges } = graphOf(doc, drop)
+          const transitions = doc.transitions.map((edge, i) => {
+            const { style } = edges[i]
+            return style === edge.style ? edge : { ...edge, style, tracks: undefined, bends: undefined }
+          })
+          commit(recordPositions({ ...doc, transitions }, nodes))
         }
         if (g.ids.length > 1 && g.ids !== g.previous) choose(selectIds(g.ids), false, true)
         fitted.current = false

@@ -431,10 +431,8 @@ export function placedNodes(doc, drag = null) {
 
 export function graphOf(doc, drag = null) {
   const nodes = placedNodes(doc, drag).filter((n) => !n.hidden)
-  const dividers = dividersOf(
-    nodes,
-    !!drag && nodes.some((n) => n.kind !== 'text' && drag.positions?.has(n.id)),
-  )
+  const movingStates = !!drag && nodes.some((n) => n.kind !== 'text' && drag.positions?.has(n.id))
+  const dividers = dividersOf(nodes, movingStates)
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const lookup = new Map(nodes.map((n) => [n.id, n]))
   const groups = []
@@ -460,7 +458,22 @@ export function graphOf(doc, drag = null) {
   const parallel = parallelGroups(doc)
   const priorities = doc.showPriorities === false ? null : transitionPriorities(doc)
   const lanes = { left: [], right: [] }
-  const edges = doc.transitions.map((e) => {
+  // Only re-evaluate wires whose endpoints move relative to each other.
+  // A rigid group move, a curve or a hand-routed path keeps its own geometry.
+  const follow = new Set()
+  const edges = doc.transitions.map((edge) => {
+    let e = edge
+    if (
+      movingStates &&
+      drag.displaced &&
+      drag.positions.has(edge.from) !== drag.positions.has(edge.to) &&
+      (edge.style === 'straight' || (edge.style === 'polyline' && !edge.tracks && !edge.bends))
+    ) {
+      follow.add(edge.id)
+      // Evaluate the actual projected ports, including automatic return lanes.
+      // Don't resurrect an inactive detour from a previously selected style.
+      e = { ...edge, style: 'polyline', tracks: undefined, bends: undefined }
+    }
     const group = parallel.get([e.from, e.to].sort().join('/'))
     const a = lookup.get(e.from),
       b = lookup.get(e.to)
@@ -484,8 +497,9 @@ export function graphOf(doc, drag = null) {
     const tw = text ? Math.ceil(Math.max(...lines.map((line) => measure(line, 13)))) + 17 : 0
     const labelHeight = 24 + Math.max(0, lines.length - 1) * 18
     const labelWidth = pw + tw
-    const automatic = routeEdge(e, a, b, obstacles, group.indexOf(e), group.length, lanes, labelWidth)
-    const result = edgePath(e, a, b, automatic, obstacles)
+    const automatic = routeEdge(e, a, b, obstacles, group.indexOf(edge), group.length, lanes, labelWidth)
+    const result = edgePath(e, a, b, automatic, obstacles, follow.has(e.id))
+    if (edge.style === 'straight' && result.canStraighten) e = edge
     return {
       ...e,
       ...result,
@@ -499,11 +513,13 @@ export function graphOf(doc, drag = null) {
       global: a.kind === 'text',
     }
   })
-  const routes = new Map(edges.map((e) => [e.id, e]))
-  const ports = sharedPorts(doc, nodes, (edge) => routes.get(edge.id))
+  const ports = sharedPorts({ transitions: edges }, nodes, (edge) => edge)
   const junctions = routeJunctions(ports, lookup, edges, obstacles, doc.verticalGap)
   // A shared branch must stay attached to its fork or merge when reset.
-  for (const e of edges) if (e.junctionKey || e.mergeKey) e.canStraighten = false
+  for (const e of edges) {
+    if (e.junctionKey || e.mergeKey) e.canStraighten = false
+    else if (e.canStraighten && follow.has(e.id)) e.style = 'straight'
+  }
   // Reserve the shared runs too, so even a tall condition on a short
   // drop cannot cover the common line or obscure the next turn.
   const occupied = [...nodes]

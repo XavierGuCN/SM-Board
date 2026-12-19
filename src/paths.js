@@ -246,7 +246,7 @@ function automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane, forc
   return linearPath(start, end, polyline(lead, tail, u, v, [a, b, ...blockers], margin), true)
 }
 
-export function edgePath(edge, a, b, automatic, obstacles = []) {
+export function edgePath(edge, a, b, automatic, obstacles = [], followPorts = false) {
   const fixedStart = edge.fromPort && edge.fromPort !== 'auto'
   const fixedEnd = edge.toPort && edge.toPort !== 'auto'
   const autoStart = automatic.startPort ?? sideOf(automatic.start, a)
@@ -274,9 +274,15 @@ export function edgePath(edge, a, b, automatic, obstacles = []) {
   const lead = outside(a, start, u)
   const tail = outside(b, end, v, 3)
   const generate = () => polyline(lead, tail, u, v, [a, b])
+  const canStraighten =
+    style === 'polyline' &&
+    !loop &&
+    aligned(start, end, u, v) &&
+    !obstacles.some((n) => n !== a && n !== b && crosses(start, end, n))
   let result
   const generatedPolyline = style === 'polyline' && !edge.tracks && !edge.bends && !loop
-  if (style === 'auto' || generatedPolyline) {
+  if (followPorts && canStraighten) result = linearPath(start, end, [], true)
+  else if (style === 'auto' || generatedPolyline) {
     const lane = fixedStart || fixedEnd ? null : automatic
     result = automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane, generatedPolyline)
   } else if (style === 'curve') {
@@ -321,10 +327,5 @@ export function edgePath(edge, a, b, automatic, obstacles = []) {
   } else {
     result = linearPath(start, end, [], true)
   }
-  const canStraighten =
-    style === 'polyline' &&
-    !loop &&
-    aligned(start, end, u, v) &&
-    !obstacles.some((n) => n !== a && n !== b && crosses(start, end, n))
   return { ...result, start, end, startPort, endPort, canStraighten }
 }

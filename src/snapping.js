@@ -96,7 +96,7 @@ export function dragLayout({ origins, fixed, p: origin, node }, point, zoom, byp
   const candidates = matches.map((match) => guideSet(match, dx, dy)).filter(Boolean)
   const active = candidates.filter((g) => g.lines.some((line) => line.active))
   const guides = active.length ? active : candidates.slice(0, 1)
-  return { positions, guides: guides.length ? guides : undefined }
+  return { positions, displaced: dx !== 0 || dy !== 0, guides: guides.length ? guides : undefined }
 }
 
 // Equal-size states align on all three guides. Show one value per direction,

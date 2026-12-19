@@ -161,8 +161,10 @@ function Shortcuts({ close }) {
           Each source has its own priority order, starting at P1.
         </p>
         <p>
-          Connections use right angles by default. Aligned endpoints connect directly when the path is clear.
-          Drag an endpoint to reconnect, a line segment to move it, or a control point to bend a curve.
+          As you drag a state, straight lines bend at right angles when their endpoints move out of alignment.
+          They straighten again when the endpoints line up and the path is clear. Curves and manually routed
+          lines keep their settings. Drag an endpoint to reconnect, a line segment to move it, or a control
+          point to bend a curve.
         </p>
         <p>
           Right-click a line or its condition to change the line style, restore automatic routing or delete the
