@@ -1125,6 +1125,7 @@ const Canvas = forwardRef(function Canvas(
         contextMenu.selection === selection &&
         (selection.kind === 'edge' ? (
           <TransitionMenu
+            canStraighten={selectedEdge?.canStraighten}
             at={contextMenu}
             close={closeMenu}
             doc={doc}

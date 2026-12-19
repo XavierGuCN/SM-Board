@@ -26,17 +26,17 @@ function SharedLine({ doc, ids, selected, choose }) {
   )
 }
 
-export function TransitionMenu({ at, close, doc, commit, remove, choose }) {
+export function TransitionMenu({ at, close, doc, commit, remove, choose, canStraighten }) {
   const item = doc.transitions.find((edge) => edge.id === at.selection.id)
   if (!item) return null
   function selectStyle(style) {
     close()
-    commit(changeLineStyle(doc, item, style))
+    commit(changeLineStyle(doc, item, style, canStraighten))
   }
   return (
     <CanvasMenu at={at} close={close} className="edge-menu" label="Transition">
       {at.edgeIds?.length > 1 && <SharedLine doc={doc} ids={at.edgeIds} selected={item.id} choose={choose} />}
-      <LineChoices item={item} menu onSelect={selectStyle} />
+      <LineChoices item={item} menu canStraighten={canStraighten} onSelect={selectStyle} />
       <hr />
       <button role="menuitem" onClick={() => selectStyle('auto')}>
         <RotateCcw size={16} />

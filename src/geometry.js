@@ -398,11 +398,14 @@ function portGroups(doc, nodes) {
   })
 }
 
-export function junctionsForEdge(doc, edgeId) {
+export function edgeDetails(doc, edgeId) {
   // The inspector and the canvas must agree after a leg slides past a
   // routing anchor. Keep disabled ports available for re-enabling too.
-  const { junctions, disabledJunctions } = graphOf(doc)
-  return [...junctions, ...disabledJunctions].filter((j) => !j.rootKey && j.edgeIds.includes(edgeId))
+  const { edges, junctions, disabledJunctions } = graphOf(doc)
+  return {
+    canStraighten: edges.find((e) => e.id === edgeId)?.canStraighten,
+    junctions: [...junctions, ...disabledJunctions].filter((j) => !j.rootKey && j.edgeIds.includes(edgeId)),
+  }
 }
 
 // Place annotations only after resolving the state rows and any in-progress
@@ -499,6 +502,8 @@ export function graphOf(doc, drag = null) {
   const routes = new Map(edges.map((e) => [e.id, e]))
   const ports = sharedPorts(doc, nodes, (edge) => routes.get(edge.id))
   const junctions = routeJunctions(ports, lookup, edges, obstacles, doc.verticalGap)
+  // A shared branch must stay attached to its fork or merge when reset.
+  for (const e of edges) if (e.junctionKey || e.mergeKey) e.canStraighten = false
   // Reserve the shared runs too, so even a tall condition on a short
   // drop cannot cover the common line or obscure the next turn.
   const occupied = [...nodes]

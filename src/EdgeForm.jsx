@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import { ArrowDownUp, Trash2 } from 'lucide-react'
 import { transitionPriorities, movePriority } from './priorities'
 import { changedEdge, reversePatch } from './editing'
-import { junctionsForEdge } from './geometry'
+import { edgeDetails } from './geometry'
 import { setJunction } from './junctions.js'
 import { LineChoices, changeLineStyle } from './LineChoices'
 
@@ -86,14 +86,14 @@ function JunctionFields({ junction, apply }) {
   )
 }
 
-function LineStyle({ item, patch, selectStyle }) {
+function LineStyle({ item, patch, selectStyle, canStraighten }) {
   const style = item.style || 'auto'
   const fixedPort = [item.fromPort, item.toPort].some((side) => side && side !== 'auto')
   return (
     <section className="form-group line-style">
       <div className="label">Line style</div>
       <div className="line-choices" role="group" aria-label="Line style">
-        <LineChoices item={item} onSelect={selectStyle} />
+        <LineChoices item={item} canStraighten={canStraighten} onSelect={selectStyle} />
       </div>
       {style === 'auto' && !fixedPort && (
         <label className="auto-route">
@@ -147,7 +147,7 @@ function LineStyle({ item, patch, selectStyle }) {
             <span>Drag a segment</span>
             <button
               className="text-btn"
-              disabled={!item.tracks && !item.bends}
+              disabled={!canStraighten && !item.tracks && !item.bends}
               onClick={() => selectStyle('polyline')}
             >
               Reset path
@@ -162,7 +162,7 @@ function LineStyle({ item, patch, selectStyle }) {
         <p className="edge-help">
           {item.from === item.to
             ? 'Self-loops wrap around the state.'
-            : 'If the line crosses a state, move an endpoint or switch to Polyline.'}
+            : 'Drag the midpoint to turn this line into a polyline.'}
         </p>
       )}
     </section>
@@ -172,7 +172,7 @@ function LineStyle({ item, patch, selectStyle }) {
 export default function EdgeForm({ doc, item, commit, remove, choose }) {
   const texts = (doc.texts ?? []).filter((t) => t.role !== 'note')
   const fromText = texts.find((t) => t.id === item.from)
-  const junctions = useMemo(() => junctionsForEdge(doc, item.id), [doc, item.id])
+  const { junctions, canStraighten } = useMemo(() => edgeDetails(doc, item.id), [doc, item.id])
   const priorities = transitionPriorities(doc)
   const priority = priorities.get(item.id)
   const { siblings, rank } = priority
@@ -206,7 +206,12 @@ export default function EdgeForm({ doc, item, commit, remove, choose }) {
           apply={(preference) => commit(setJunction(doc, junction, preference))}
         />
       ))}
-      <LineStyle item={item} patch={patch} selectStyle={(style) => commit(changeLineStyle(doc, item, style))} />
+      <LineStyle
+        item={item}
+        patch={patch}
+        canStraighten={canStraighten}
+        selectStyle={(style) => commit(changeLineStyle(doc, item, style, canStraighten))}
+      />
       <section className="form-group edge-ends">
         {['from', 'to'].map((key) => {
           const start = key === 'from'

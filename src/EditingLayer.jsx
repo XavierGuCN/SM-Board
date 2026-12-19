@@ -96,16 +96,20 @@ export function EdgeEditor({ edge: e, z }) {
   )
 }
 
-// The full stroke is draggable. The small bars only hint at its orientation.
+// A single run has a midpoint grip. Multi-segment paths use bars along each run.
 export function SegmentTargets({ edge, zoom, active }) {
   const scale = 1 / Math.max(zoom, 0.35)
+  const single = edge.segments.length === 1
   return edge.segments.map(({ x, y, length, axis }, i) => {
     const a = edge.points[i],
       b = edge.points[i + 1]
     const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
     const halfWidth = Math.min(6, length * zoom * 0.2)
-    const title =
-      axis === 'h' ? 'Drag the horizontal segment up or down' : 'Drag the vertical segment left or right'
+    const title = single
+      ? 'Drag to bend the line'
+      : axis === 'h'
+        ? 'Drag the horizontal segment up or down'
+        : 'Drag the vertical segment left or right'
     return (
       <g
         key={i}
@@ -127,20 +131,30 @@ export function SegmentTargets({ edge, zoom, active }) {
           fill="var(--ink)"
           fillOpacity="0"
         />
-        {active && length * zoom >= 17 && (
-          <rect
-            transform={'scale(' + scale + ')'}
-            x={-halfWidth}
-            y="-2.5"
-            width={halfWidth * 2}
-            height="5"
-            rx="2"
-            fill="var(--panel)"
-            stroke="var(--ink)"
-            strokeWidth="1.45"
-            pointerEvents="none"
-          />
-        )}
+        {active &&
+          length * zoom >= 17 &&
+          (single ? (
+            <circle
+              className="line-midpoint"
+              r={4.75 * scale}
+              fill="var(--ink)"
+              stroke="var(--canvas)"
+              strokeWidth={1.4 * scale}
+            />
+          ) : (
+            <rect
+              transform={'scale(' + scale + ')'}
+              x={-halfWidth}
+              y="-2.5"
+              width={halfWidth * 2}
+              height="5"
+              rx="2"
+              fill="var(--panel)"
+              stroke="var(--ink)"
+              strokeWidth="1.45"
+              pointerEvents="none"
+            />
+          ))}
       </g>
     )
   })

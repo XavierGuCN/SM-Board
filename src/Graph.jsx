@@ -346,12 +346,20 @@ function labelPoint(edge, nodes, zoom) {
   const w = edge.labelWidth / 2
   const h = edge.labelHeight / 2
   const { x, y } = edge.mid
-  const offsets = [
-    { x: 0, y: 0 },
-    { x: 0, y: -h - 4 - r },
-    { x: 0, y: h + 4 + r },
+  // Prefer the side of a vertical run so the label never covers its midpoint.
+  const side = [
     { x: w + r + 5, y: 0 },
     { x: -w - r - 5, y: 0 },
+  ]
+  const above = [
+    { x: 0, y: -h - 4 - r },
+    { x: 0, y: h + 4 + r },
+  ]
+  const vertical = edge.segments.length === 1 && edge.segments[0].axis === 'v'
+  const offsets = [
+    { x: 0, y: 0 },
+    ...(vertical ? side : above),
+    ...(vertical ? above : side),
     { x: w + r + 5, y: -h - 4 - r },
     { x: -w - r - 5, y: h + 4 + r },
     { x: w + r + 5, y: h + 4 + r },

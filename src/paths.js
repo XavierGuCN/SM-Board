@@ -198,15 +198,22 @@ function curvedPath(start, end, handles) {
   }
 }
 
-// A clear pair of facing ports needs either a single run or two bends.
-// Keep the line automatic until the user explicitly moves a segment.
-function automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane) {
-  const chord = sub(end, start)
-  const facing = a !== b && dot(u, v) === -1 && dot(chord, u) > 0
-  const aligned = facing && Math.abs(dot(chord, tangent(u))) < 0.25
+// Use the actual ports, including custom offsets and the projected points on
+// non-rectangular states. The centers of the two states may not line up.
+function facing(start, end, u, v) {
+  return dot(u, v) === -1 && dot(sub(end, start), u) > 0
+}
+function aligned(start, end, u, v) {
+  return facing(start, end, u, v) && Math.abs(dot(sub(end, start), tangent(u))) < 0.25
+}
+
+// An explicit choice of Polyline can still request bends. Both it and Auto
+// must route around intervening states when a manual detour is removed.
+function automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane, forceBends) {
+  const opposed = a !== b && facing(start, end, u, v)
   let via = lane?.via
-  if (aligned) via = []
-  else if (!via && facing && dot(sub(tail, lead), u) > 0) {
+  if (!forceBends && a !== b && aligned(start, end, u, v)) via = []
+  else if (!forceBends && !via && opposed && dot(sub(tail, lead), u) > 0) {
     const mid = mix(lead, tail)
     via = u.x
       ? [
@@ -234,7 +241,7 @@ function automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane) {
   for (const n of blockers) {
     const radius = (u.x ? n.w : n.h) / 2
     const gap = Math.min(dot(sub(n, lead), u), dot(sub(n, tail), v)) - radius
-    if (facing) margin = Math.min(margin, Math.max(0, gap / 2))
+    if (opposed) margin = Math.min(margin, Math.max(0, gap / 2))
   }
   return linearPath(start, end, polyline(lead, tail, u, v, [a, b, ...blockers], margin), true)
 }
@@ -268,9 +275,10 @@ export function edgePath(edge, a, b, automatic, obstacles = []) {
   const tail = outside(b, end, v, 3)
   const generate = () => polyline(lead, tail, u, v, [a, b])
   let result
-  if (style === 'auto') {
+  const generatedPolyline = style === 'polyline' && !edge.tracks && !edge.bends && !loop
+  if (style === 'auto' || generatedPolyline) {
     const lane = fixedStart || fixedEnd ? null : automatic
-    result = automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane)
+    result = automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane, generatedPolyline)
   } else if (style === 'curve') {
     const manual = edge.controls?.length === 2
     const controls = manual
@@ -311,7 +319,12 @@ export function edgePath(edge, a, b, automatic, obstacles = []) {
     }
     result = linearPath(start, end, vertices, editable)
   } else {
-    result = linearPath(start, end, [], false)
+    result = linearPath(start, end, [], true)
   }
-  return { ...result, start, end, startPort, endPort }
+  const canStraighten =
+    style === 'polyline' &&
+    !loop &&
+    aligned(start, end, u, v) &&
+    !obstacles.some((n) => n !== a && n !== b && crosses(start, end, n))
+  return { ...result, start, end, startPort, endPort, canStraighten }
 }

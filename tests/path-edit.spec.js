@@ -142,7 +142,11 @@ test('拖动折线中段只沿垂直于该段的方向移动，点击不增点�
   await button(page, 'Redo')
   await expect(line).toHaveAttribute('d', edited)
   await button(page, 'Reset path')
-  await expect(line).toHaveAttribute('d', original)
+  expect(await vertices(line)).toEqual([before[0], before.at(-1)])
+  await expect(page.getByRole('button', { name: 'Straight', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await button(page, 'Undo')
   await expect(line).toHaveAttribute('d', edited)
   await page.reload()
@@ -195,6 +199,10 @@ test('未选中时可直接拖动标签下的线段，贴齐合并后还能再�
   await expect(line).toHaveAttribute('d', /^M[^LCQ]+L[^LCQ]+$/)
   const flat = await vertices(line)
   expect(flat).toEqual([before[0], before.at(-1)])
+  await expect(page.getByRole('button', { name: 'Straight', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await slide(page, line, 0, -68, 0, 0.5)
   const detour = await vertices(line)
   expect(detour).toHaveLength(6)

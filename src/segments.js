@@ -137,6 +137,8 @@ export function segmentPatch(edge, i, dx, dy, zoom) {
     ...path.slice(index + 2),
   ])
   if (next.length < 2 || (edge.from === edge.to && next.length < 4)) return null
+  // Snapping a detour back onto the direct run is the drag equivalent of Reset path.
+  if (next.length === 2 && edge.canStraighten) return { style: 'straight', tracks: undefined, bends: undefined }
   // A secondary junction only trims the displayed line. Store tracks
   // relative to the primary dot so edits survive a reflow or a removed sibling.
   const full = edge.fullBranch ? clean([edge.fullBranch[0], ...next, edge.fullBranch.at(-1)]) : next

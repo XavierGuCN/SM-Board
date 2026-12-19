@@ -15,13 +15,13 @@ const curveDefaults = { controls: undefined, curvature: undefined }
 // Switching between explicit styles retains their individual edits. Choosing
 // the active style again resets just that style. Auto clears all manual routes.
 // Connection points and shared junction positions are independent of line style.
-export function changeLineStyle(doc, item, style) {
+export function changeLineStyle(doc, item, style, canStraighten) {
   let patch
   if (style === 'auto') {
     patch = { ...pathDefaults, ...curveDefaults, style: undefined }
     if (item.route && item.route !== 'auto') patch.route = 'auto'
   } else if (style !== item.style) patch = { style }
-  else if (style === 'polyline') patch = pathDefaults
+  else if (style === 'polyline') patch = canStraighten ? { ...pathDefaults, style: 'straight' } : pathDefaults
   else if (style === 'curve') patch = curveDefaults
   else return doc
 
@@ -29,13 +29,13 @@ export function changeLineStyle(doc, item, style) {
   return changedEdge(doc, item.id, patch)
 }
 
-export function LineChoices({ item, onSelect, menu = false }) {
+export function LineChoices({ item, onSelect, canStraighten, menu = false }) {
   const active = item.style ?? 'auto'
   return styles.map(([id, name, d]) => {
     if (menu && id === 'auto') return null
     const selected = active === id
     let reset
-    if (selected && id === 'polyline' && (item.tracks || item.bends)) reset = 'Reset path'
+    if (selected && id === 'polyline' && (canStraighten || item.tracks || item.bends)) reset = 'Reset path'
     if (selected && id === 'curve' && (item.controls || item.curvature !== undefined)) reset = 'Reset curve'
     return (
       <button
