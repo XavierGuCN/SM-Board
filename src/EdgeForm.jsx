@@ -82,7 +82,9 @@ function JunctionFields({ junction, apply }) {
       )}
       <p className="edge-help">
         {edgeIds.length} branches
-        {disabled ? ' start at this port.' : '. Drag the dot or set offsets from the start port.'}
+        {disabled
+          ? ' start at this port.'
+          : '. Drag the dot to a state to add a transition, or to empty space to move it.'}
       </p>
     </section>
   )

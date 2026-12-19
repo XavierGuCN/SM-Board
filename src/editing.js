@@ -24,9 +24,11 @@ export const changedEdge = (doc, id, patch) => ({
   transitions: doc.transitions.map((e) => (e.id === id ? { ...e, ...patch } : e)),
 })
 export const pointAt = anchor
-export function nodeAt(nodes, p, z) {
+export function nodeAt(nodes, p, z, includeNotes = false) {
   const pad = clamp(10 / z, 5, 22)
-  return nodes.findLast((n) => n.role !== 'note' && hitOutline(n, p, pad))
+  return nodes.findLast((n) =>
+    n.role === 'note' ? includeNotes && hitOutline(n, p, 0) : hitOutline(n, p, pad),
+  )
 }
 export function attachment(node, p, z, force = false, preferred) {
   if (shaped(node)) {

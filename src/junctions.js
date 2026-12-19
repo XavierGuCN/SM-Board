@@ -132,6 +132,19 @@ export function junctionPosition(group, nodes, gap = defaultVerticalGap) {
   return { ...group, manual, dx, dy, start, end, ...end, ...stemPath(start, end, side) }
 }
 
+// The drawing preview and the saved branch use the same landing rule.
+export function routeBranch(joint, edge, target, obstacles) {
+  const axis = vertical(joint.side) ? 'y' : 'x'
+  const endSide = opposite[joint.side]
+  // A downward fork lands on the top of cards below it unless a different
+  // target port was explicitly chosen.
+  if ((!edge.toPort || edge.toPort === 'auto') && sign(joint.side) * (target[endSide] - joint[axis]) > 0) {
+    edge.endPort = endSide
+    edge.end = anchor(target, endSide, 0.5, 3)
+  }
+  return branchPath(joint, edge, obstacles)
+}
+
 export function routeJunctions(groups, byId, edges, obstacles, gap) {
   const junctions = []
   const wires = new Map(edges.map((e) => [e.id, e]))
@@ -139,18 +152,9 @@ export function routeJunctions(groups, byId, edges, obstacles, gap) {
     if (group.disabled) continue
     const joint = junctionPosition(group, byId, gap)
     junctions.push(joint)
-    const axis = vertical(joint.side) ? 'y' : 'x'
-    const endSide = opposite[joint.side]
     for (const id of joint.edgeIds) {
       const edge = wires.get(id)
-      const target = byId.get(edge.to)
-      // A shared downward fan should land on the top edge of every card
-      // below it, unless the user explicitly chose a different end port.
-      if ((!edge.toPort || edge.toPort === 'auto') && sign(joint.side) * (target[endSide] - joint[axis]) > 0) {
-        edge.endPort = endSide
-        edge.end = anchor(target, endSide, 0.5, 3)
-      }
-      Object.assign(edge, branchPath(joint, edge, obstacles), { junctionKey: joint.key })
+      Object.assign(edge, routeBranch(joint, edge, byId.get(edge.to), obstacles), { junctionKey: joint.key })
     }
   }
   return junctions

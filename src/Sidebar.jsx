@@ -699,6 +699,8 @@ export default function Sidebar(props) {
       const field = document.getElementById(inspector.field)
       field?.focus()
       field?.select()
+      if (inspector.field === 'edge-label')
+        field?.closest('.edge-details')?.scrollIntoView({ block: 'nearest' })
     }
   }, [focusKey])
   return (

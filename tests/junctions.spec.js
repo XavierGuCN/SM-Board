@@ -7,7 +7,7 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 const dot = (page) => page.locator('svg.drawing circle.junction-dot')
 const option = (page) => page.getByRole('checkbox', { name: 'Shared junction', exact: true })
 
-async function openFork(page, { second = {}, horizontal = false } = {}) {
+async function openFork(page, { second = {}, horizontal = false, fourth = false, fromRatio, texts = [] } = {}) {
   const positions = horizontal
     ? [
         [0, 0],
@@ -19,9 +19,11 @@ async function openFork(page, { second = {}, horizontal = false } = {}) {
         [0, 120],
         [360, 120],
       ]
+  if (fourth) positions.push(horizontal ? [346, -150] : [-360, 120])
   const doc = {
     ...blank(),
     initial: 's1',
+    texts,
     signals: [{ id: 'out', name: 'out', width: 1, description: '', defaultValue: '0' }],
     states: positions.map(([x, y], i) => ({
       id: 's' + (i + 1),
@@ -38,6 +40,7 @@ async function openFork(page, { second = {}, horizontal = false } = {}) {
       from: 's1',
       to,
       fromPort: horizontal ? 'right' : 'bottom',
+      fromRatio,
       toPort: horizontal ? 'left' : 'top',
       label: 'cond_' + i,
       ...(i === 1 && second),
@@ -48,7 +51,7 @@ async function openFork(page, { second = {}, horizontal = false } = {}) {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(project))
   }, doc)
   await page.goto('/')
-  await expect(page.locator('svg.drawing [data-state]')).toHaveCount(3)
+  await expect(page.locator('svg.drawing [data-state]')).toHaveCount(positions.length)
 }
 
 // Read diagram coordinates so that fitting, zooming and panning do not affect the measurements.
@@ -91,14 +94,25 @@ async function checkFork(page, gap) {
   }
 }
 
-async function dragBy(page, locator, dx, dy) {
+async function beginDrag(page, locator) {
   const { x, y, width, height } = await locator.boundingBox()
   const cx = x + width / 2,
     cy = y + height / 2
   await page.mouse.move(cx, cy)
   await page.mouse.down()
+  return { cx, cy }
+}
+
+async function dragBy(page, locator, dx, dy) {
+  const { cx, cy } = await beginDrag(page, locator)
   await page.mouse.move(cx + dx, cy + dy, { steps: 6 })
   await page.mouse.up()
+}
+
+async function pullBranch(page, target, { x = 0.5, y = 0.5 } = {}) {
+  const end = await page.locator(target).boundingBox()
+  await beginDrag(page, dot(page))
+  await page.mouse.move(end.x + x * end.width, end.y + y * end.height, { steps: 6 })
 }
 
 test('A shared source has one stem and two independent conditions, including after a gap change', async ({
@@ -266,4 +280,96 @@ test('An automatically aligned exit can share a port with a dragged polyline, wi
   await expect(dot(page)).toHaveCount(0)
   await click(page, 'Auto')
   await checkFork(page, 70)
+})
+
+test('Dragging a manually positioned junction onto S4 extends S1 with P3 in one undo step', async ({
+  page,
+}) => {
+  await openFork(page, { fourth: true, fromRatio: 0.35 })
+  await dragBy(page, dot(page), 18, 10)
+  const stem = page.locator('path.junction-stem')
+  const original = await stem.getAttribute('d')
+  const priorities = page.locator('svg.drawing .edge-priority')
+  await pullBranch(page, '[data-state=s4] .node-base', { x: 0.25, y: 0 })
+  const preview = page.locator('svg.drawing .branch-preview')
+  await expect(preview).toBeVisible()
+  await expect(page.locator('.mode-tip')).toContainText('S1 → S4 · P3')
+  await expect(priorities).toHaveText(['P1', 'P2'])
+  await expect(stem).toHaveAttribute('d', original)
+  const path = await preview.getAttribute('d')
+  await page.mouse.up()
+  await expect(preview).toHaveCount(0)
+  await expect(priorities).toHaveText(['P1', 'P2', 'P3'])
+  await expect(page.locator('svg.drawing .edge-line').last()).toHaveAttribute('d', path)
+  await expect(stem).toHaveAttribute('d', original)
+  await expect(option(page)).toBeChecked()
+  const field = (name) => page.getByLabel(name, { exact: true })
+  await expect(field('Source state')).toHaveValue('s1')
+  await expect(field('Target state')).toHaveValue('s4')
+  await expect(field('Start side')).toHaveValue('bottom')
+  await expect(field('Start offset')).toHaveValue('35')
+  await expect(field('End side')).toHaveValue('top')
+  await expect(field('End offset')).toHaveValue('25')
+  await expect(field('Transition condition')).toHaveValue('')
+  await expect(field('Transition condition')).toBeFocused()
+  await click(page, 'Undo')
+  await expect(priorities).toHaveText(['P1', 'P2'])
+  await expect(stem).toHaveAttribute('d', original)
+  await click(page, 'Redo')
+  await page.reload()
+  await expect(priorities).toHaveText(['P1', 'P2', 'P3'])
+  await expect(stem).toHaveAttribute('d', original)
+  const joint = await dot(page).evaluate((el) => [el.cx.baseVal.value, el.cy.baseVal.value])
+  const starts = await page.locator('svg.drawing .edge-line').evaluateAll((lines) =>
+    lines.map((line) => {
+      const p = line.getPointAtLength(0)
+      return [p.x, p.y]
+    }),
+  )
+  expect(starts).toEqual([joint, joint, joint])
+  await click(page, 'Transition table')
+  await expect(page.locator('tr[data-from=s1] td')).toHaveText(['—', '✓', '✓', '✓'])
+  await expect(page.locator('td[data-to=s4]')).toHaveText(['✓', '', '', '—'])
+})
+
+test('Add transition accepts a right-side junction as the source and a state body as the target', async ({
+  page,
+}) => {
+  await openFork(page, { fourth: true, horizontal: true })
+  await click(page, 'Add transition (T)')
+  await dot(page).click()
+  await page.locator('[data-state=s4]').click()
+  await expect(page.locator('svg.drawing .edge-priority')).toHaveText(['P1', 'P2', 'P3'])
+  await expect(option(page)).toBeChecked()
+  await expect(page.getByLabel('Start side', { exact: true })).toHaveValue('right')
+  await expect(page.getByLabel('End side', { exact: true })).toHaveValue('auto')
+  await expect(page.getByRole('button', { name: 'Select (V)', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
+test('Cancelling a branch or releasing on text, a global condition or the source leaves the junction intact', async ({
+  page,
+}) => {
+  await openFork(page, {
+    fourth: true,
+    texts: [
+      { id: 'g', role: 'global', text: 'condition', x: 360, y: 0, anchor: null },
+      { id: 'n', role: 'note', text: 'note', x: -360, y: 0, anchor: null },
+    ],
+  })
+  await pullBranch(page, '[data-state=s4] .node-base')
+  await expect(page.locator('.branch-preview')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.branch-preview, .mode-tip')).toHaveCount(0)
+  await page.mouse.up()
+  for (const target of ['[data-text=g]', '[data-text=n]', '[data-state=s1] .node-base']) {
+    await pullBranch(page, target)
+    await expect(page.locator('.branch-preview')).toHaveCount(0)
+    await page.mouse.up()
+    await expect(page.locator('svg.drawing .edge-line')).toHaveCount(2)
+    expect(await offsets(page)).toEqual({ dx: 0, dy: 35 })
+  }
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled()
 })

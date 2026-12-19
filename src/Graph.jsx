@@ -434,6 +434,8 @@ export function Drawing({
   zoom = 1,
   connecting = false,
   from = '',
+  branchTarget,
+  drawingBranch = false,
   interactive = true,
   showFlow = false,
   tones = live,
@@ -599,7 +601,9 @@ export function Drawing({
           >
             {interactive && (
               <>
-                <title>Drag to move the junction · Double-click to reset</title>
+                <title>
+                  Drag to a state to add a transition · Drag to empty space to move · Double-click to reset
+                </title>
                 <circle cx={j.x} cy={j.y} r={Math.min(18, 11 / zoom)} fill="transparent" />
                 <circle
                   className="junction-halo"
@@ -632,7 +636,7 @@ export function Drawing({
             n={n}
             active={from === n.id || (selection?.kind === 'text' && selection.id === n.id)}
             interactive={interactive}
-            connecting={connecting}
+            connecting={connecting && !drawingBranch}
             tones={tones}
           />
         ) : (
@@ -643,7 +647,7 @@ export function Drawing({
             tones={tones}
             selected={selectedStates.has(n.id)}
             inScope={activeCondition && includesSource(activeSources, n.id)}
-            source={from === n.id}
+            source={from === n.id || branchTarget === n.id}
             connecting={connecting}
             interactive={interactive}
           />

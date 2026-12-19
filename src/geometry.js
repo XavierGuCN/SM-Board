@@ -1,6 +1,12 @@
-import { sharedPorts, reserveJunctionSpace, routeJunctions, junctionPosition } from './junctions.js'
+import {
+  sharedPorts,
+  reserveJunctionSpace,
+  routeBranch,
+  routeJunctions,
+  junctionPosition,
+} from './junctions.js'
 import { sourceLabel } from './conditionSources.js'
-import { routeAnchor } from './outline.js'
+import { anchor, routeAnchor } from './outline.js'
 import { outlineSize } from './shapes.js'
 import { edgePath } from './paths.js'
 import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.js'
@@ -338,6 +344,22 @@ export function prepareFrames(doc) {
         nodes.filter((n) => n.kind !== 'text'),
       )
     : next
+}
+
+// Preview only the new wire. Reflowing the diagram while hovering could
+// move the destination away from the pointer before the user releases it.
+export function previewBranch(nodes, joint, target, { port, ratio }) {
+  const obstacles = nodes.filter((n) => n.role !== 'note')
+  const edge = { to: target.id, toPort: port }
+  if (port === 'auto') {
+    const source = nodes.find((n) => n.id === joint.from)
+    const { end, endPort } = routeEdge(edge, source, target, obstacles, 0, 1, { left: [], right: [] }, 0)
+    Object.assign(edge, { end, endPort })
+  } else {
+    edge.endPort = port
+    edge.end = anchor(target, port, ratio, 3)
+  }
+  return routeBranch(joint, edge, target, obstacles).path
 }
 
 function parallelGroups(doc) {

@@ -271,7 +271,10 @@
   }
 }
 
-.mode-select [data-junction] {
+.mode-select .junction {
+  cursor: crosshair;
+}
+.mode-select path[data-junction] {
   cursor: move;
 }
 .junction-halo {

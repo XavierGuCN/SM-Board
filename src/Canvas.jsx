@@ -26,7 +26,7 @@ import {
   CircleHelp,
 } from 'lucide-react'
 import { clamp, makeState, uid } from './model'
-import { graphOf, layoutStates } from './geometry'
+import { graphOf, layoutStates, previewBranch } from './geometry'
 import { setJunction } from './junctions.js'
 import { recordPositions } from './reflow'
 import { moveText } from './annotations'
@@ -294,6 +294,7 @@ const Canvas = forwardRef(function Canvas(
           g.v = viewRef.current
           g.p = p
         } else if (g.type === 'link') setGhost((prev) => prev && { ...prev, ...p })
+        else if (g.type === 'junction') updateJunction(g, p)
       }
     }
     const key = (e) => {
@@ -407,7 +408,12 @@ const Canvas = forwardRef(function Canvas(
     if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy }, fitted.current)
   }, [graph, drag])
   useEffect(() => {
-    if (from && !graph.nodes.some((s) => s.id === from)) changeMode('select')
+    const key = sourcePort.current.junctionKey
+    if (
+      from &&
+      (!graph.nodes.some((s) => s.id === from) || (key && !graph.junctions.some((j) => j.key === key)))
+    )
+      changeMode('select')
   }, [doc, from])
   function local(e) {
     const r = host.current.getBoundingClientRect(),
@@ -455,7 +461,19 @@ const Canvas = forwardRef(function Canvas(
       move({ ...v, x: v.x + dx, y: v.y + dy })
     })
   }
+  function beginLink(node, source) {
+    setFrom(node)
+    sourcePort.current = source
+    setMode('connect')
+    choose(null)
+  }
   function connect(a, b, src = {}, dst = {}) {
+    // A junction is only a routing aid. Its new wire belongs to the original
+    // state and port, and cannot become a self-loop or a global condition.
+    if (src.junctionKey && (a === b || !doc.states.some((s) => s.id === b))) {
+      notify('Choose a different state as the branch target.')
+      return
+    }
     if (doc.texts.some((t) => t.role === 'note' && (t.id === a || t.id === b))) {
       notify('To connect a condition to a state, use Global condition.')
       return
@@ -508,6 +526,19 @@ const Canvas = forwardRef(function Canvas(
     }
     return { dx, dy }
   }
+  function updateJunction(g, p) {
+    const offset = junctionOffset(g, p)
+    if (!g.source) {
+      // Pulling the shared stem always previews a move of the whole fork.
+      setPreview({ junction: g.junction, id: g.id, data: offset })
+      return
+    }
+    // Keep the existing wires still while drawing from the dot. A hollow
+    // circle shows where the junction would land on a drop in open space.
+    const start = g.junction.start
+    const movePoint = !g.linkOnly && { x: start.x + offset.dx, y: start.y + offset.dy }
+    setGhost({ from: g.junction.from, ...g.source, ...p, movePoint })
+  }
   function pointerDown(e) {
     if (e.button > 1) return
     const p = local(e)
@@ -529,15 +560,21 @@ const Canvas = forwardRef(function Canvas(
       setPreview(null)
       return
     }
-    const key = e.target.closest('[data-junction]')?.dataset.junction
-    if (key && !space && mode === 'select' && e.button === 0) {
+    const hit = e.target.closest('[data-junction]')
+    const key = hit?.dataset.junction
+    if (key && !space && (mode === 'select' || mode === 'connect') && e.button === 0) {
       const junction = graph.junctions.find((j) => j.key === key)
       if (junction) {
         const id =
           selection?.kind === 'edge' && junction.edgeIds.includes(selection.id)
             ? selection.id
             : junction.edgeIds[0]
-        gesture.current = { type: 'junction', p, junction, id }
+        const linkOnly = mode === 'connect'
+        const source =
+          linkOnly || hit.classList.contains('junction')
+            ? { port: junction.side, ratio: junction.ratio, junctionKey: key }
+            : null
+        gesture.current = { type: 'junction', p, junction, id, source, linkOnly }
         lastHit.current = gesture.current
         return
       }
@@ -643,7 +680,7 @@ const Canvas = forwardRef(function Canvas(
     g.moved = true
     setHoverId(null)
     if (g.type === 'junction') {
-      setPreview({ junction: g.junction, id: g.id, data: junctionOffset(g, p) })
+      updateJunction(g, p)
       return
     }
     if (g.type === 'link') setGhost({ from: from || g.node, ...(from ? sourcePort.current : g.source), ...p })
@@ -672,7 +709,13 @@ const Canvas = forwardRef(function Canvas(
     setPreview(null)
     if (!g || e.type === 'pointercancel') return
     if (g.type === 'junction') {
-      if (g.moved) {
+      const dest = g.moved && g.source && nodeAt(graph.nodes, p, viewRef.current.z, true)
+      if (dest) {
+        connect(g.junction.from, dest.id, g.source, attachment(dest, p, viewRef.current.z))
+      } else if (g.linkOnly) {
+        if (!g.moved) beginLink(g.junction.from, g.source)
+        else changeMode('select')
+      } else if (g.moved) {
         const offset = junctionOffset(g, p)
         if (offset.dx !== g.junction.dx || offset.dy !== g.junction.dy)
           commit(setJunction(doc, g.junction, offset))
@@ -744,7 +787,11 @@ const Canvas = forwardRef(function Canvas(
       else choose(selectIds(g.members))
     }
     if (g.type === 'note-link') {
-      notify('To connect a condition to a state, use Global condition.')
+      notify(
+        sourcePort.current.junctionKey
+          ? 'Choose a state as the branch target.'
+          : 'To connect a condition to a state, use Global condition.',
+      )
       return
     }
     if (g.type === 'link') {
@@ -758,12 +805,7 @@ const Canvas = forwardRef(function Canvas(
           from ? sourcePort.current : g.source,
           g.moved ? attachment(dest, p, viewRef.current.z) : g.source,
         )
-      else if (!g.moved) {
-        setFrom(g.node)
-        sourcePort.current = g.source
-        setMode('connect')
-        choose(null)
-      }
+      else if (!g.moved) beginLink(g.node, g.source)
     }
     if (g.type === 'place') {
       if (g.node) notify('Click an empty area of the canvas.')
@@ -784,7 +826,19 @@ const Canvas = forwardRef(function Canvas(
     }
   }
   const origin = ghost && graph.nodes.find((n) => n.id === ghost.from)
-  const originPoint = origin ? pointAt(origin, ghost.port, ghost.ratio) : ghost?.pin
+  const joint = ghost?.junctionKey && graph.junctions.find((j) => j.key === ghost.junctionKey)
+  const over = joint && nodeAt(graph.nodes, ghost, view.z, true)
+  const target = over && over.kind !== 'text' && over.id !== joint.from ? over : null
+  const originPoint = joint || (origin ? pointAt(origin, ghost.port, ghost.ratio) : ghost?.pin)
+  const movePoint = !over && ghost?.movePoint
+  const branchPath = target && previewBranch(graph.nodes, joint, target, attachment(target, ghost, view.z))
+  const branchTip = target
+    ? `Add ${origin.code} → ${target.code} · P${1 + graph.edges.filter((e) => e.from === joint.from).length}`
+    : over
+      ? 'Choose a different state'
+      : movePoint
+        ? 'Drop on a state to connect or on empty space to move'
+        : null
   const marquee = rect
     ? selectIds([
         ...(gesture.current?.modifier ? idsOf(selection) : []),
@@ -803,6 +857,24 @@ const Canvas = forwardRef(function Canvas(
     bounds.top * view.z + view.y < 0 ||
     bounds.bottom * view.z + view.y > size.current.h
   const activeMode = space ? 'pan' : mode
+  function modeHint() {
+    if (branchTip) return branchTip
+    if (mode === 'text') return 'Click to place a text box'
+    if (mode === 'global')
+      return pendingSources.length
+        ? `${pendingSources.length} ${pendingSources.length === 1 ? 'source' : 'sources'} · Click to place the condition`
+        : 'Place the condition, then choose sources and a target'
+    if (mode === 'add') return 'Click to place a state'
+    if (mode !== 'connect') return null
+    if (!from)
+      return graph.junctions.length
+        ? 'Choose a state, junction or global condition'
+        : 'Choose a state or global condition'
+    return sourcePort.current.junctionKey || doc.texts.some((t) => t.id === from)
+      ? 'Choose the target state'
+      : 'Choose a target or click the source again for a self-loop'
+  }
+  const hint = modeHint()
   const tool = (id, title, icon, label) => (
     <button
       type="button"
@@ -861,7 +933,9 @@ const Canvas = forwardRef(function Canvas(
               selection={marquee}
               zoom={view.z}
               connecting={mode === 'connect' || !!ghost}
-              from={from}
+              from={joint?.from || from}
+              branchTarget={target?.id}
+              drawingBranch={!!joint || !!sourcePort.current.junctionKey}
             />
             {hoverNode && <QuickArrows node={hoverNode} arrows={arrows} add={quickAdd} />}
             {measurement && <GapLabel measurement={measurement} />}
@@ -881,15 +955,30 @@ const Canvas = forwardRef(function Canvas(
                 pointerEvents="none"
               />
             )}
-            {originPoint && !ghost.attached && (
+            {originPoint && !ghost.attached && (!over || target) && (
               <path
                 pointerEvents="none"
                 fill="none"
-                d={`M${originPoint.x} ${originPoint.y} L${ghost.x} ${ghost.y}`}
+                className={joint ? 'branch-preview' : undefined}
+                d={
+                  branchPath ||
+                  `M${originPoint.x} ${originPoint.y} L${(movePoint || ghost).x} ${(movePoint || ghost).y}`
+                }
                 stroke="var(--ink)"
                 strokeWidth="2"
                 strokeDasharray="6 4"
-                markerEnd="url(#tip1)"
+                markerEnd={movePoint ? undefined : 'url(#tip1)'}
+              />
+            )}
+            {movePoint && (
+              <circle
+                pointerEvents="none"
+                cx={movePoint.x}
+                cy={movePoint.y}
+                r={4.5 / view.z}
+                fill="var(--canvas)"
+                stroke="var(--ink)"
+                strokeWidth={1.5 / view.z}
               />
             )}
           </g>
@@ -941,24 +1030,14 @@ const Canvas = forwardRef(function Canvas(
           <PanelRightOpen size={18} />
         </button>
       )}
-      {(mode === 'add' || mode === 'text' || mode === 'global' || mode === 'connect') && (
+      {hint && (
         <div className="mode-tip">
-          {mode === 'text'
-            ? 'Click to place a text box'
-            : mode === 'global'
-              ? pendingSources.length
-                ? `${pendingSources.length} ${pendingSources.length === 1 ? 'source' : 'sources'} · Click to place the condition`
-                : 'Place the condition, then choose sources and a target'
-              : mode === 'add'
-                ? 'Click to place a state'
-                : !from
-                  ? 'Choose a state or global condition'
-                  : doc.texts.some((t) => t.id === from)
-                    ? 'Choose the target state'
-                    : 'Choose a target or click the source again for a self-loop'}
-          <button onClick={cancel} aria-label="Cancel">
-            <X size={15} />
-          </button>
+          {hint}
+          {mode === 'connect' || !branchTip ? (
+            <button onClick={cancel} aria-label="Cancel">
+              <X size={15} />
+            </button>
+          ) : null}
         </div>
       )}
       {!graph.nodes.length && mode !== 'add' && mode !== 'text' && mode !== 'global' && (
