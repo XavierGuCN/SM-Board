@@ -3,6 +3,39 @@ import { AlignLeft, AlignCenter, AlignRight, Bold, CornerDownLeft, Trash2 } from
 import { AnchorFields } from './AnchorFields'
 import { editRemark, setRemarkMode } from './annotations.js'
 
+export function NoteField({ kind, item, onChange, editNote, children }) {
+  const state = kind === 'state'
+  const id = state ? 'note' : 'transition-note'
+  const label = state ? 'State note' : 'Transition note'
+  return (
+    <>
+      <div className="label-row">
+        <label className="label" htmlFor={id}>
+          {label}
+        </label>
+        <button
+          className="text-btn push"
+          aria-label={'Open ' + label.toLowerCase() + ' editor'}
+          title="Open note editor"
+          onClick={() => editNote({ kind, id: item.id, field: 'note' })}
+        >
+          Edit
+        </button>
+        {children}
+      </div>
+      <textarea
+        id={id}
+        className="field"
+        placeholder="Enter a note…"
+        value={item.note ?? ''}
+        onChange={(e) => onChange(e.target.value)}
+        rows={3}
+        maxLength={32768}
+      />
+    </>
+  )
+}
+
 function PixelField({ label, value, min, max, onChange }) {
   const [draft, setDraft] = useState(null)
   function change(raw) {
@@ -141,13 +174,13 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
         <button
           className="remove-btn"
           onClick={() => {
-            commit(setRemarkMode(doc, owner.id, 'inline'))
+            commit(setRemarkMode(doc, owner.id, 'hover'))
             choose({ kind: 'state', id: owner.id })
             locate(owner.id)
           }}
         >
           <CornerDownLeft size={15} />
-          Move note inside state
+          Show note on hover
         </button>
       ) : (
         <button className="remove-btn" onClick={remove}>

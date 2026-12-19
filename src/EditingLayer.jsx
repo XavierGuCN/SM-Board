@@ -1,5 +1,6 @@
 import React from 'react'
 import { fitText, mono, sans } from './geometry'
+import { Lines } from './RichSvg'
 import { idsOf } from './editing'
 
 // Draw the group outline behind transitions so crossing lines and their labels
@@ -36,9 +37,16 @@ export function Frames({ groups, selection, tones, interactive }) {
             <rect width={g.w} height="34" fill="transparent" />
           </>
         )}
-        <text x="17" y="24" fontWeight="600" fontSize="14" fill={color}>
-          {fitText(g.name, g.w - 108, 14, sans)}
-        </text>
+        <Lines
+          data-field="name"
+          rich={g.rich?.name}
+          lines={[fitText(g.name, g.w - 108, 14, sans)]}
+          x="17"
+          y="24"
+          fontWeight="500"
+          fontSize="14"
+          fill={color}
+        />
         <text x={g.w - 16} y="24" textAnchor="end" fontSize="12" fill={color}>
           {g.ids.length} states
         </text>

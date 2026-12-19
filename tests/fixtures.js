@@ -2,7 +2,8 @@ import { blank, defaultShape, defaultVerticalGap, neutralColor } from '../src/mo
 
 // Geometry and editing tests need a stable mix of rows, branches and output widths.
 // No test data is imported by the app.
-const step = 155 + defaultVerticalGap
+// Header, two output rows and padding. Hover notes do not increase the state height.
+const step = 50 + 2 * 28 + 14 + defaultVerticalGap
 const signals = Array.from({ length: 8 }, (_, i) => ({
   id: 'sig_' + i,
   name: 'sig_' + i,

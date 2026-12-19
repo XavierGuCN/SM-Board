@@ -4,6 +4,7 @@ import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
 import { includesSource, sourceSet } from './conditionSources.js'
 import { mono, sans, fitText } from './geometry'
+import { Lines, RichBox } from './RichSvg'
 import { download } from './files'
 import { renderToStaticMarkup } from 'react-dom/server'
 
@@ -36,28 +37,13 @@ function titleColor(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > Math.sqrt(0.0525) - 0.05 ? '#000000' : '#ffffff'
 }
 
-function Lines({ lines, x, y, ...attrs }) {
-  return (
-    <text {...attrs} x={x} y={y} xmlSpace="preserve">
-      {lines.length === 1
-        ? lines[0]
-        : lines.map((line, i) => (
-            <tspan key={i} x={x} y={y + i * 18}>
-              {line}
-            </tspan>
-          ))}
-    </text>
-  )
-}
-
 function NodeBox({ n, selected, reference, inScope, interactive, connecting, source, tones, index }) {
-  const { contentW: w, contentH: h, notes, tint } = n
+  const { contentW: w, contentH: h, tint } = n
   const insetX = (n.w - w) / 2,
     insetY = (n.h - h) / 2
   const clip = 'sf-node-' + index
   const titleX = n.shape === 'rounded' || n.shape === 'rect' ? 0 : Math.max(0, (w - n.titleWidth) / 2)
   const strong = selected || source
-  const signalY = 50 + (notes.length ? notes.length * 20 + 15 : 0)
   const color = strong ? tones.ink : tones.nodeLine
   return (
     <g
@@ -71,11 +57,6 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
       role={interactive ? 'button' : undefined}
       aria-label={n.code + ' ' + n.name}
     >
-      <title>
-        {[n.code + ' · ' + n.name, ...notes, ...n.outputs.map((sig) => sig.name + ' = ' + sig.value)].join(
-          '\n',
-        )}
-      </title>
       {inScope && (
         <Outline
           node={n}
@@ -148,19 +129,29 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
       )}
       <g transform={`translate(${insetX} ${insetY})`}>
         <g transform={`translate(${titleX} 0)`} fontFamily={mono} fill={tint ? titleColor(tint) : tones.ink}>
-          <text className="state-code" x="16" y="30.5" fontSize="15.5" fontWeight="600" opacity=".76">
-            {fitText(n.code, n.codeWidth, 15.5)}
-          </text>
+          <Lines
+            data-field="code"
+            rich={n.rich?.code}
+            lines={[fitText(n.code, n.codeWidth, 15.5)]}
+            className="state-code"
+            x="16"
+            y="30.5"
+            fontSize="15.5"
+            fontWeight="500"
+            opacity=".76"
+          />
           <path d={`M${26 + n.codeWidth} 16v17`} stroke={tint ? titleColor(tint) : tones.ink} opacity=".24" />
-          <text className="state-name" x={37 + n.codeWidth} y="30.5" fontSize="16" fontWeight="700">
-            {fitText(n.name, w - 53 - n.codeWidth, 16)}
-          </text>
+          <Lines
+            data-field="name"
+            rich={n.rich?.name}
+            lines={[fitText(n.name, w - 53 - n.codeWidth, 16)]}
+            className="state-name"
+            x={37 + n.codeWidth}
+            y="30.5"
+            fontSize="16"
+            fontWeight="500"
+          />
         </g>
-        {notes.map((s, i) => (
-          <text key={i} x={16} y={73 + i * 20} fill={tones.soft} fontSize="13" xmlSpace="preserve">
-            {s}
-          </text>
-        ))}
         {n.outputs.map((sig) => {
           const value = sig.value,
             high = value === '1'
@@ -170,11 +161,20 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
             <g
               key={sig.id}
               className="output"
-              transform={`translate(0,${signalY + 4 + sig.y})`}
+              data-signal={sig.id}
+              transform={`translate(0,${54 + sig.y})`}
               fontFamily={mono}
             >
               <title>{sig.name + ' = ' + value}</title>
-              <Lines lines={sig.names} x={16} y={15.5} fontSize={13.5} fill={tones.text} />
+              <Lines
+                data-field="name"
+                rich={sig.rich?.name}
+                lines={sig.names}
+                x={16}
+                y={15.5}
+                fontSize={13.5}
+                fill={tones.text}
+              />
               <rect
                 x={w - vw - 16}
                 y=".5"
@@ -184,11 +184,13 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
                 fill={high ? tones.accent : tones.valueFill}
               />
               <Lines
+                data-field="value"
+                rich={n.rich?.['value:' + sig.id]}
                 lines={sig.lines}
                 x={multi ? w - vw - 9 : w - vw / 2 - 16}
                 y={15.5}
                 fontSize={13}
-                fontWeight={multi ? 500 : 600}
+                fontWeight="500"
                 textAnchor={multi ? 'start' : 'middle'}
                 fill={high ? tones['on-accent'] : tones.text}
               />
@@ -256,22 +258,29 @@ function NoteBox({ n, active, interactive, tones }) {
           pointerEvents="none"
         />
       )}
-      {(n.text || interactive) &&
-        n.lines.map((line, i) => (
-          <text
-            key={i}
-            x={x}
-            y={padding + (i + 0.5) * lineHeight + fontSize * 0.34}
-            textAnchor={anchor}
-            fontSize={fontSize}
-            fontWeight={n.bold ? 600 : 400}
-            fontFamily={sans}
-            xmlSpace="preserve"
-            fill={n.text ? tones.ink : tones.soft}
-          >
-            {line}
-          </text>
-        ))}
+      {n.richLayout ? (
+        <RichBox n={n} tones={tones} />
+      ) : (
+        (n.text || interactive) && (
+          <g data-field="text">
+            {n.lines.map((line, i) => (
+              <text
+                key={i}
+                x={x}
+                y={padding + (i + 0.5) * lineHeight + fontSize * 0.34}
+                textAnchor={anchor}
+                fontSize={fontSize}
+                fontWeight={n.bold ? 600 : 400}
+                fontFamily={sans}
+                xmlSpace="preserve"
+                fill={n.text ? tones.ink : tones.soft}
+              >
+                {line}
+              </text>
+            ))}
+          </g>
+        )
+      )}
     </g>
   )
 }
@@ -313,19 +322,34 @@ function GlobalBox({ n, active, interactive, connecting, tones }) {
       <text x="16" y="25" fontSize="12" fontWeight="500" fill={tones.soft}>
         Global condition
       </text>
-      {n.lines.map((line, i) => (
-        <text
-          key={i}
-          x="16"
-          y={51 + i * 21}
-          fontSize="14"
-          fill={n.text ? tones.ink : tones.soft}
-          fontFamily={mono}
-          xmlSpace="preserve"
-        >
-          {line}
-        </text>
-      ))}
+      <g data-field="text">
+        {n.rich?.text && n.text ? (
+          <Lines
+            lines={n.lines}
+            rich={n.rich.text}
+            x={16}
+            y={51}
+            step={21}
+            fontSize={14}
+            fill={tones.ink}
+            fontFamily={mono}
+          />
+        ) : (
+          n.lines.map((line, i) => (
+            <text
+              key={i}
+              x="16"
+              y={51 + i * 21}
+              fontSize="14"
+              fill={n.text ? tones.ink : tones.soft}
+              fontFamily={mono}
+              xmlSpace="preserve"
+            >
+              {line}
+            </text>
+          ))
+        )}
+      </g>
       <Lines
         className="condition-sources"
         x={n.w - 16}
@@ -517,7 +541,6 @@ export function Drawing({
               role={interactive ? 'button' : undefined}
               aria-label={[e.priority, e.text].filter(Boolean).join(' ') || 'Transition'}
             >
-              {!!e.labelWidth && <title>{[e.priority, e.text && e.label].filter(Boolean).join(' ')}</title>}
               {cutout && <LabelCutout id={cutout} graph={graph} edge={e} label={label} />}
               <g clipPath={cutout ? 'url(#' + cutout + ')' : undefined}>
                 <path
@@ -588,6 +611,8 @@ export function Drawing({
                   )}
                   {e.text && (
                     <Lines
+                      data-field="label"
+                      rich={e.rich?.label}
                       lines={e.lines}
                       className="edge-condition"
                       x={e.lines.length === 1 ? e.pw / 2 : e.pw - e.labelWidth / 2 + 8.5}

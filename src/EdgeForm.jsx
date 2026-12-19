@@ -5,6 +5,7 @@ import { changedEdge, reversePatch } from './editing'
 import { edgeDetails } from './geometry'
 import { setJunction } from './junctions.js'
 import { LineChoices, changeLineStyle } from './LineChoices'
+import { NoteField } from './NoteForm'
 
 const ports = { auto: 'Auto', top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' }
 const routes = {
@@ -169,7 +170,7 @@ function LineStyle({ item, patch, selectStyle, canStraighten }) {
   )
 }
 
-export default function EdgeForm({ doc, item, commit, remove, choose, selection }) {
+export default function EdgeForm({ doc, item, commit, remove, choose, selection, editNote }) {
   const texts = (doc.texts ?? []).filter((t) => t.role !== 'note')
   const fromText = texts.find((t) => t.id === item.from)
   const { junctions, canStraighten } = useMemo(() => edgeDetails(doc, item.id), [doc, item.id])
@@ -211,6 +212,7 @@ export default function EdgeForm({ doc, item, commit, remove, choose, selection 
         </select>
       </label>
       {fromText && <p className="edge-help">Global conditions share one priority order. G1 is highest.</p>}
+      <NoteField kind="edge" item={item} editNote={editNote} onChange={(note) => patch({ note }, 'note')} />
     </section>
   )
   return (

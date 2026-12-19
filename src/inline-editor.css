@@ -1,0 +1,189 @@
+.canvas .editing-field,
+.canvas .note-box:has(.editing-field) .note-base {
+  opacity: 0;
+}
+.inline-editor {
+  position: absolute;
+  transform-origin: left top;
+  z-index: 12;
+  color: var(--ink);
+  user-select: text;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-synthesis: weight style;
+  cursor: text;
+  --inline-max: 420px;
+}
+.field-editor {
+  padding: 4px 5px;
+}
+.field-editor:not(.editing-source) {
+  color: var(--field-color, var(--ink));
+  background: transparent;
+  box-shadow: none;
+}
+.field-editor .tiptap::selection,
+.field-editor .tiptap *::selection {
+  color: HighlightText;
+  background: Highlight;
+}
+.workspace:has(.inline-editor) .node .port,
+.workspace:has(.inline-editor) .note-box .note-selection {
+  opacity: 0;
+}
+.workspace:has(.inline-editor) .node:hover > .node-base {
+  stroke-width: 1.25;
+}
+.main > .workspace.expanded-edit ~ .text-inspector.sidebar {
+  position: absolute;
+  inset: 0 0 0 auto;
+  box-shadow: var(--shadow);
+}
+.main > .workspace.expanded-edit.inspector-left ~ .text-inspector.sidebar {
+  inset: 0 auto 0 0;
+  border-right: 1px solid var(--line);
+}
+
+.code-field {
+  font-family: var(--code);
+}
+.formatted-text {
+  font-synthesis: weight style;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+.inline-body {
+  overflow: auto;
+  scrollbar-width: thin;
+  max-height: var(--inline-max);
+}
+.inline-body .tiptap {
+  outline: none;
+  cursor: text;
+  min-height: 1.4em;
+  line-height: inherit;
+}
+.code-field .inline-body {
+  line-height: 1.4;
+}
+.formatted-text p {
+  min-height: 1.4em;
+}
+.formatted-text :is(h1, h2, h3) {
+  color: inherit;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.45;
+}
+.formatted-text h1 {
+  font-size: 1.6em;
+}
+.formatted-text h2 {
+  font-size: 1.35em;
+}
+.formatted-text h3 {
+  font-size: 1.15em;
+}
+.formatted-text blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--muted);
+}
+.formatted-text :is(ul, ol) {
+  padding-left: 1.6em;
+  margin: 0;
+}
+.formatted-text :is(pre, code) {
+  font-family: var(--code);
+  white-space: pre-wrap;
+  background: var(--raised);
+  border-radius: 3px;
+  margin: 0;
+}
+.formatted-text :is(sup, sub) {
+  font-size: 0.75em;
+  line-height: 0;
+}
+.inline-editor textarea {
+  width: 100%;
+  min-height: 100px;
+  height: min(var(--inline-max), 220px);
+  display: block;
+  padding: 6px;
+  border: 0;
+  resize: vertical;
+  border-radius: 4px;
+  outline: 0;
+  font: 13px/1.55 var(--code);
+  background: var(--input);
+}
+.inline-error {
+  background: var(--panel);
+  font:
+    12px/1.4 system-ui,
+    sans-serif;
+  color: #c84742;
+  padding: 6px;
+  max-width: 255px;
+}
+:root[data-theme='dark'] .inline-error {
+  color: #ff9494;
+}
+.comment-editor {
+  background: var(--panel);
+  padding: 8px 12px 12px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  cursor: default;
+}
+.comment-editor header,
+.comment-editor footer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.comment-editor header {
+  margin-bottom: 7px;
+}
+.comment-editor header strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.comment-editor header button {
+  margin-left: auto;
+  margin-right: -6px;
+}
+.comment-editor footer {
+  margin-top: 10px;
+}
+.comment-editor .inline-body,
+.comment-editor textarea {
+  padding: 9px 10px;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.comment-editor :is(.inline-body, textarea):focus-within {
+  border-color: var(--focus);
+}
+.comment-editor .tiptap {
+  min-height: 76px;
+}
+.comment-editor .save-note {
+  margin-left: auto;
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 6px 11px;
+  font-weight: 500;
+}
+.comment-editor .save-note:hover {
+  background: var(--accentHover);
+}
+.comment-editor .delete-note:hover {
+  color: #de5252;
+}

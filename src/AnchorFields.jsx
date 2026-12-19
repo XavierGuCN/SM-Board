@@ -4,14 +4,14 @@ import { setRemarkMode, setTextAnchor } from './annotations.js'
 import './anchors.css'
 
 const modes = [
-  ['inline', 'Inline'],
+  ['hover', 'Hover'],
   ['anchored', 'Anchored'],
   ['free', 'Free'],
 ]
 
 export function AnchorFields({ doc, item, commit, remark = false, choose, locate }) {
   const box = remark ? doc.texts.find((t) => t.noteFor === item.id) : item
-  const mode = !box ? 'inline' : box.anchor ? 'anchored' : 'free'
+  const mode = !box ? 'hover' : box.anchor ? 'anchored' : 'free'
   const label = remark ? 'Note position' : 'Position'
 
   function change(next) {
@@ -39,7 +39,7 @@ export function AnchorFields({ doc, item, commit, remark = false, choose, locate
       </div>
       <div className="note-border anchor-modes" role="group" aria-label={label}>
         {modes.map(([key, name]) =>
-          key === 'inline' && !remark ? null : (
+          key === 'hover' && !remark ? null : (
             <button
               key={key}
               aria-pressed={mode === key}
@@ -68,7 +68,11 @@ export function AnchorFields({ doc, item, commit, remark = false, choose, locate
           </select>
         </label>
       )}
-      {mode !== 'inline' && (
+      {mode === 'hover' ? (
+        <p className="helper text-connect-hint">
+          Hover over the state to read its note. Click the note icon to edit.
+        </p>
+      ) : (
         <p className="helper text-connect-hint">
           {!doc.states.length
             ? 'Add a state to use it as an anchor.'

@@ -14,7 +14,19 @@ async function open(page, states, extra = {}) {
   const project = {
     ...blank(),
     initial: 'ref',
-    states: states.map(([id, x, y, note = ''], i) => ({ id, x, y, note, name: id, code: 'S' + i, values: {} })),
+    // A multiline output gives the reference state extra height without changing the dragged state.
+    signals: [{ id: 'out', name: 'out', width: 1, description: '', defaultValue: '0' }],
+    visible: ['out'],
+    states: states.map(([id, x, y, value], i) => ({
+      id,
+      x,
+      y,
+      name: id,
+      code: 'S' + i,
+      note: '',
+      values: { out: value || '0' },
+      hiddenSignals: value ? [] : ['out'],
+    })),
     ...extra,
   }
   await page.addInitScript((doc) => {

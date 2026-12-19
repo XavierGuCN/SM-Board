@@ -1,6 +1,7 @@
 import { defaultVerticalGap, maxVerticalGap, neutralColor, priorityModes, stateCodeError } from './model.js'
 import { priorityMode } from './priorities.js'
 import { shapeNames } from './shapes.js'
+import { readRich } from './richData.js'
 
 // Build a fresh document from known fields. Imported IDs become object keys in the editor.
 function check(ok, message) {
@@ -239,19 +240,21 @@ export function parseProject(rawString) {
       Number.isInteger(s.width) && s.width >= 1 && s.width <= 64,
       field + ' bit width must be an integer from 1 to 64.',
     )
-    return {
+    const item = {
       name: name(s.name, field + ' name'),
       color: color(s.color, field),
       width: s.width,
       description: text(s.description, field + ' description', 32768),
       defaultValue: text(s.defaultValue, field + ' default value'),
     }
+    return readRich(s, item, ['name'], field)
   })
   const signalIds = new Set(signals.map((s) => s.id))
   if (Array.isArray(input.states)) {
     check(input.states.length * signals.length <= 500000, 'The output table is too large.')
   }
   const codes = new Set()
+  const stateFields = ['code', 'name', 'note', ...signals.map((s) => 'value:' + s.id)]
   const states = items(input.states, 'State', (s, field) => {
     let code
     if (s.code !== undefined) {
@@ -275,7 +278,7 @@ export function parseProject(rawString) {
         ? text(source[signal.id], field + ' output values')
         : signal.defaultValue
     }
-    return {
+    const item = {
       code,
       ...(s.manualCode === true ? { manualCode: true } : {}),
       // Old files omitted the shape for a rounded rectangle.
@@ -293,6 +296,7 @@ export function parseProject(rawString) {
       hiddenSignals: references(s.hiddenSignals ?? [], signalIds, field + ' hidden signals'),
       values,
     }
+    return readRich(s, item, stateFields, field)
   })
   // Reserve explicit codes before filling gaps in older and partially migrated projects.
   let fallback = states.length
@@ -316,7 +320,8 @@ export function parseProject(rawString) {
         check(!grouped.has(key), field + ' contains a state that already belongs to another group.')
         grouped.add(key)
       }
-      return { name: name(group.name, field + ' name', 80), ids }
+      const item = { name: name(group.name, field + ' name', 80), ids }
+      return readRich(group, item, ['name'], field)
     },
     { uniqueNames: false },
   )
@@ -324,7 +329,7 @@ export function parseProject(rawString) {
   const byState = new Map(states.map((s) => [s.id, s]))
   const texts = items(textItems, 'Text box', (box, field) => {
     check(!stateIds.has(box.id), field + ' uses the same internal ID as a state.')
-    const item = textBox(box, field)
+    const item = readRich(box, textBox(box, field), ['text'], field)
     // Keep dynamic rules independent of the state order in this snapshot.
     // Legacy conditions without a rule or a list apply to all states.
     if (box.sourceMode !== undefined) {
@@ -343,7 +348,10 @@ export function parseProject(rawString) {
       )
       withRemark.add(box.noteFor)
       item.noteFor = box.noteFor
-      item.text = byState.get(box.noteFor).note
+      const owner = byState.get(box.noteFor)
+      item.text = owner.note
+      if (owner.rich?.note) item.rich = { text: owner.rich.note }
+      else delete item.rich
     }
     if (box.anchor === null) item.anchor = null
     else if (box.anchor !== undefined) {
@@ -366,13 +374,15 @@ export function parseProject(rawString) {
       field + ' must start at an existing state or global condition.',
     )
     check(stateIds.has(t.to), field + ' must end at an existing state.')
-    return {
+    const item = {
       from: t.from,
       to: t.to,
       label: text(t.label, field + ' condition'),
+      ...(t.note === undefined ? {} : { note: text(t.note, field + ' note', 32768) }),
       ...(t.route === undefined ? {} : { route: text(t.route, field + ' path') }),
       ...transitionShape(t, field),
     }
+    return readRich(t, item, ['label', 'note'], field)
   })
   check(states.length ? stateIds.has(input.initial) : input.initial === '', 'Invalid initial state.')
   const { visible = [...signalIds], showNotes = true, hiddenNotes = [] } = input

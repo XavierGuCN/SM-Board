@@ -15,9 +15,8 @@ import { pinAt, pinnedPoint, nearestState } from './anchors.js'
 import { clamp, defaultShape, defaultVerticalGap } from './model.js'
 import { canvasPriorities } from './priorities.js'
 import { placeLabels, globalBadges } from './labels.js'
-export const mono = '"SFMono-Regular", Consolas, "Liberation Mono", monospace'
-export const sans =
-  'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
+import { mono, sans, layoutRichBox } from './richLayout.js'
+export { mono, sans }
 const ctx = document.createElement('canvas').getContext('2d')
 const measure = (s, size, font = mono) => {
   ctx.font = size + 'px ' + font
@@ -70,21 +69,24 @@ function noteRect(box) {
   const fontSize = box.fontSize ?? 16
   const w = box.width ?? 224
   const lineHeight = Math.ceil(fontSize * 1.45)
-  const lines = []
-  ctx.font = (box.bold ? '600 ' : '400 ') + fontSize + 'px ' + sans
   const padding = 12
-  for (const paragraph of (box.text || 'Double-click to edit').split('\n')) {
-    let line = ''
-    for (const ch of paragraph) {
-      if (line && ctx.measureText(line + ch).width > w - 2 * padding) {
-        lines.push(line)
-        line = ''
+  const lines = []
+  const richLayout = box.text && box.rich?.text ? layoutRichBox(ctx, box, w - 2 * padding, fontSize) : null
+  if (!richLayout) {
+    ctx.font = (box.bold ? '600 ' : '400 ') + fontSize + 'px ' + sans
+    for (const paragraph of (box.text || 'Double-click to edit').split('\n')) {
+      let line = ''
+      for (const ch of paragraph) {
+        if (line && ctx.measureText(line + ch).width > w - 2 * padding) {
+          lines.push(line)
+          line = ''
+        }
+        line += ch
       }
-      line += ch
+      lines.push(line)
     }
-    lines.push(line)
   }
-  const h = lines.length * lineHeight + padding * 2
+  const h = (richLayout?.height ?? lines.length * lineHeight) + padding * 2
   return {
     ...box,
     kind: 'text',
@@ -93,6 +95,7 @@ function noteRect(box) {
     fontSize,
     padding,
     lines,
+    richLayout,
     lineHeight,
     left: box.x - w / 2,
     right: box.x + w / 2,
@@ -104,7 +107,6 @@ function noteRect(box) {
 export function nodeRects(doc) {
   const signals = doc.signals.filter((s) => doc.visible.includes(s.id))
   const signalWidth = Math.max(0, ...signals.map((s) => measure(s.name, 13.5)))
-  const outside = new Set(doc.texts?.map((t) => t.noteFor))
   const states = doc.states.map((s) => {
     const initial = doc.initial === s.id
     const outputs = signals
@@ -120,10 +122,6 @@ export function nodeRects(doc) {
       ),
     )
     const codeWidth = Math.min(Math.ceil(measure(s.code, 16)) + 3, Math.floor((contentW - 48) * 0.48))
-    const notes =
-      s.note && !outside.has(s.id) && doc.showNotes && !doc.hiddenNotes.includes(s.id)
-        ? wrap(s.note, contentW - 32, 13, sans)
-        : []
     let outputHeight = 0
     for (const output of outputs) {
       const binary = output.value === '1' || output.value === '0'
@@ -134,7 +132,7 @@ export function nodeRects(doc) {
       output.chipHeight = 21 + (output.lines.length - 1) * 18
       outputHeight += 28 + (Math.max(output.lines.length, output.names.length) - 1) * 18
     }
-    const contentH = 50 + (notes.length ? notes.length * 20 + 15 : 0) + (outputs.length ? outputHeight + 14 : 0)
+    const contentH = 50 + (outputs.length ? outputHeight + 14 : 0)
     const titleWidth = codeWidth + 53 + Math.ceil(measure(s.name, 16))
     const compactCircle = contentH === 50 && (s.shape === 'circle' || s.shape === 'doubleCircle')
     const outline = outlineSize(
@@ -149,7 +147,6 @@ export function nodeRects(doc) {
       titleWidth,
       initial,
       outputs,
-      notes,
       codeWidth,
       left: s.x - w / 2,
       right: s.x + w / 2,

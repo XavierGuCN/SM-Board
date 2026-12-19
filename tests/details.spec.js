@@ -30,11 +30,14 @@ test('可编辑单个状态的备注和输出，单独隐藏备注，设为初�
   await expect(node(page, 'n0')).not.toHaveAttribute('data-initial', 'true')
   await expect(node(page, 'n2').locator('text', { hasText: '保持' })).toBeVisible()
   await clickButton(page, 'Toggle note')
-  await expect(node(page, 'n2').locator('text', { hasText: '更新备注' })).toHaveCount(0)
-  await expect(node(page, 'n0').locator('text', { hasText: '备注 0' })).toBeVisible()
+  const marker = page.locator('[data-comment-state=n2]')
+  await expect(marker).toHaveCount(0)
+  await expect(page.locator('[data-comment-state=n0]')).toBeVisible()
   await clickButton(page, 'Back to display settings')
   await clickButton(page, 'Show note for S2')
-  await expect(node(page, 'n2').locator('text', { hasText: '更新备注' })).toBeVisible()
+  await expect(marker).toBeVisible()
+  await marker.hover()
+  await expect(page.getByRole('tooltip')).toContainText('更新备注')
   const priorities = page.locator(
     ':is([data-edge=e3], [data-edge=e4], [data-edge=e6], [data-edge=e7], [data-edge=e10]) .edge-priority',
   )
@@ -47,7 +50,8 @@ test('可编辑单个状态的备注和输出，单独隐藏备注，设为初�
   await expect(page.locator('.edge text')).toHaveCount(0)
   await page.reload()
   await expect(page.locator('.edge text')).toHaveCount(0)
-  await expect(node(page, 'n2').locator('text', { hasText: '备注的第二行' })).toBeVisible()
+  await marker.hover()
+  await expect(page.getByRole('tooltip')).toContainText('备注的第二行')
 })
 test('导出 SVG、PNG、CSV、JSON 并在新项目中重新导入', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'sig_6' }).click()
@@ -114,12 +118,16 @@ test('支持端口拖动连接，点击同一状态创建自循环，删除撤�
   await expect(node(page, 'n2')).toBeVisible()
   await expect(page.locator('.edge-condition', { hasText: 'hold' })).toBeVisible()
 })
-test('双击已有状态聚焦编号输入框，不会添加重叠的状态', async ({ page }) => {
-  await node(page, 'n2').dblclick()
+test('双击状态编号和转移条件直接在画布编辑，不会添加重叠的状态', async ({ page }) => {
+  const editor = page.locator('.inline-editor [contenteditable=true]')
+  await node(page, 'n2').locator('.state-code').dblclick()
   await expect(page.locator('.node')).toHaveCount(8)
-  await expect(page.getByLabel('State ID', { exact: true })).toBeFocused()
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText('S2')
+  await page.keyboard.press('Escape')
   await page.locator('.edge[data-edge=e1] .edge-condition').dblclick()
-  await expect(page.getByLabel('Transition condition', { exact: true })).toBeFocused()
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText('cond_1')
   await expect(page.locator('.node')).toHaveCount(8)
 })
 test('支持仅对一个状态切换信号，显示设置可恢复全图显示', async ({ page }) => {

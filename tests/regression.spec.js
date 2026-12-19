@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 
 test('画布可独立显示备注及任意组合的输出信号', async ({ page }) => {
   const notes = page.getByRole('switch', { name: 'Show notes' })
-  const firstNote = drawingText(page, '备注 0')
+  const firstNote = page.locator('[data-comment-state=n0]')
   await expect(firstNote).toBeVisible()
   await expect(drawingText(page, 'sig_0')).toHaveCount(8)
   await expect(drawingText(page, 'sig_2')).toHaveCount(0)

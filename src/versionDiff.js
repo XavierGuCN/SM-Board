@@ -86,7 +86,7 @@ function settings({ doc, ref }) {
     'Initial state': ref(doc.initial),
     'Vertical gap': px(doc.verticalGap ?? defaultVerticalGap),
     'Layout order': doc.useStateOrder ? 'State list' : 'Transition paths',
-    'State notes': onOff(doc.showNotes !== false),
+    'Show notes': onOff(doc.showNotes !== false),
     'Transition condition': onOff(doc.showLabels !== false),
     'Condition background': onOff(doc.labelBackground !== false),
     'Condition border': onOff(doc.labelBorder === true),
@@ -95,13 +95,67 @@ function settings({ doc, ref }) {
   }
 }
 
+// Plain text already has its own field. Describe the positions and styles
+// separately so changing just a span or a list still appears in a diff.
+function formatting(doc) {
+  if (!doc) return
+  const rows = []
+  let line = 0,
+    column = 0
+  const names = {
+    heading: 'Heading',
+    orderedList: 'Numbered list',
+    bulletList: 'Bulleted list',
+    blockquote: 'Quote',
+    codeBlock: 'Code block',
+  }
+  function visit({ type, attrs = {}, marks, text, content = [] }, parents = []) {
+    if (type === 'text') {
+      const start = column + 1
+      const lines = text.split('\n')
+      line += lines.length - 1
+      column = (lines.length > 1 ? 0 : column) + Array.from(lines.at(-1)).length
+      if (!marks?.length) return
+      const styles = marks.flatMap((mark) => {
+        if (mark.type !== 'textStyle') return mark.type[0].toUpperCase() + mark.type.slice(1)
+        const { color, backgroundColor, fontSize, fontFamily } = mark.attrs ?? {}
+        return [color, backgroundColor && 'Background ' + backgroundColor, fontSize, fontFamily].filter(Boolean)
+      })
+      if (styles.length) rows.push('Line ' + line + ' · ' + start + '–' + column + ' · ' + styles.join(', '))
+      return
+    }
+    const style = [
+      ...parents,
+      names[type],
+      attrs.level,
+      attrs.type,
+      attrs.language,
+      attrs.textAlign,
+      attrs.indent && 'Indent ' + attrs.indent,
+    ].filter(Boolean)
+    if (['paragraph', 'heading', 'codeBlock', 'hardBreak'].includes(type)) {
+      line++
+      column = 0
+      if (style.length) rows.push('Line ' + line + ' · ' + style.join(' '))
+    }
+    content.forEach((child, i) =>
+      visit(child, type === 'orderedList' ? [...style, (attrs.start ?? 1) + i + '.'] : style),
+    )
+  }
+  visit(doc)
+  return rows.join('\n') || undefined
+}
+
 function stateFields(s, ctx, other, extra) {
   const fields = {
     'State ID': s.code,
+    'State ID formatting': formatting(s.rich?.code),
     'State name': s.name,
+    'State name formatting': formatting(s.rich?.name),
     'State order': ctx.stateOrder.get(s.id),
     Numbering: extra(isAutoCode(s) ? 'Auto' : 'Custom', 'Auto'),
     Note: extra(s.note, ''),
+    'Note formatting': formatting(s.rich?.note),
     'Note visibility': extra(ctx.hiddenNotes.has(s.id) ? 'Hidden' : 'Visible', 'Visible'),
     Shape: shapeNames[s.shape ?? 'rounded'],
     Fill: extra(s.tint ? color(s.tint) : 'Default', 'Default'),
@@ -126,6 +180,8 @@ function stateFields(s, ctx, other, extra) {
     for (const signal of ctx.signals.values()) {
       const value = s.values[signal.id] ?? signal.defaultValue
       if (value !== signal.defaultValue) fields['Output · ' + signal.name] = value
+      if (s.rich?.['value:' + signal.id])
+        fields['Output formatting · ' + signal.name] = formatting(s.rich['value:' + signal.id])
     }
   }
   return fields
@@ -136,6 +192,7 @@ function signalFields(signal, ctx, other, extra) {
   const hidden = ctx.hidden.get(signal.id)
   const fields = {
     'Signal name': signal.name,
+    'Signal name formatting': formatting(signal.rich?.name),
     'Signal order': ctx.signalOrder.get(signal.id),
     'Bit width': signal.width,
     'Default value': signal.defaultValue,
@@ -149,6 +206,8 @@ function signalFields(signal, ctx, other, extra) {
       if (!other.states.has(s.id)) continue
       const value = s.values[signal.id] ?? signal.defaultValue
       if (value !== signal.defaultValue) fields['Output · ' + stateName(s)] = value
+      if (s.rich?.['value:' + signal.id])
+        fields['Output formatting · ' + stateName(s)] = formatting(s.rich['value:' + signal.id])
     }
   }
   return fields
@@ -161,6 +220,9 @@ function transitionFields(edge, ctx, other, extra) {
     From: ctx.ref(edge.from),
     To: ctx.ref(edge.to),
     'Transition condition': edge.label,
+    'Condition formatting': formatting(edge.rich?.label),
+    Note: extra(edge.note ?? '', ''),
+    'Note formatting': formatting(edge.rich?.note),
     'Transition priority': ctx.priorities.get(edge.id).label,
     'Line style': styles[edge.style ?? 'auto'],
     Routing: extra(Object.hasOwn(routes, route) ? routes[route] : route, 'Auto'),
@@ -184,6 +246,7 @@ function textFields(box, ctx, other, extra) {
     'Note owner': box.noteFor && ctx.ref(box.noteFor),
     // An external remark is the same text as its owner's note.
     Text: box.noteFor ? undefined : box.text,
+    'Text formatting': box.noteFor ? undefined : formatting(box.rich?.text),
     'Anchored to': anchor ? ctx.ref(anchor.id) : anchor === null ? 'Free' : 'Auto',
     Position: anchor ? undefined : point(box),
     Anchor:
@@ -271,6 +334,10 @@ export function diffProjects(before, after) {
       const x = old.values[signal.id] ?? a.signals.get(signal.id).defaultValue
       const y = state.values[signal.id] ?? signal.defaultValue
       if (x !== y) fields.push({ label: signal.name, before: x, after: y })
+      const key = 'value:' + signal.id
+      const before = formatting(old.rich?.[key]) ?? null
+      const after = formatting(state.rich?.[key]) ?? null
+      if (before !== after) fields.push({ label: signal.name + ' formatting', before, after })
     }
     if (fields.length)
       changes.push({ section: 'Output value', title: stateName(state), kind: 'changed', fields })
@@ -286,7 +353,11 @@ export function diffProjects(before, after) {
     'groups',
     'State group',
     (g) => g.name,
-    (g, ctx) => ({ 'Group name': g.name, Members: ctx.refs(g.ids) }),
+    (g, ctx) => ({
+      'Group name': g.name,
+      'Name formatting': formatting(g.rich?.name),
+      Members: ctx.refs(g.ids),
+    }),
   )
   return changes
 }

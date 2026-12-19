@@ -35,6 +35,10 @@ import { followingLabel, includesSource, sourceSet, updateSources } from './cond
 import { addSuccessor } from './quickAdd.js'
 import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
 import { LayoutGuides } from './LayoutGuides'
+import InlineEditor, { renderNote } from './InlineEditor'
+import { fieldAt } from './inlineText'
+import { exportProject } from './files'
+import CanvasComments from './CanvasComments'
 import { Drawing } from './Graph'
 import { Outline } from './Shape'
 import { StateMenu } from './StateMenu'
@@ -151,7 +155,23 @@ function calculateView(b, size, auto = false) {
   return { x: size.w / 2 - b.x * z, y: (size.h + top - bottom) / 2 - b.y * z, z }
 }
 const Canvas = forwardRef(function Canvas(
-  { doc, commit, selection, choose, remove, sidebar, openSidebar, help, notify, compact, openOrder, showFlow },
+  {
+    doc,
+    commit,
+    selection,
+    choose,
+    remove,
+    sidebar,
+    openSidebar,
+    help,
+    notify,
+    compact,
+    openOrder,
+    showFlow,
+    editing,
+    editText,
+    closeEditor,
+  },
   ref,
 ) {
   const host = useRef(null),
@@ -185,6 +205,7 @@ const Canvas = forwardRef(function Canvas(
     return graphOf(draft, drag)
   }, [doc, drag, preview])
   const hoverNode =
+    !editing &&
     !contextMenu &&
     mode === 'select' &&
     !space &&
@@ -611,7 +632,16 @@ const Canvas = forwardRef(function Canvas(
     choose(target, false, true)
     setContextMenu({ ...contextMenu, selection: target })
   }
+  // A compact inspector would cover the second tap. Select immediately,
+  // but defer opening a closed inspector until the double-click window ends.
+  const pendingOpen = useRef()
+  useEffect(() => () => clearTimeout(pendingOpen.current), [doc, mode, editing, compact])
+  function inspect(next) {
+    choose(next, false, !sidebar)
+    if (!sidebar && compact) pendingOpen.current = setTimeout(() => choose(next), 320)
+  }
   function pointerDown(e) {
+    clearTimeout(pendingOpen.current)
     if (e.button > 1) return
     const p = local(e)
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -729,6 +759,9 @@ const Canvas = forwardRef(function Canvas(
       origins: graph.nodes.filter((n) => ids.includes(n.id)),
       fixed: graph.nodes.filter((n) => n.kind !== 'text' && !ids.includes(n.id)),
       moved: false,
+    }
+    if (type === 'drag' || type === 'edge' || type === 'grip') {
+      gesture.current.field = fieldAt(gesture.current, e.target)
     }
     lastHit.current = gesture.current
     if (type === 'pan' && hand) setMoving(true)
@@ -877,8 +910,8 @@ const Canvas = forwardRef(function Canvas(
         }
         if (g.ids.length > 1 && g.ids !== g.previous) choose(selectIds(g.ids), false, true)
         fitted.current = false
-      } else if (g.kind === 'text') choose({ kind: g.kind, id: g.node })
-      else choose(selectIds(g.members))
+      } else if (g.kind === 'text') inspect({ kind: g.kind, id: g.node })
+      else inspect(selectIds(g.members))
     }
     if (g.type === 'note-link') {
       notify(
@@ -911,7 +944,7 @@ const Canvas = forwardRef(function Canvas(
       if (g.node) notify('Click an empty area of the canvas.')
       else add(p)
     }
-    if (g.type === 'edge') choose({ kind: 'edge', id: g.edge.id, label: g.label }, false, !sidebar && !compact)
+    if (g.type === 'edge') inspect({ kind: 'edge', id: g.edge.id, label: g.label })
     if (g.type === 'pan' && !g.moved && !g.hand) {
       choose(null)
       changeMode('select')
@@ -942,14 +975,16 @@ const Canvas = forwardRef(function Canvas(
           ? 'Drop on a state to connect or drag to move the shared line'
           : 'Drop on a state to connect or on empty space to move'
         : null
-  const marquee = rect
-    ? selectIds([
-        ...(gesture.current?.modifier ? idsOf(selection) : []),
-        ...graph.nodes.filter((n) => inRect(rect.a, rect.b, n)).map((n) => n.id),
-      ])
-    : preview
-      ? { kind: 'edge', id: preview.id }
-      : selection
+  const marquee = editing
+    ? null
+    : rect
+      ? selectIds([
+          ...(gesture.current?.modifier ? idsOf(selection) : []),
+          ...graph.nodes.filter((n) => inRect(rect.a, rect.b, n)).map((n) => n.id),
+        ])
+      : preview
+        ? { kind: 'edge', id: preview.id }
+        : selection
   const selectedEdge = marquee?.kind === 'edge' && graph.edges.find((e) => e.id === marquee.id)
   const segmentAxis = preview?.data.tracks && gesture.current?.edge.segments[gesture.current.index].axis
   const measurement = measureGap(drag?.guides, view.z)
@@ -993,7 +1028,14 @@ const Canvas = forwardRef(function Canvas(
     </button>
   )
   return (
-    <main className="workspace">
+    <main
+      className={
+        'workspace' +
+        (editing && !compact && !sidebar
+          ? ' expanded-edit' + (editing.point?.x > size.current.w - 395 ? ' inspector-left' : '')
+          : '')
+      }
+    >
       <div
         ref={host}
         className={'canvas mode-' + activeMode + (moving ? ' panning' : '') + (drag ? ' dragging' : '')}
@@ -1017,11 +1059,18 @@ const Canvas = forwardRef(function Canvas(
           if (!hit || hit.hand || hit.moved || mode !== 'select') return
           if (hit.type === 'junction') {
             if (hit.junction.manual) commit(setJunction(doc, hit.junction, null))
-          } else if (hit.type === 'drag' && hit.groupId) choose(selectIds(hit.members))
-          else if (hit.type === 'drag') choose({ kind: hit.kind, id: hit.node }, true)
-          else if (hit.type === 'edge' || hit.grip === 'segment')
-            choose({ kind: 'edge', id: hit.edge.id, label: hit.label }, true)
-          else if (hit.type === 'rect' && !hit.node && !hit.edge && !hit.modifier) add(local(e))
+          } else if (hit.field && (hit.type !== 'grip' || hit.grip === 'segment')) {
+            clearTimeout(pendingOpen.current)
+            const target = hit.field
+            const selection = hit.groupId
+              ? selectIds(hit.members)
+              : hit.edge
+                ? { kind: 'edge', id: hit.edge.id, label: true }
+                : { kind: hit.kind, id: hit.node }
+            choose(selection, false, true)
+            setHoverId(null)
+            editText(target, { x: hit.p.px, y: hit.p.py })
+          } else if (hit.type === 'rect' && !hit.node && !hit.edge && !hit.modifier) add(local(e))
         }}
         style={{
           backgroundSize: `${22 * (view.z < 0.45 ? view.z * 3 : view.z)}px ${22 * (view.z < 0.45 ? view.z * 3 : view.z)}px`,
@@ -1108,6 +1157,28 @@ const Canvas = forwardRef(function Canvas(
           </g>
         </svg>
       </div>
+      <CanvasComments
+        doc={doc}
+        graph={graph}
+        view={view}
+        enabled={
+          activeMode === 'select' && !editing && !moving && !drag && !ghost && !rect && !preview && !contextMenu
+        }
+        onEdit={editText}
+        renderNote={renderNote}
+      />
+      {editing && (
+        <InlineEditor
+          doc={doc}
+          target={editing}
+          view={view}
+          canvas={host.current}
+          compact={compact}
+          commit={commit}
+          close={closeEditor}
+          download={exportProject}
+        />
+      )}
       <div className="toolbar floating" role="toolbar" aria-label="Drawing tools">
         {tool(
           'select',
@@ -1144,7 +1215,7 @@ const Canvas = forwardRef(function Canvas(
           <span>Vertical layout</span>
         </button>
       </div>
-      {(!sidebar || compact) && (
+      {!editing && (!sidebar || compact) && (
         <button
           className="floating reopen"
           onClick={openSidebar}

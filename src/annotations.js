@@ -91,7 +91,7 @@ function remarkPosition(box, state, nodes) {
 
 export function setRemarkMode(doc, id, mode) {
   const previous = doc.texts.find((t) => t.noteFor === id)
-  if (mode === 'inline') return { ...doc, texts: doc.texts.filter((t) => t !== previous) }
+  if (mode === 'hover') return { ...doc, texts: doc.texts.filter((t) => t !== previous) }
   if (previous) return setTextAnchor(doc, previous.id, mode === 'free' ? null : id)
   const owner = doc.states.find((s) => s.id === id)
   const text = {
@@ -99,6 +99,7 @@ export function setRemarkMode(doc, id, mode) {
     role: 'note',
     noteFor: id,
     text: owner.note,
+    ...(owner.rich?.note && { rich: { text: owner.rich.note } }),
     x: owner.x,
     y: owner.y,
     width: 174,

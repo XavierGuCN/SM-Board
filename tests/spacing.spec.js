@@ -19,7 +19,10 @@ async function openColumn(page, count, outputs = signals) {
     x: 119,
     y,
     note: ['', '备注一', '第一行\n第二行'][i % 3],
-    values: Object.fromEntries(outputs.map((s, j) => [s.id, String((i + j) % 2)])),
+    // Vary the card heights with a multiline output now that notes float outside.
+    values: Object.fromEntries(
+      outputs.map((s, j) => [s.id, j === 1 && i % 2 ? '0\n1' : String((i + j) % 2)]),
+    ),
   }))
   const legacy = {
     name: '手动排列的状态机',
@@ -88,12 +91,15 @@ test('纵向手动布局在切换全部、部分、单个状态的输出和备�
     await checkColumn(page, initial, (i + 1) * n)
   }
   const notes = page.getByRole('switch', { name: 'Show notes' })
-  const noteText = page.locator('svg.drawing text', { hasText: '备注一' })
+  // Only on-screen notes have controls. Fit all rows before counting them.
+  await button(page, 'Fit to view')
+  const markers = page.locator('[data-comment-state]')
+  await expect(markers).toHaveCount(8)
   await notes.click()
-  await expect(noteText).toHaveCount(0)
+  await expect(markers).toHaveCount(0)
   await checkColumn(page, initial, n * subset.length)
   await notes.click()
-  await expect(noteText).toHaveCount(4)
+  await expect(markers).toHaveCount(8)
   await checkColumn(page, initial, n * subset.length)
 
   await page.locator('.nav-state .code').filter({ hasText: /^S7$/ }).click()
@@ -101,8 +107,12 @@ test('纵向手动布局在切换全部、部分、单个状态的输出和备�
   await checkColumn(page, initial, n * subset.length - 1)
   await button(page, 'Toggle signal_17 for this state')
   await checkColumn(page, initial, n * subset.length)
+  const seventhNote = page.locator('[data-comment-state=step7]')
+  await expect(seventhNote).toBeVisible()
   await button(page, 'Toggle note')
-  await expect(noteText).toHaveCount(3)
+  await expect(seventhNote).toHaveCount(0)
+  await button(page, 'Fit to view')
+  await expect(markers).toHaveCount(7)
   const mixed = await checkColumn(page, initial, n * subset.length)
   await page.reload()
   expect(await checkColumn(page, initial, n * subset.length)).toEqual(mixed)

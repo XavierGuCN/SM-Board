@@ -1,0 +1,50 @@
+.canvas-comments {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: clip;
+}
+.comment-pin {
+  pointer-events: auto;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 19px;
+  height: 19px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--soft);
+  touch-action: manipulation;
+}
+.comment-pin.saved {
+  background: var(--canvas);
+  border-color: transparent;
+  color: var(--muted);
+}
+.comment-pin:hover,
+.comment-pin:focus-visible {
+  color: var(--ink);
+  border-color: var(--focus);
+  background: var(--panel);
+}
+.comment-preview {
+  position: absolute;
+  pointer-events: auto;
+  user-select: text;
+  width: max-content;
+  max-width: min(344px, calc(100% - 16px));
+  max-height: min(264px, calc(100% - 92px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px 13px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  scrollbar-width: thin;
+}

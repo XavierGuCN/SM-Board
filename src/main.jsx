@@ -38,6 +38,7 @@ import { isUntouchedAutosave } from './legacyCanvas'
 import { maintainSequence } from './numbering'
 import { parseProject, exportProject, exportCSV, download } from './files'
 import { prepareFrames, layoutStates } from './geometry'
+import { reconcileRich } from './richData.js'
 import { releaseDeleted } from './annotations'
 import { StateOrder } from './StateOrder'
 import { exportDiagram } from './Graph'
@@ -157,8 +158,8 @@ function Shortcuts({ close }) {
         <h3>Transitions</h3>
         <p>
           Drag a handle from one state to another, or choose Add transition and click the source and target.
-          Click the same state twice for a self-loop. Click a condition or its priority to edit it in the
-          sidebar. Select the line to bring its drag handles above the label.
+          Click the same state twice for a self-loop. Double-click a condition to edit it on the diagram. Select
+          the line to bring its drag handles above the label.
         </p>
         <p>
           In Display settings, choose Background and Border independently. Auto shows priorities when a source
@@ -232,10 +233,10 @@ function Shortcuts({ close }) {
           the gap in pixels. Hold Alt to disable snapping.
         </p>
         <p>
-          Horizontal gaps divide the canvas into blocks. When you show or hide signals and notes, the lowest
-          edge of each block moves all columns below it together. Hiding the block guides leaves the layout
-          intact. Set Vertical gap in the sidebar and press Enter to apply it to all blocks. The default is 70
-          px. Vertical layout and the up and down arrows use this setting.
+          Horizontal gaps divide the canvas into blocks. When you show or hide signals, the lowest edge of each
+          block moves all columns below it together. Hiding the block guides leaves the layout intact. Set
+          Vertical gap in the sidebar and press Enter to apply it to all blocks. The default is 70 px. Vertical
+          layout and the up and down arrows use this setting.
         </p>
         <p>
           Drag states in the sidebar or the output table to change their order. Automatic S numbers follow the
@@ -244,10 +245,19 @@ function Shortcuts({ close }) {
         </p>
         <h3>Text and notes</h3>
         <p>
-          Add a text box for a title or description. Double-click to edit it. Text boxes and global conditions
-          follow the nearest state by default. Drag to adjust the offset, change the anchor in the sidebar or
-          switch to free placement. State notes can also sit inside the state. Moving or anchoring a box never
-          changes its transitions.
+          Double-click a state ID, name, output, condition, group title or text box to select its text. Format a
+          selection in the Text panel. Click outside to save or press Escape to cancel. Enter saves a single
+          line. In multiline fields, use Ctrl Enter or ⌘ Enter to finish.
+        </p>
+        <p>
+          Hover over a state or condition and click + to add a note. A small page icon marks saved notes. Hover
+          to read or click the icon to edit. Show notes controls both state and transition notes.
+        </p>
+        <p>
+          Text boxes and notes also support Markdown. Use Markdown to edit the source, then Preview to return to
+          formatted text. For text you want to keep visible, use a text box or anchor a state note outside its
+          state. Text boxes and global conditions follow the nearest state by default. Drag to adjust the
+          offset, change the anchor in the sidebar or switch to free placement.
         </p>
         <h3>Versions and backups</h3>
         <p>
@@ -397,6 +407,7 @@ function App({ initial }) {
     [focusKey, setFocus] = useState(0)
   const [toast, setToast] = useState(''),
     [compact, setCompact] = useState(compactQuery.matches)
+  const [editing, setEditing] = useState(null)
   const [sidebar, setSidebar] = useState(!compactQuery.matches)
   const undoRef = useRef([]),
     redoRef = useRef([]),
@@ -416,6 +427,11 @@ function App({ initial }) {
       setSidebar(true)
       if (focus) setFocus((k) => k + 1)
     } else if (compact) setSidebar(focus)
+  }
+  function editText(target, point) {
+    setFocus(0)
+    if (compact) setSidebar(false)
+    setEditing({ ...target, point })
   }
   const tabHistory = useRef(new Map())
   const tabs = useVersionTabs({
@@ -444,6 +460,7 @@ function App({ initial }) {
   }
   function commit(next, group, version = activeId) {
     if (next === doc && version === activeId) return
+    next = reconcileRich(doc, next)
     const now = Date.now()
     if (!group || group !== last.current.group || now - last.current.time > 1100) {
       undoRef.current = [...undoRef.current.slice(-79), { doc, activeId }]
@@ -486,7 +503,7 @@ function App({ initial }) {
       })
       notify(
         text?.noteFor
-          ? 'Note moved back inside the state.'
+          ? 'Hover over the state to see its note.'
           : text?.role === 'note'
             ? 'Text box deleted.'
             : 'Global condition and its transitions deleted.',
@@ -627,7 +644,7 @@ function App({ initial }) {
   }, [doc, activeId])
   useEffect(() => {
     const key = (e) => {
-      if (e.isComposing || modal || tabs.busy) return
+      if (editing || e.isComposing || modal || tabs.busy) return
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
       if (mod && k === 's') {
@@ -692,6 +709,7 @@ function App({ initial }) {
   const synced = saved && !tabs.writeFailed
   const sidebarProps = {
     ...flow,
+    editNote: editText,
     doc,
     commit,
     selection,
@@ -866,6 +884,9 @@ function App({ initial }) {
         <Canvas
           {...sidebarProps}
           ref={canvas}
+          editing={editing}
+          editText={editText}
+          closeEditor={() => setEditing(null)}
           notify={notify}
           compact={compact}
           sidebar={sidebar}
@@ -874,10 +895,10 @@ function App({ initial }) {
           }}
           help={() => popup('help')}
         />
-        {sidebar && compact && (
+        {!editing && sidebar && compact && (
           <button aria-label="Close sidebar" className="scrim" onClick={() => setSidebar(false)} />
         )}
-        {sidebar && <Sidebar {...sidebarProps} />}
+        {!editing && sidebar && <Sidebar {...sidebarProps} />}
       </div>
       <VersionBar {...tabs.props} />
       {modal?.type === 'tab-action' && (

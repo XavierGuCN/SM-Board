@@ -67,7 +67,8 @@ test('八种外形使用不同轮廓，切换和撤销保留编号、名称、�
     outlines.add(await base.evaluate((el) => el.getTotalLength().toFixed(2)))
     await expect(n2.locator('.state-code')).toHaveText(code)
     await expect(n2.locator('.state-name')).toHaveText(name)
-    await expect(n2.locator('text', { hasText: note })).toBeVisible()
+    await expect(n2.locator('text', { hasText: note })).toHaveCount(0)
+    await expect(page.locator('[data-comment-state=n2]')).toBeVisible()
     await expect(n2.locator('.output')).toHaveCount(before.visible.length)
     await expect(state(page, 'n0')).toHaveAttribute('data-shape', 'rect')
   }

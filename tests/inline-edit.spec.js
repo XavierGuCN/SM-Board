@@ -1,0 +1,183 @@
+import { expect, test } from '@playwright/test'
+import { blank } from '../src/model.js'
+
+test.use({ viewport: { width: 1440, height: 900 } })
+
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('stateflow.editor.project.v1')))
+const editor = (page) => page.locator('.inline-editor [contenteditable=true]')
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+
+async function open(page, grouped = false) {
+  const board = {
+    ...blank(),
+    initial: 'n1',
+    states: [1, 2].map((i) => ({
+      id: 'n' + i,
+      code: 'S' + i,
+      name: 'STATE_' + i,
+      x: 0,
+      y: 220 * (i - 1),
+      note: '',
+      values: { en: String(i - 1) },
+    })),
+    groups: grouped ? [{ id: 'pair', ids: ['n1', 'n2'], name: 'Pair' }] : [],
+    signals: [{ id: 'en', name: 'enable', width: 1, defaultValue: '0', description: '' }],
+    visible: ['en'],
+    transitions: [{ id: 'next', from: 'n1', to: 'n2', label: 'ready' }],
+    texts: [
+      { id: 'caption', role: 'note', text: 'Caption', x: 355, y: 0 },
+      { id: 'reset', role: 'global', text: 'reset', x: 355, y: 220 },
+    ],
+  }
+  await page.addInitScript((doc) => {
+    const key = 'stateflow.editor.project.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
+  }, board)
+  await page.goto('/')
+  await expect(page.locator('.node')).toHaveCount(2)
+}
+
+async function start(page, field, selected) {
+  const text = page.locator(field)
+  const original = await text.boundingBox()
+  await text.dblclick()
+  await expect(editor(page)).toBeFocused()
+  await expect.poll(() => page.evaluate(() => document.getSelection().toString())).toBe(selected)
+  const area = await editor(page).boundingBox()
+  expect(area.x).toBeLessThan(original.x + original.width)
+  expect(area.y).toBeLessThan(original.y + original.height)
+  expect(area.x + area.width).toBeGreaterThan(original.x)
+  expect(area.y + area.height).toBeGreaterThan(original.y)
+}
+
+test('Editing a state selects its text in place, validates IDs and preserves undo and cancel', async ({
+  page,
+}) => {
+  await open(page)
+  const name = '[data-state=n1] .state-name'
+  await start(page, name, 'STATE_1')
+  await page.keyboard.type('WAIT')
+  await page.keyboard.press('Enter')
+  await expect(page.locator(name)).toHaveText('WAIT')
+  await button(page, 'Undo').click()
+  await expect(page.locator(name)).toHaveText('STATE_1')
+  await button(page, 'Redo').click()
+  await start(page, name, 'WAIT')
+  await page.keyboard.insertText('取消')
+  await page.keyboard.press('Escape')
+  await expect(editor(page)).toHaveCount(0)
+  await expect(page.locator(name)).toHaveText('WAIT')
+  await start(page, '[data-state=n1] .state-code', 'S1')
+  await page.keyboard.type('S2')
+  await page.keyboard.press('Enter')
+  await expect(editor(page)).toBeVisible()
+  expect((await saved(page)).states[0].code).toBe('S1')
+  await page.keyboard.press('Control+a')
+  await page.keyboard.type('S_TIMEOUT')
+  await page.keyboard.press('Enter')
+  await page.reload()
+  await expect(page.locator(name)).toHaveText('WAIT')
+  expect((await saved(page)).states[0]).toMatchObject({ code: 'S_TIMEOUT', manualCode: true })
+})
+
+test('Transition labels, global conditions and text boxes support multiline editing on the canvas', async ({
+  page,
+}) => {
+  await open(page)
+  await start(page, '[data-edge=next] .edge-condition', 'ready')
+  await page.keyboard.insertText("valid == 1'b1")
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('&& ack')
+  await page.keyboard.press('Control+Enter')
+  await expect(editor(page)).toHaveCount(0)
+  await start(page, '[data-text=reset] [data-field=text]', 'reset')
+  await page.keyboard.insertText('!rst_n')
+  await page.locator('svg.drawing').click({ position: { x: 40, y: 180 } })
+  await expect(editor(page)).toHaveCount(0)
+  await start(page, '[data-text=caption] [data-field=text]', 'Caption')
+  await page.keyboard.insertText('第一行')
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('第二行')
+  await page.keyboard.press('Control+Enter')
+  await expect(editor(page)).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('[data-text=reset]')).toContainText('!rst_n')
+  const doc = await saved(page)
+  expect(doc.transitions[0].label).toBe("valid == 1'b1\n&& ack")
+  expect(doc.texts[0].text).toBe('第一行\n第二行')
+})
+
+test('Inline editing distinguishes a shared output name, a state-specific value and a group name', async ({
+  page,
+}) => {
+  await open(page, true)
+  await start(page, '[data-group=pair] [data-field=name]', 'Pair')
+  await page.keyboard.insertText('Handshake')
+  await page.keyboard.press('Enter')
+  await start(page, '[data-state=n1] .output [data-field=name]', 'enable')
+  await page.keyboard.insertText('valid')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.output [data-field=name]')).toHaveText(['valid', 'valid'])
+  await start(page, '[data-state=n2] .output [data-field=value]', '1')
+  await page.keyboard.insertText('hold')
+  await page.keyboard.press('Control+Enter')
+  await expect(page.locator('.output [data-field=value]')).toHaveText(['0', 'hold'])
+  expect((await saved(page)).groups[0].name).toBe('Handshake')
+})
+
+for (const [kind, target, id, collection, noun] of [
+  ['state', '[data-state=n1]', 'n1', 'states', 'state'],
+  ['edge', '[data-edge=next] .edge-label', 'next', 'transitions', 'transition'],
+]) {
+  test(`A ${noun} note can be added, previewed after a delay, edited and removed without changing layout`, async ({
+    page,
+  }) => {
+    await open(page)
+    const item = page.locator(target)
+    const marker = page.locator(`[data-comment-${kind}=${id}]`)
+    const popup = page.getByRole('tooltip')
+    const before = await item.boundingBox()
+    await expect(marker).toHaveCount(0)
+    await item.hover()
+    await expect(marker).toHaveAccessibleName('Add ' + noun + ' note')
+    // Cross the space outside the label instead of jumping straight to the button.
+    const icon = await marker.boundingBox()
+    await page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2, { steps: 6 })
+    await marker.click()
+    await expect(editor(page)).toBeFocused()
+    await page.keyboard.insertText('等待完成')
+    await button(page, 'Save note').click()
+    await page.mouse.move(15, 150)
+    await expect(marker).toHaveAccessibleName('Edit ' + noun + ' note')
+    await expect(item).not.toContainText('等待完成')
+    expect(await item.boundingBox()).toEqual(before)
+    expect((await saved(page))[collection][0].note).toBe('等待完成')
+    await page.reload()
+    await expect(marker).toBeVisible()
+    await page.clock.install()
+    await page.clock.pauseAt(new Date(Date.now() + 5000))
+    await item.hover()
+    await page.clock.runFor(300)
+    await expect(popup).toHaveCount(0)
+    await page.clock.runFor(300)
+    await expect(popup).toContainText('等待完成')
+    await page.clock.resume()
+    await marker.click()
+    await page.keyboard.press('Control+a')
+    await page.keyboard.insertText('edited')
+    await button(page, 'Save note').click()
+    await expect(editor(page)).toHaveCount(0)
+    expect((await saved(page))[collection][0].note).toBe('edited')
+    await marker.click()
+    await page.keyboard.press('Control+a')
+    await page.keyboard.press('Backspace')
+    await button(page, 'Save note').click()
+    await page.mouse.move(15, 150)
+    await expect(marker).toHaveCount(0)
+    expect((await saved(page))[collection][0].note || '').toBe('')
+    await button(page, 'Undo').click()
+    await expect(marker).toHaveAccessibleName('Edit ' + noun + ' note')
+    await marker.hover()
+    await expect(popup).toContainText('edited')
+  })
+}

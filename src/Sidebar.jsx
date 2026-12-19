@@ -36,7 +36,7 @@ import './state-color.css'
 import './condition-display.css'
 import './shapes.css'
 import { ShapePicker } from './Shape'
-import { NoteForm } from './NoteForm'
+import { NoteField, NoteForm } from './NoteForm'
 import { AnchorFields } from './AnchorFields'
 import { ConditionFields } from './ConditionFields'
 import { includesSource, sourceSet } from './conditionSources.js'
@@ -490,7 +490,7 @@ function Outgoing({ doc, item, choose }) {
   )
 }
 
-function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
+function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote }) {
   const signalDrag = useSignalOrder(doc, (id, index) => commit(moveSignal(doc, id, index)))
   const [typed, setTyped] = useState(null)
   const patch = (data, group) =>
@@ -593,10 +593,12 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
         </button>
         <ShapePicker value={item.shape} onChange={(shape) => patch({ shape })} />
         <StateColor tint={item.tint} patch={patch} />
-        <div className="label-row">
-          <label className="label" htmlFor="note">
-            State note
-          </label>
+        <NoteField
+          kind="state"
+          item={item}
+          editNote={editNote}
+          onChange={(note) => commit(editRemark(doc, item.id, note), item.id + '-note')}
+        >
           <button
             className="text-btn"
             aria-label="Toggle note"
@@ -613,16 +615,7 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
           >
             {hidden || !doc.showNotes ? 'Show' : 'Hide'}
           </button>
-        </div>
-        <textarea
-          id="note"
-          className="field"
-          placeholder="Enter a note…"
-          value={item.note}
-          onChange={(e) => commit(editRemark(doc, item.id, e.target.value), item.id + '-note')}
-          rows={3}
-          maxLength={32768}
-        />
+        </NoteField>
         <AnchorFields remark {...{ doc, item, commit, choose, locate }} />
       </section>
       <section className="form-group" ref={signalDrag.container}>
