@@ -206,9 +206,9 @@ function Shortcuts({ close }) {
           it to keep the current sources as a fixed selection.
         </p>
         <p>
-          Global conditions share one priority order, starting at G1. Badges above a state show which global
-          conditions apply to it. Hover over a badge to read the condition. To draw an incoming transition to
-          the initial state, use a global condition.
+          Global conditions share one priority order, starting at G1. The G numbers above a state show which
+          conditions apply to it. Hover over a number to read the condition or click it to jump to its box. To
+          draw an incoming transition to the initial state, use a global condition.
         </p>
         <h3>Transition table</h3>
         <p>

@@ -108,4 +108,6 @@ test('Changing global order, source scope and state order updates badges and loc
   await expect(rank(page, 'b')).toHaveCount(0)
   await expect(rank(page, 'c')).toHaveText('P1')
   await expect(badges(page, 's3')).toHaveText(['G2'])
+  await badges(page, 's3').click()
+  await expect(page.locator('.global-box.active')).toHaveAttribute('data-text', 'reset')
 })

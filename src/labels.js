@@ -112,22 +112,25 @@ export function globalBadges(nodes, globals, edges, groups, occupied) {
     const rules = globals.get(n.id)
     if (!rules) continue
     const cells = []
+    const height = 16
     let row = 0,
       width = 0,
       w = 0
     for (const rule of rules) {
-      const size = Math.ceil(7.3 * rule.label.length) + 12
+      // 11px monospace advances by ~6.6px. Each label gets 2px on
+      // either side, with no dead space between adjacent hit areas.
+      const size = Math.round(6.6 * rule.label.length) + 4
       if (width && width + size > Math.max(86, n.w / 2 - 12)) {
         row++
         width = 0
       }
-      cells.push({ ...rule, x: width, y: 21 * row, w: size })
-      w = Math.max(w, width + size)
-      width += size + 3
+      cells.push({ ...rule, x: width, y: (height + 2) * row, w: size, h: height })
+      width += size
+      w = Math.max(w, width)
     }
-    const h = row * 21 + 18
-    const above = n.top - 7 - h / 2
-    const right = n.right + 8 + w / 2
+    const h = row * (height + 2) + height
+    const above = n.top - 3 - h / 2
+    const right = n.right + 3 + w / 2
     const candidates = [
       { x: n.right - w / 2, y: above },
       { x: right, y: n.top + h / 2 },

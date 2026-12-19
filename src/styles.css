@@ -26,7 +26,6 @@
   --nodeLine: #696969;
   --nodeRule: #d9d9d9;
   --nodeHeader: #f7f7f7;
-  --badgeFill: #eaeaea;
   --labelLine: #bdbdbd;
   --valueFill: #efefef;
 }
@@ -58,7 +57,6 @@
   --nodeLine: #898989;
   --nodeRule: #4d4d4d;
   --nodeHeader: #373737;
-  --badgeFill: #373737;
   --labelLine: #626262;
   --valueFill: #464646;
 }
@@ -1488,6 +1486,19 @@ kbd {
   .history .square-btn {
     width: 26px;
   }
+}
+.mode-select .global-badge {
+  cursor: pointer;
+}
+.mode-select .global-badge:hover text,
+.global-badge:focus-visible text {
+  fill: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.global-badge:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
 }
 .global-box {
   cursor: grab;

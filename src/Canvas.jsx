@@ -207,7 +207,7 @@ const Canvas = forwardRef(function Canvas(
   function fit(auto = false) {
     move(calculateView(graphRef.current.bounds, size.current, auto), true)
   }
-  function focus(id) {
+  function focus(id, center = false) {
     const n = graphRef.current.nodes.find((n) => n.id === id)
     if (!n) return
     const v = viewRef.current,
@@ -215,13 +215,22 @@ const Canvas = forwardRef(function Canvas(
     const w = size.current.w,
       h = size.current.h
     if (
+      center ||
       v.z < 0.82 ||
       n.left * z + v.x < 25 ||
       n.right * z + v.x > w - 20 ||
       n.top * z + v.y < 84 ||
       n.bottom * z + v.y > h - 70
-    )
-      move({ x: w / 2 - n.x * z, y: h / 2 - n.y * z, z })
+    ) {
+      const y = h / 2 - n.y * z
+      // Keep the first lines of a tall condition below the toolbar.
+      move({ x: w / 2 - n.x * z, y: center ? Math.max(y, 84 - n.top * z) : y, z })
+    }
+  }
+  function jumpToCondition(id) {
+    // Keep a collapsed sidebar closed so it cannot cover the destination.
+    choose({ kind: 'text', id }, false, true)
+    focus(id, true)
   }
   function zoomTo(newZoom, px = size.current.w / 2, py = size.current.h / 2) {
     const v = viewRef.current,
@@ -639,6 +648,12 @@ const Canvas = forwardRef(function Canvas(
         return
       }
     }
+    const condition = e.target.closest('[data-global-condition]')?.dataset.globalCondition
+    if (condition && !space && mode === 'select' && e.button === 0) {
+      gesture.current = { type: 'badge', id: condition, p }
+      lastHit.current = null
+      return
+    }
     const quick = e.target.closest('[data-quick-add]')?.dataset
     if (quick && !space && mode === 'select' && e.button === 0) {
       gesture.current = { type: 'quick', node: quick.source, side: quick.quickAdd, p }
@@ -791,8 +806,11 @@ const Canvas = forwardRef(function Canvas(
       } else choose({ kind: 'edge', id: g.id })
       return
     }
-    if (g.type === 'quick') {
-      if (!g.moved && Math.hypot(p.px - g.p.px, p.py - g.p.py) < 5) quickAdd(g.node, g.side)
+    if (g.type === 'quick' || g.type === 'badge') {
+      if (!g.moved && Math.hypot(p.px - g.p.px, p.py - g.p.py) < 5) {
+        if (g.type === 'badge') jumpToCondition(g.id)
+        else quickAdd(g.node, g.side)
+      }
       return
     }
     if (g.type === 'grip') {
@@ -981,6 +999,13 @@ const Canvas = forwardRef(function Canvas(
         className={'canvas mode-' + activeMode + (moving ? ' panning' : '') + (drag ? ' dragging' : '')}
         data-moving-segment={segmentAxis || undefined}
         onContextMenu={openContextMenu}
+        onKeyDown={(e) => {
+          const id = e.target.closest('[data-global-condition]')?.dataset.globalCondition
+          if (!id || (e.key !== 'Enter' && e.key !== ' ')) return
+          e.preventDefault()
+          e.stopPropagation()
+          if (!e.repeat) jumpToCondition(id)
+        }}
         onPointerDown={pointerDown}
         onPointerMove={pointerMove}
         onPointerLeave={() => setHoverId(null)}

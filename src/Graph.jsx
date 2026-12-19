@@ -19,7 +19,7 @@ const tokens = [
   'nodeLine',
   'nodeHeader',
   'nodeRule',
-  'badgeFill',
+  'muted',
   'labelLine',
   'accent',
   'on-accent',
@@ -645,6 +645,50 @@ export function Drawing({
           </g>
         )
       })}
+      {graph.badges.map((badge) => (
+        <g
+          key={badge.state}
+          data-global-state={badge.state}
+          transform={`translate(${badge.x - badge.w / 2} ${badge.y - badge.h / 2})`}
+        >
+          {badge.cells.map((cell) => {
+            const active =
+              activeCondition?.id === cell.boxId || (selection?.kind === 'edge' && selection.id === cell.id)
+            return (
+              <g
+                key={cell.id}
+                className="global-badge"
+                data-global-edge={cell.id}
+                data-global-condition={cell.boxId}
+                role={interactive ? 'button' : undefined}
+                tabIndex={interactive ? 0 : undefined}
+                aria-label={
+                  interactive
+                    ? 'Go to global condition ' + cell.label + ', ' + (cell.condition || cell.target)
+                    : undefined
+                }
+                transform={`translate(${cell.x} ${cell.y})`}
+              >
+                <title>
+                  {[cell.label, cell.condition].filter(Boolean).join(' · ')} → {cell.target}
+                </title>
+                <rect width={cell.w} height={cell.h} fill={tones.canvas} />
+                <text
+                  x={cell.w / 2}
+                  y={cell.h / 2 + 3.5}
+                  fontSize="11"
+                  fontFamily={mono}
+                  fontWeight="400"
+                  textAnchor="middle"
+                  fill={active ? tones.soft : tones.muted}
+                >
+                  {cell.label}
+                </text>
+              </g>
+            )
+          })}
+        </g>
+      ))}
       {nodes.map((n, index) =>
         n.role === 'note' ? (
           <NoteBox
@@ -678,41 +722,6 @@ export function Drawing({
           />
         ),
       )}
-      {graph.badges.map((badge) => (
-        <g
-          key={badge.state}
-          data-global-state={badge.state}
-          transform={`translate(${badge.x - badge.w / 2} ${badge.y - badge.h / 2})`}
-        >
-          {badge.cells.map((cell) => {
-            const active = selection?.kind === 'edge' && selection.id === cell.id
-            return (
-              <g
-                key={cell.id}
-                className="global-badge"
-                data-global-edge={cell.id}
-                transform={`translate(${cell.x} ${cell.y})`}
-              >
-                <title>
-                  {[cell.label, cell.condition].filter(Boolean).join(' · ')} → {cell.target}
-                </title>
-                <rect width={cell.w} height="18" rx="4" fill={active ? tones.accent : tones.badgeFill} />
-                <text
-                  x={cell.w / 2}
-                  y="13"
-                  fontSize="12"
-                  fontFamily={mono}
-                  fontWeight="600"
-                  textAnchor="middle"
-                  fill={active ? tones['on-accent'] : tones.soft}
-                >
-                  {cell.label}
-                </text>
-              </g>
-            )
-          })}
-        </g>
-      ))}
     </g>
   )
 }

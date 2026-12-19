@@ -57,7 +57,7 @@ export function canvasPriorities(doc) {
     }
     const sources = sourceSet(doc, box, edge.to) ?? states.keys()
     const condition = [box.text, edge.label].filter(Boolean).join(' · ')
-    const rule = { id: edge.id, label: priority.label, condition, target: states.get(edge.to) }
+    const rule = { id: edge.id, boxId: box.id, label: priority.label, condition, target: states.get(edge.to) }
     for (const id of sources) {
       if (id === edge.to || !states.has(id)) continue
       if (!globals.has(id)) globals.set(id, [])
