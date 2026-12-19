@@ -5,7 +5,7 @@
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
 - **Shared transitions**  Select the source states, press `G` to place a condition, then enter the condition and choose a destination. Check `From all following states` to use every state after the target. The sources update as you add or reorder states.
-- **Shared junctions**  Connect one port to several states with Auto or Polyline. Each condition appears after the split. Drag the dot onto another state to add a transition from the same source with the next priority. Drag it to empty space to move it or double-click to reset it.
+- **Shared junctions**  Auto and Polyline transitions from the same port share a line up to each split. A dot marks each split, with conditions shown near their targets. Drag any dot onto another state to add a transition from the original source at the next priority.
 - **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram.
 - **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below it move together across columns to preserve spacing.
 

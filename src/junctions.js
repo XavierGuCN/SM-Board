@@ -1,6 +1,6 @@
 import { anchor } from './outline.js'
 import { defaultVerticalGap } from './model.js'
-import { branchPath, stemPath } from './branchPaths.js'
+import { branchPath, describeBranch, stemPath } from './branchPaths.js'
 import { stateBlocks } from './reflow.js'
 
 const opposite = { top: 'bottom', right: 'left', bottom: 'top', left: 'right' }
@@ -145,6 +145,55 @@ export function routeBranch(joint, edge, target, obstacles) {
   return branchPath(joint, edge, obstacles)
 }
 
+// The first runs of several wires may lie on the same line leaving the
+// primary dot. Only merge that common prefix, never a later crossing. Walk
+// each side from near to far, emitting one stem between consecutive turns.
+export function splitBranches(root, edges) {
+  const splits = []
+  const along = vertical(root.side) ? 'x' : 'y'
+  const across = along === 'x' ? 'y' : 'x'
+  for (const d of [-1, 1]) {
+    const distance = (e) => d * (e.points[1][along] - root[along])
+    const ordered = edges
+      .filter((e) => e.points[1][across] === root[across] && distance(e) > 0)
+      .sort((a, b) => distance(a) - distance(b))
+    if (ordered.length < 2) continue
+    let start = root.end
+    for (let i = 0; i < ordered.length;) {
+      const end = ordered[i].points[1]
+      let next = i + 1
+      while (next < ordered.length && ordered[next].points[1][along] === end[along]) next++
+      // A tap needs both a turning wire and another wire continuing past it.
+      const turn = ordered.slice(i, next)
+      const split = next < ordered.length && turn.every((e) => e.points.length > 2)
+      if (split) {
+        const downstream = ordered.slice(i)
+        splits.push({
+          ...root,
+          key: JSON.stringify([root.key, 'split', turn[0].id]),
+          rootKey: root.key,
+          edgeIds: downstream.map((e) => e.id),
+          targets: new Set(downstream.map((e) => e.to)),
+          start,
+          end,
+          ...end,
+          ...stemPath(start, end, root.side),
+        })
+        start = end
+      }
+      if (start !== root.end) {
+        for (const e of turn) {
+          const full = e.points
+          const points = [start, ...full.slice(split ? 2 : 1)]
+          Object.assign(e, describeBranch(points, e), { fullBranch: full })
+        }
+      }
+      i = next
+    }
+  }
+  return splits
+}
+
 export function routeJunctions(groups, byId, edges, obstacles, gap) {
   const junctions = []
   const wires = new Map(edges.map((e) => [e.id, e]))
@@ -152,10 +201,11 @@ export function routeJunctions(groups, byId, edges, obstacles, gap) {
     if (group.disabled) continue
     const joint = junctionPosition(group, byId, gap)
     junctions.push(joint)
-    for (const id of joint.edgeIds) {
-      const edge = wires.get(id)
+    const branches = joint.edgeIds.map((id) => wires.get(id))
+    for (const edge of branches) {
       Object.assign(edge, routeBranch(joint, edge, byId.get(edge.to), obstacles), { junctionKey: joint.key })
     }
+    junctions.push(...splitBranches(joint, branches))
   }
   return junctions
 }

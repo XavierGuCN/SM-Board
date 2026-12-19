@@ -487,7 +487,14 @@ export function Drawing({
             />
             {interactive && showFlow && selectedStates.has(j.from) && <EdgeFlow edge={j} zoom={zoom} />}
             {interactive && (
-              <path d={j.path} fill="none" stroke="transparent" strokeWidth={12 / zoom} data-junction={j.key} />
+              <path
+                d={j.path}
+                fill="none"
+                stroke="transparent"
+                strokeWidth={12 / zoom}
+                data-junction={j.key}
+                data-run={j.rootKey ? (j.x === j.start.x ? 'v' : 'h') : undefined}
+              />
             )}
           </g>
         )
@@ -596,13 +603,16 @@ export function Drawing({
             key={j.key}
             className={'junction' + (active ? ' active' : '')}
             data-junction={j.key}
+            data-split={j.rootKey ? 'auto' : undefined}
             data-source={j.from}
             aria-label={interactive ? 'Shared junction, ' + j.edgeIds.length + ' branches' : undefined}
           >
             {interactive && (
               <>
                 <title>
-                  Drag to a state to add a transition · Drag to empty space to move · Double-click to reset
+                  {j.rootKey
+                    ? 'Drag to a state to add a transition · Drag to move the shared line · Double-click to reset'
+                    : 'Drag to a state to add a transition · Drag to empty space to move · Double-click to reset'}
                 </title>
                 <circle cx={j.x} cy={j.y} r={Math.min(18, 11 / zoom)} fill="transparent" />
                 <circle

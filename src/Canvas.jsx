@@ -524,6 +524,12 @@ const Canvas = forwardRef(function Canvas(
       if (Math.abs(dy) < snap) dy = 0
       dx = side === 'right' ? Math.max(10, dx) : Math.min(-10, dx)
     }
+    // A derived tap stays in its target column (or row). Moving it shifts
+    // the shared run perpendicular to its length, leaving the other axis fixed.
+    if (g.junction.rootKey) {
+      if (side === 'top' || side === 'bottom') dx = g.junction.dx
+      else dy = g.junction.dy
+    }
     return { dx, dy }
   }
   function updateJunction(g, p) {
@@ -535,8 +541,10 @@ const Canvas = forwardRef(function Canvas(
     }
     // Keep the existing wires still while drawing from the dot. A hollow
     // circle shows where the junction would land on a drop in open space.
-    const start = g.junction.start
-    const movePoint = !g.linkOnly && { x: start.x + offset.dx, y: start.y + offset.dy }
+    const movePoint = !g.linkOnly && {
+      x: g.junction.x + offset.dx - g.junction.dx,
+      y: g.junction.y + offset.dy - g.junction.dy,
+    }
     setGhost({ from: g.junction.from, ...g.source, ...p, movePoint })
   }
   function pointerDown(e) {
@@ -831,13 +839,15 @@ const Canvas = forwardRef(function Canvas(
   const target = over && over.kind !== 'text' && over.id !== joint.from ? over : null
   const originPoint = joint || (origin ? pointAt(origin, ghost.port, ghost.ratio) : ghost?.pin)
   const movePoint = !over && ghost?.movePoint
-  const branchPath = target && previewBranch(graph.nodes, joint, target, attachment(target, ghost, view.z))
+  const branch = target ? previewBranch(graph, joint, target, attachment(target, ghost, view.z)) : null
   const branchTip = target
     ? `Add ${origin.code} → ${target.code} · P${1 + graph.edges.filter((e) => e.from === joint.from).length}`
     : over
       ? 'Choose a different state'
       : movePoint
-        ? 'Drop on a state to connect or on empty space to move'
+        ? joint?.rootKey
+          ? 'Drop on a state to connect or drag to move the shared line'
+          : 'Drop on a state to connect or on empty space to move'
         : null
   const marquee = rect
     ? selectIds([
@@ -961,13 +971,23 @@ const Canvas = forwardRef(function Canvas(
                 fill="none"
                 className={joint ? 'branch-preview' : undefined}
                 d={
-                  branchPath ||
+                  branch?.path ||
                   `M${originPoint.x} ${originPoint.y} L${(movePoint || ghost).x} ${(movePoint || ghost).y}`
                 }
                 stroke="var(--ink)"
                 strokeWidth="2"
                 strokeDasharray="6 4"
                 markerEnd={movePoint ? undefined : 'url(#tip1)'}
+              />
+            )}
+            {branch?.split && (
+              <circle
+                className="split-preview"
+                pointerEvents="none"
+                cx={branch.split.x}
+                cy={branch.split.y}
+                r={Math.max(4, Math.min(8, 4.5 / view.z))}
+                fill="var(--ink)"
               />
             )}
             {movePoint && (

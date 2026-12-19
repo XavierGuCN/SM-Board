@@ -135,7 +135,10 @@ export function segmentPatch(edge, i, dx, dy, zoom) {
     ...path.slice(index + 2),
   ])
   if (next.length < 2 || (edge.from === edge.to && next.length < 4)) return null
-  return { style: 'polyline', tracks: encode(next), bends: undefined }
+  // A secondary junction only trims the displayed line. Store tracks
+  // relative to the primary dot so edits survive a reflow or a removed sibling.
+  const full = edge.fullBranch ? clean([edge.fullBranch[0], ...next]) : next
+  return { style: 'polyline', tracks: encode(full), bends: undefined }
 }
 
 // A label may cover a polyline, and the hit areas overlap at a corner.

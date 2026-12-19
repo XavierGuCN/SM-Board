@@ -161,14 +161,14 @@ function Shortcuts({ close }) {
           also restore automatic routing.
         </p>
         <p>
-          Auto and Polyline transitions from the same port to different states share a junction. Drag the dot
-          onto another state to add a transition from the original source at the next priority. You can also
-          press T, click the dot and then click the target. Press Esc to cancel.
+          Auto and Polyline transitions from the same port share a line until their paths separate. A dot marks
+          each split. Drag any dot onto a state to add a transition from the original source at the next
+          priority. You can also press T, click the dot and then click the target. Press Esc to cancel.
         </p>
         <p>
-          Drag the dot to empty space to move it, or double-click to reset it. Drag the shared line to preview
-          the whole fork as you move it. Select a line to set offsets or turn off Shared junction. Vertical
-          layout places the destinations of a downward fork side by side.
+          Drag the first dot to empty space to reposition it. The other dots follow their destinations. Drag one
+          to shift the shared line, or double-click to reset. Select a line to set offsets or turn off Shared
+          junction. Vertical layout places the destinations of a downward fork side by side.
         </p>
         <p>
           Select one or more states to see red dots follow their outgoing transitions. Click empty space to

@@ -2,6 +2,7 @@ import {
   sharedPorts,
   reserveJunctionSpace,
   routeBranch,
+  splitBranches,
   routeJunctions,
   junctionPosition,
 } from './junctions.js'
@@ -348,7 +349,9 @@ export function prepareFrames(doc) {
 
 // Preview only the new wire. Reflowing the diagram while hovering could
 // move the destination away from the pointer before the user releases it.
-export function previewBranch(nodes, joint, target, { port, ratio }) {
+export function previewBranch(graph, dot, target, { port, ratio }) {
+  const { nodes, edges, junctions } = graph
+  const joint = dot.rootKey ? junctions.find((j) => j.key === dot.rootKey) : dot
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const edge = { to: target.id, toPort: port }
   if (port === 'auto') {
@@ -359,7 +362,14 @@ export function previewBranch(nodes, joint, target, { port, ratio }) {
     edge.endPort = port
     edge.end = anchor(target, port, ratio, 3)
   }
-  return routeBranch(joint, edge, target, obstacles).path
+  Object.assign(edge, routeBranch(joint, edge, target, obstacles))
+  const siblings = edges
+    .filter((e) => e.junctionKey === joint.key)
+    .map((e) => ({ ...e, points: e.fullBranch ?? e.points }))
+  const splits = splitBranches(joint, [...siblings, edge])
+  const existing = junctions.filter((j) => j.rootKey === joint.key)
+  const split = splits.find((p) => !existing.some((j) => p.x === j.x && p.y === j.y))
+  return { path: edge.path, split }
 }
 
 function parallelGroups(doc) {
@@ -483,7 +493,20 @@ export function graphOf(doc, drag = null) {
   const routes = new Map(edges.map((e) => [e.id, e]))
   const ports = sharedPorts(doc, nodes, (edge) => routes.get(edge.id))
   const junctions = routeJunctions(ports, lookup, edges, obstacles, doc.verticalGap)
-  placeLabels(edges, [...nodes, ...junctions.map((j) => ({ x: j.x, y: j.y, w: 14, h: 14 }))])
+  // Reserve the shared runs too, so even a tall condition on a short
+  // drop cannot cover the common line or obscure the next turn.
+  const occupied = [...nodes]
+  for (const j of junctions) {
+    occupied.push({ x: j.x, y: j.y, w: 14, h: 14 })
+    if (j.rootKey)
+      occupied.push({
+        x: (j.start.x + j.x) / 2,
+        y: (j.start.y + j.y) / 2,
+        w: Math.abs(j.x - j.start.x),
+        h: Math.abs(j.y - j.start.y),
+      })
+  }
+  placeLabels(edges, occupied)
   let left = Infinity,
     right = -Infinity,
     top = Infinity,

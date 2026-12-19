@@ -76,6 +76,20 @@ function route(start, side, { end, endPort, to }, obstacles) {
       best = points
     }
   }
+  // When the dot is still over the receiving card, leave it in the
+  // forward direction before correcting a small offset. Otherwise a
+  // slight drag creates a second dot almost on top of the first.
+  const cross = forward === 'x' ? 'y' : 'x'
+  const inColumn =
+    target &&
+    (forward === 'y'
+      ? start.x >= target.left && start.x <= target.right
+      : start.y >= target.top && start.y <= target.bottom)
+  if (inColumn && key === forward && sign !== direction(side) && gap > 0 && start[cross] !== end[cross]) {
+    const bend = start[key] - sign * Math.min(16, gap / 3)
+    tryPath({ ...start, [key]: bend }, { ...end, [key]: bend })
+    if (best && score < 1e6) return best
+  }
   tryPath({ x: start.x, y: tail.y })
   tryPath({ x: tail.x, y: start.y })
   if (!best || score >= 1e6) {
@@ -96,6 +110,11 @@ export function branchPath(junction, edge, obstacles = []) {
   const start = { x: junction.x, y: junction.y }
   const manual = edge.style === 'polyline' && edge.tracks && trackPath(start, edge.end, edge.tracks)
   const points = manual?.length >= 2 ? manual : route(start, junction.side, edge, obstacles)
+  return describeBranch(points, edge)
+}
+
+// Labels and drag handles belong to the part after the last fork.
+export function describeBranch(points, edge) {
   const segments = describeSegments(points)
   // Prefer the last run to keep each condition next to its own destination.
   const room = (s) => s.length - ((s.axis === 'v' ? edge.labelHeight : edge.labelWidth) || 0)

@@ -218,11 +218,13 @@
     min-width: 29px;
   }
 }
+.mode-select [data-junction][data-run='h'],
 .mode-select .segment-target.h,
 .canvas[data-moving-segment='h'],
 .canvas[data-moving-segment='h'] * {
   cursor: ns-resize;
 }
+.mode-select [data-junction][data-run='v'],
 .mode-select .segment-target.v,
 .canvas[data-moving-segment='v'],
 .canvas[data-moving-segment='v'] * {
