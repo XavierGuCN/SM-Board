@@ -9,7 +9,8 @@ export function projectStem(name) {
 }
 
 export function makeProjectZip(doc, html) {
-  if (!html.includes('<head>') || !html.includes('<title>SM Board')) throw Error('未能读取离线应用')
+  if (!html.includes('<head>') || !html.includes('<title>SM Board'))
+    throw Error('Could not load the offline app.')
   const stem = projectStem(doc.name)
   const json = JSON.stringify(doc)
   const content = encodeURIComponent(json)

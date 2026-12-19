@@ -20,25 +20,25 @@ export async function projectPackage(req, res, path, page) {
   }
   try {
     if (path === '/api/project-package') {
-      if (req.method !== 'POST') return fail(405, '请在打包页面提交项目')
+      if (req.method !== 'POST') return fail(405, 'Submit the project from the download dialog.')
       if (
         req.headers['x-sm-board'] !== 'package' ||
         req.headers['content-type'] !== 'application/json' ||
         (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')
       )
-        return fail(403, '请从 SM Board 页面发起打包')
+        return fail(403, 'Start the download from SM Board.')
       const chunks = []
       let size = 0
       for await (const chunk of req) {
         size += chunk.length
-        if (size > limit) return fail(413, '项目超过 16 MB')
+        if (size > limit) return fail(413, 'Project exceeds 16 MB.')
         chunks.push(chunk)
       }
       let doc
       try {
         doc = parseProject(Buffer.concat(chunks).toString('utf8'))
       } catch {
-        return fail(400, '项目校验失败，未生成文件')
+        return fail(400, 'Invalid project. No file was created.')
       }
       const zip = makeProjectZip(doc, page.toString('utf8'))
       const token = randomUUID()
@@ -53,7 +53,7 @@ export async function projectPackage(req, res, path, page) {
       return res.end(JSON.stringify({ url: '/packages/' + token + '/' + filename, size: zip.length }))
     }
     const match = path.match(attachment)
-    if (!match || !['GET', 'HEAD'].includes(req.method)) return fail(404, '未找到文件')
+    if (!match || !['GET', 'HEAD'].includes(req.method)) return fail(404, 'File not found.')
     const [, token, filename] = match
     const zip = await readFile(join(root, token, filename))
     res.writeHead(200, {
@@ -63,7 +63,7 @@ export async function projectPackage(req, res, path, page) {
     })
     res.end(req.method === 'GET' ? zip : undefined)
   } catch (error) {
-    if (error.code === 'ENOENT') return fail(404, '未找到文件')
-    fail(500, '打包服务暂时不可用，请重试')
+    if (error.code === 'ENOENT') return fail(404, 'File not found.')
+    fail(500, 'Downloads are temporarily unavailable. Try again.')
   }
 }

@@ -36,6 +36,8 @@ import './shapes.css'
 import { ShapePicker } from './Shape'
 import { NoteForm } from './NoteForm'
 import { AnchorFields } from './AnchorFields'
+import { ConditionFields } from './ConditionFields'
+import { appliesTo } from './conditionSources.js'
 import { editRemark } from './annotations'
 import { moveState, moveWithKeys, useOrderDrag, moveSignal, useSignalOrder } from './order'
 import { PositionField } from './StateOrder'
@@ -59,13 +61,13 @@ function GapControl({ doc, commit, notify }) {
     event.preventDefault()
     const gap = event.currentTarget.elements.gap.valueAsNumber
     commit(applyVerticalGap(doc, gap))
-    notify('已将纵向间距设为 ' + gap + ' px')
+    notify('Vertical gap set to ' + gap + ' px')
   }
   return (
     <form className="gap-control" onSubmit={apply}>
       <label htmlFor="vertical-gap">
         <AlignVerticalSpaceAround size={17} />
-        纵向间距
+        Vertical gap
       </label>
       <input
         id="vertical-gap"
@@ -79,8 +81,8 @@ function GapControl({ doc, commit, notify }) {
         required
       />
       <span>px</span>
-      <button className="outline-btn" title="统一各分块之间的纵向间距，保留当前分列">
-        应用间距
+      <button className="outline-btn" title="Apply the same gap between rows, keeping columns in place">
+        Apply
       </button>
     </form>
   )
@@ -102,21 +104,21 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
     <>
       <section className="toggles">
         <Switch
-          label="状态备注"
+          label="Show notes"
           active={doc.showNotes}
           toggle={() => commit({ ...doc, showNotes: !doc.showNotes })}
         >
           <MessageSquareText />
         </Switch>
         <Switch
-          label="转移条件"
+          label="Show conditions"
           active={doc.showLabels !== false}
           toggle={() => commit({ ...doc, showLabels: doc.showLabels === false })}
         >
           <Tags />
         </Switch>
         <Switch
-          label="转移优先级"
+          label="Show priorities"
           active={doc.showPriorities !== false}
           toggle={() => commit({ ...doc, showPriorities: doc.showPriorities === false })}
         >
@@ -124,11 +126,11 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
             P1
           </span>
         </Switch>
-        <Switch label="出线动画" active={showFlow} toggle={toggleFlow}>
+        <Switch label="Flow animation" active={showFlow} toggle={toggleFlow}>
           <MoveRight />
         </Switch>
         <Switch
-          label="分块参考线"
+          label="Show block guides"
           active={doc.showBlocks !== false}
           toggle={() => commit({ ...doc, showBlocks: doc.showBlocks === false })}
         >
@@ -138,19 +140,19 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
       </section>
       <section className="signal-section" ref={signalDrag.container}>
         <div className="section-heading">
-          <h3>输出信号</h3>
+          <h3>Output signals</h3>
           <span className="count">{doc.signals.length}</span>
-          {signalDrag.sortable && <span className="signal-sort-hint">拖动排序</span>}
+
           <div className="push" />
           {!!doc.signals.length && (
             <button className="text-btn" onClick={() => commit(toggleAllSignals(doc, !all))}>
-              {all ? '全不选' : '全选'}
+              {all ? 'Clear all' : 'Select all'}
             </button>
           )}
           <button
             className="small-icon"
-            title="添加输出信号"
-            aria-label="添加输出信号"
+            title="Add signal"
+            aria-label="Add signal"
             onClick={() => manage('new')}
           >
             <Plus size={17} />
@@ -166,8 +168,10 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
                 aria-checked={checked}
                 {...signalDrag.bind(sig.id)}
                 title={[
-                  checked === 'mixed' ? '已在部分状态上显示，点击以全部显示' : sig.description || sig.name,
-                  signalDrag.sortable && '上下拖动或按 Alt + ↑ / ↓ 调整顺序',
+                  checked === 'mixed'
+                    ? 'Shown on some states. Click to show on all.'
+                    : sig.description || sig.name,
+                  signalDrag.sortable && 'Drag or press Alt + ↑ / ↓ to reorder',
                 ]
                   .filter(Boolean)
                   .join('\n')}
@@ -184,49 +188,53 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
               </button>
               <button
                 className="signal-edit"
-                aria-label={'编辑信号 ' + sig.name}
-                title="编辑信号"
+                aria-label={'Edit signal ' + sig.name}
+                title="Edit signal"
                 onClick={() => manage(sig.id)}
               >
-                <span>{sig.width} bit</span>
-                <span>编辑</span>
+                <span>
+                  {sig.width} {sig.width === 1 ? 'bit' : 'bits'}
+                </span>
+                <span>Edit</span>
               </button>
             </div>
           )
         })}
-        {!doc.signals.length && <p className="empty-copy">添加信号后，可勾选要在图上显示的输出。</p>}
+        {!doc.signals.length && (
+          <p className="empty-copy">Add signals, then choose which ones to show on the diagram.</p>
+        )}
         <button className="outline-btn signal-table" onClick={() => manage(null)}>
           <Table2 size={16} />
-          管理输出信号
+          Manage signals
         </button>
       </section>
       <section className="state-section" ref={drag.container}>
         <div className="section-heading">
-          <h3>状态列表</h3>
+          <h3>States</h3>
           <span className="count">{doc.states.length}</span>
           <div className="push" />
           {numbered !== doc.states && (
             <button
               className="text-btn"
-              title="按当前列表顺序重新分配 S 编号，保留自定义编号"
+              title="Renumber states in list order, keeping custom IDs"
               onClick={() => {
                 commit({ ...doc, states: numbered, useStateOrder: true })
-                notify('已按列表顺序重新编号，可撤销')
+                notify('States renumbered in list order. You can undo this.')
               }}
             >
-              重新编号
+              Renumber
             </button>
           )}
           {sortable && (
-            <button className="text-btn" onClick={openOrder} aria-label="调整状态顺序" title="调整状态顺序">
-              排序
+            <button className="text-btn" onClick={openOrder} aria-label="Reorder states" title="Reorder states">
+              Reorder
             </button>
           )}
           <button
             className="small-icon"
             onClick={() => setSearch(search === null ? '' : null)}
-            aria-label={search === null ? '搜索状态' : '关闭搜索'}
-            title={search === null ? '搜索状态' : '关闭搜索'}
+            aria-label={search === null ? 'Search states' : 'Close search'}
+            title={search === null ? 'Search states' : 'Close search'}
           >
             {search === null ? <Search size={16} /> : <X size={16} />}
           </button>
@@ -236,7 +244,7 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
             autoFocus
             type="search"
             className="field state-search"
-            placeholder="搜索编号或名称"
+            placeholder="Search by ID or name"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -258,7 +266,9 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
                   s.code +
                   ' · ' +
                   s.name +
-                  (sortable && !search ? '，拖动或按 Alt + ↑ / ↓ 调整顺序，自动编号随之更新' : '')
+                  (sortable && !search
+                    ? '. Drag or press Alt + ↑ / ↓ to reorder and update automatic IDs.'
+                    : '')
                 }
               >
                 <span className="code truncate">{s.code}</span>
@@ -267,8 +277,8 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
               {s.note && (
                 <button
                   className={'small-icon note-eye' + (hidden ? ' visible' : '')}
-                  aria-label={(hidden ? '显示' : '隐藏') + s.code + '的备注'}
-                  title={(hidden ? '显示' : '隐藏') + s.code + '的备注'}
+                  aria-label={(hidden ? 'Show note for ' : 'Hide note for ') + s.code}
+                  title={(hidden ? 'Show note for ' : 'Hide note for ') + s.code}
                   onClick={() =>
                     commit({
                       ...doc,
@@ -279,26 +289,30 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
                     })
                   }
                 >
-                  {hidden ? '显示备注' : '隐藏备注'}
+                  {hidden ? 'Show note' : 'Hide note'}
                 </button>
               )}
             </div>
           )
         })}
-        {list.length === 0 && <p className="empty-copy">{search ? '没有匹配的状态' : '双击画布可添加状态'}</p>}
+        {list.length === 0 && (
+          <p className="empty-copy">
+            {search ? 'No matching states' : 'Double-click the canvas to add a state.'}
+          </p>
+        )}
       </section>
     </>
   )
 }
 
 const swatches = [
-  ['雾蓝色', '#90b8df'],
-  ['浅紫色', '#b3a4df'],
-  ['玫瑰色', '#da98ae'],
-  ['杏橙色', '#e7ab88'],
-  ['麦黄色', '#e3c77c'],
-  ['鼠尾草绿', '#9ec4a0'],
-  ['湖绿色', '#80bfbf'],
+  ['Mist blue', '#90b8df'],
+  ['Lavender', '#b3a4df'],
+  ['Rose', '#da98ae'],
+  ['Apricot', '#e7ab88'],
+  ['Wheat', '#e3c77c'],
+  ['Sage green', '#9ec4a0'],
+  ['Teal', '#80bfbf'],
 ]
 
 function StateColor({ tint, patch }) {
@@ -315,18 +329,18 @@ function StateColor({ tint, patch }) {
     if (/^[\da-f]{6}$/.test(digits) && '#' + digits !== current) patch({ tint: '#' + digits }, 'hex')
   }
   return (
-    <div className="state-color" role="group" aria-label="状态颜色">
+    <div className="state-color" role="group" aria-label="State color">
       <div className="label-row">
-        <label htmlFor="state-hex">状态颜色</label>
+        <label htmlFor="state-hex">State color</label>
         <div className="tint-field">
           <label
             className="tint-picker"
-            title="自定义状态颜色"
+            title="Custom state color"
             style={{ backgroundColor: current ?? '#888888' }}
           >
             <input
               type="color"
-              aria-label="自定义状态颜色"
+              aria-label="Custom state color"
               value={current ?? '#888888'}
               onChange={(e) => choose(e.target.value, 'picker')}
             />
@@ -334,7 +348,7 @@ function StateColor({ tint, patch }) {
           <input
             id="state-hex"
             className="code"
-            aria-label="状态颜色 HEX"
+            aria-label="State color HEX"
             autoComplete="off"
             spellCheck={false}
             placeholder="#RRGGBB"
@@ -352,12 +366,12 @@ function StateColor({ tint, patch }) {
       <div className="tint-options">
         <button
           className="tint-reset"
-          title="恢复默认颜色"
-          aria-label="恢复默认颜色"
+          title="Reset color"
+          aria-label="Reset color"
           aria-pressed={!tint}
           onClick={() => choose(undefined)}
         >
-          默认
+          Reset
         </button>
         {swatches.map(([name, color]) => (
           <button
@@ -374,7 +388,7 @@ function StateColor({ tint, patch }) {
       </div>
       {invalid && (
         <p className="err" id="tint-error" role="alert">
-          请输入六位十六进制颜色，例如 #90b8df
+          Enter a six-digit hex color, such as #90b8df.
         </p>
       )}
     </div>
@@ -383,18 +397,28 @@ function StateColor({ tint, patch }) {
 
 function Outgoing({ doc, item, choose }) {
   const outgoing = doc.transitions.filter((edge) => edge.from === item.id)
+  const shared = new Map()
+  if (item.code) {
+    for (const box of doc.texts) {
+      if (box.role !== 'note' && appliesTo(box, item.id)) shared.set(box.id, box.text)
+    }
+    for (const edge of doc.transitions) {
+      if (shared.has(edge.from) && edge.to !== item.id) outgoing.push(edge)
+    }
+  }
   if (!outgoing.length) return null
   const priorities = transitionPriorities(doc)
   const targets = new Map(doc.states.map((s) => [s.id, s]))
   return (
     <section className="form-group">
       <div className="section-heading">
-        <h3>转出条件</h3>
+        <h3>Outgoing transitions</h3>
         <span className="count">{outgoing.length}</span>
       </div>
       {outgoing.map((edge) => {
         const target = targets.get(edge.to)
-        const condition = edge.label || item.text || '无条件'
+        const condition =
+          [shared.get(edge.from) ?? item.text, edge.label].filter(Boolean).join(' · ') || 'Unconditional'
         const priority = priorities.get(edge.id).label
         return (
           <button
@@ -430,9 +454,9 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
     )
   const nameError = (name) =>
     !name.trim()
-      ? '状态名称不能为空'
+      ? 'Enter a state name.'
       : doc.states.some((s) => s.id !== item.id && s.name === name.trim())
-        ? '该名称已被使用'
+        ? 'This name is already in use.'
         : ''
   const hidden = doc.hiddenNotes.includes(item.id)
   const [code, setCode] = useState(null)
@@ -450,7 +474,7 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
     <>
       <section className="form-group">
         <div className="label-row code-heading">
-          <label htmlFor="state-code">状态编号</label>
+          <label htmlFor="state-code">State ID</label>
           {!isAutoCode(item) && (
             <button
               className="text-btn"
@@ -462,13 +486,13 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
                 commit({ ...doc, states: numberByPosition(states) })
               }}
             >
-              恢复自动编号
+              Restore auto numbering
             </button>
           )}
         </div>
         <input
           id="state-code"
-          aria-label="状态编号"
+          aria-label="State ID"
           className="field code"
           value={code ?? item.code}
           spellCheck={false}
@@ -486,12 +510,12 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
           </p>
         )}
         <label className="label name-label" htmlFor="state-name">
-          状态名称
+          State name
         </label>
         <div className="form-row">
           <input
             id="state-name"
-            aria-label="状态名称"
+            aria-label="State name"
             spellCheck={false}
             className="field code"
             value={typed ?? item.name}
@@ -508,25 +532,29 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
         <button
           className="check-row"
           role="checkbox"
-          aria-label="初始状态"
+          aria-label="Initial state"
           aria-checked={doc.initial === item.id}
           disabled={doc.initial === item.id}
-          title={doc.initial === item.id ? '在另一个状态中可更改初始状态' : '设为初始状态'}
+          title={
+            doc.initial === item.id
+              ? 'To change the initial state, select another state and check this option.'
+              : 'Set as initial state'
+          }
           onClick={() => commit({ ...doc, initial: item.id })}
         >
           <span className="checkbox">{doc.initial === item.id && <Check size={13} strokeWidth="3" />}</span>
-          初始状态
+          Initial state
         </button>
         <ShapePicker value={item.shape} onChange={(shape) => patch({ shape })} />
         <StateColor tint={item.tint} patch={patch} />
         <div className="label-row">
           <label className="label" htmlFor="note">
-            状态备注
+            State note
           </label>
           <button
             className="text-btn"
-            aria-label="切换此状态备注"
-            title={hidden || !doc.showNotes ? '显示此状态备注' : '隐藏此状态备注'}
+            aria-label="Toggle note"
+            title={hidden || !doc.showNotes ? 'Show note for this state' : 'Hide note for this state'}
             onClick={() =>
               commit({
                 ...doc,
@@ -537,13 +565,13 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
               })
             }
           >
-            {hidden || !doc.showNotes ? '显示' : '隐藏'}
+            {hidden || !doc.showNotes ? 'Show' : 'Hide'}
           </button>
         </div>
         <textarea
           id="note"
           className="field"
-          placeholder="输入备注…"
+          placeholder="Enter a note…"
           value={item.note}
           onChange={(e) => commit(editRemark(doc, item.id, e.target.value), item.id + '-note')}
           rows={3}
@@ -553,11 +581,11 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
       </section>
       <section className="form-group" ref={signalDrag.container}>
         <div className="section-heading">
-          <h3>信号输出</h3>
-          {signalDrag.sortable && <span className="signal-sort-hint">拖动排序</span>}
+          <h3>Outputs</h3>
+          {signalDrag.sortable && <span className="signal-sort-hint">Drag to reorder</span>}
           <div className="push" />
           <button className="text-btn" onClick={() => manage(null)}>
-            管理
+            Manage
           </button>
         </div>
         {doc.signals.map((sig) => {
@@ -571,21 +599,21 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
               <button
                 className="toggle-output"
                 aria-pressed={outputShown(doc, item, sig.id)}
-                aria-label={'切换此状态的 ' + sig.name + ' 显示'}
+                aria-label={'Toggle ' + sig.name + ' for this state'}
                 {...signalDrag.bind(sig.id)}
                 title={
-                  (outputShown(doc, item, sig.id) ? '仅在此状态隐藏' : '在此状态显示') +
-                  (signalDrag.sortable ? '。上下拖动或按 Alt + ↑ / ↓ 调整全部状态的信号顺序' : '')
+                  (outputShown(doc, item, sig.id) ? 'Hide for this state' : 'Show for this state') +
+                  (signalDrag.sortable ? '. Drag or press Alt + ↑ / ↓ to reorder signals for all states.' : '')
                 }
                 onClick={() => commit(toggleSignal(doc, sig.id, item.id))}
               >
                 <span className="code truncate">{sig.name}</span>
-                <span className="push output-action">{outputShown(doc, item, sig.id) ? '隐藏' : '显示'}</span>
+                <span className="push output-action">{outputShown(doc, item, sig.id) ? 'Hide' : 'Show'}</span>
               </button>
               <textarea
                 rows={Math.min(value.split('\n').length, 6)}
                 className="field code"
-                aria-label={sig.name + ' 输出'}
+                aria-label={sig.name + ' output'}
                 spellCheck={false}
                 value={value}
                 title={value}
@@ -605,14 +633,14 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate }) {
         {!doc.signals.length && (
           <button className="outline-btn" onClick={() => manage('new')}>
             <Plus size={14} />
-            添加信号
+            Add signal
           </button>
         )}
       </section>
       <Outgoing doc={doc} item={item} choose={choose} />
       <button className="remove-btn" onClick={remove}>
         <Trash2 size={15} />
-        删除状态
+        Delete state
       </button>
     </>
   )
@@ -627,26 +655,28 @@ function TextForm({ doc, item, commit, remove, choose }) {
     <>
       <section className="form-group">
         <label className="label" htmlFor="text-condition">
-          全局跳转条件
+          Global condition
         </label>
         <textarea
           id="text-condition"
           className="field code"
-          aria-label="全局跳转条件"
-          rows={5}
+          aria-label="Global condition"
+          rows={3}
           maxLength={4096}
           spellCheck={false}
-          placeholder="全局条件"
+          placeholder="Enter a condition"
           value={item.text}
           onChange={(e) => update(e.target.value)}
         />
-        <p className="helper text-connect-hint">从边缘的连接点拖到状态即可添加全局跳转。锚定只影响位置。</p>
-        <AnchorFields {...{ doc, item, commit }} />
+        <ConditionFields {...{ doc, item, commit }} />
       </section>
       <Outgoing doc={doc} item={item} choose={choose} />
+      <section className="form-group">
+        <AnchorFields {...{ doc, item, commit }} />
+      </section>
       <button className="remove-btn" onClick={remove}>
         <Trash2 size={15} />
-        删除文本框
+        Delete condition
       </button>
     </>
   )
@@ -655,10 +685,10 @@ function TextForm({ doc, item, commit, remove, choose }) {
 export default function Sidebar(props) {
   const { doc, selection, choose, collapse, focusKey } = props
   const inspector = {
-    multi: { form: Arrange, title: '对齐与分组' },
-    state: { items: doc.states, form: StateForm, title: '状态属性', field: 'state-code' },
-    edge: { items: doc.transitions, form: EdgeForm, title: '转移属性', field: 'edge-label' },
-    text: { items: doc.texts ?? [], form: TextForm, title: '全局条件属性', field: 'text-condition' },
+    multi: { form: Arrange, title: 'Align and group' },
+    state: { items: doc.states, form: StateForm, title: 'State properties', field: 'state-code' },
+    edge: { items: doc.transitions, form: EdgeForm, title: 'Transition properties', field: 'edge-label' },
+    text: { items: doc.texts ?? [], form: TextForm, title: 'Global condition', field: 'text-condition' },
   }[selection?.kind]
   const item = selection?.kind === 'multi' ? selection : inspector?.items.find((i) => i.id === selection.id)
   const Form = item?.role === 'note' ? NoteForm : item ? inspector.form : Settings
@@ -675,8 +705,8 @@ export default function Sidebar(props) {
         {item ? (
           <button
             className="small-icon"
-            title="返回显示设置"
-            aria-label="返回显示设置"
+            title="Back to display settings"
+            aria-label="Back to display settings"
             onClick={() => choose(null, true)}
           >
             <ArrowLeft size={18} />
@@ -687,13 +717,18 @@ export default function Sidebar(props) {
         <h2>
           {item?.role === 'note'
             ? item.noteFor
-              ? '状态备注属性'
-              : '文本框属性'
+              ? 'Note properties'
+              : 'Text box properties'
             : item
               ? inspector.title
-              : '显示设置'}
+              : 'Display settings'}
         </h2>
-        <button className="small-icon fold" onClick={collapse} title="收起侧栏" aria-label="收起侧栏">
+        <button
+          className="small-icon fold"
+          onClick={collapse}
+          title="Collapse sidebar"
+          aria-label="Collapse sidebar"
+        >
           <PanelRightClose size={17} />
         </button>
       </div>
@@ -702,8 +737,12 @@ export default function Sidebar(props) {
       </div>
       {!item && (
         <div className="side-footer">
-          <span>{doc.states.length} 个状态</span>
-          <span>{doc.transitions.length} 条转移</span>
+          <span>
+            {doc.states.length} {doc.states.length === 1 ? 'state' : 'states'}
+          </span>
+          <span>
+            {doc.transitions.length} {doc.transitions.length === 1 ? 'transition' : 'transitions'}
+          </span>
         </div>
       )}
     </aside>

@@ -125,7 +125,7 @@ function Dialog({ title, children, close }) {
       <div>
         <div className="dialog-title">
           <h2>{title}</h2>
-          <button className="small-icon" aria-label="关闭" onClick={close}>
+          <button className="small-icon" aria-label="Close" onClick={close}>
             <X size={18} />
           </button>
         </div>
@@ -136,82 +136,118 @@ function Dialog({ title, children, close }) {
 }
 function Shortcuts({ close }) {
   return (
-    <Dialog title="使用帮助" close={close}>
+    <Dialog title="Help" close={close}>
       <div className="help-text">
+        <h3>States</h3>
         <p>
-          双击空白处添加状态，默认使用直角矩形。拖动状态靠近另一个状态时，左边、中线和右边会自动吸附。对齐线上的数字表示两框之间的净间距。按住
-          Alt
-          可临时关闭吸附。点击状态可修改编号、名称、框形和颜色。点击连线设置条件和优先级。普通转移按起始状态分别排序，P1
-          最高。所有全局条件共用一套顺序，G1 最高。
+          Double-click the canvas to add a rectangular state. Click a state to edit its ID, name, shape or
+          color. Hover over a state and click an arrow on any free side to insert the next state and connect it.
+          Ctrl Z undoes both changes at once.
         </p>
         <p>
-          选择工具下，将鼠标移到状态上，没有连线的方向会显示箭头。单击箭头可添加下一个状态并自动连接。新状态紧跟当前状态，连续的
-          S 编号会自动顺延。按 Ctrl + Z 一次撤销新状态和连线。
+          Drag on empty space to select multiple states. Hold Shift to add to the selection. Align or group two
+          or more states, or distribute three or more evenly. Drag a group by its title. Double-click a state in
+          a group to edit it separately.
+        </p>
+        <h3>Transitions</h3>
+        <p>
+          Drag a handle from one state to another, or choose Add transition and click the source and target.
+          Click the same state twice for a self-loop. Select a line to edit its condition, priority and shape.
+          Each source has its own priority order, starting at P1.
         </p>
         <p>
-          选中状态后，红点沿每条出线向目标状态移动。可以多选状态一起查看，点击空白处取消。点击「显示设置」中的「出线动画」可开关此功能。
+          Connections use right angles by default. Aligned endpoints connect directly when the path is clear.
+          Drag an endpoint to reconnect, a line segment to move it, or a control point to bend a curve. You can
+          also restore automatic routing.
         </p>
         <p>
-          从卡片边缘的圆点拖至另一个状态来连线。也可以选择「添加转移」，依次点击起点和终点。两次选择同一状态可绘制自循环。
+          Select one or more states to see red dots follow their outgoing transitions. Click empty space to
+          clear the selection or turn off Flow animation in the sidebar.
+        </p>
+        <h3>Global conditions</h3>
+        <p>
+          Select the source states, press G and click the canvas to place the condition. Enter the condition and
+          choose a target state. To change the sources, select the condition and check states in the sidebar or
+          Shift-click them on the canvas. A condition without sources is inactive.
         </p>
         <p>
-          默认连线为直角折线。两端水平或垂直对齐且路径畅通时，自动改用直线。选中转移线可切换直线、折线、曲线，或恢复自动绕线。拖动两端圆点可更换连接位置。折线可直接拖动整段，水平段上下移动，竖直段左右移动。曲线可拖动控制点调整。
+          “From S2~S5、S8” means S2 through S5 plus S8. “From following all states” means every state after the
+          target is selected. These labels update as you edit the diagram. To include new states automatically,
+          select all sources and enable that option.
         </p>
         <p>
-          选择工具下，在画布空白处拖动即可框选状态。按住 Shift
-          点选或框选可追加选择。选中两个状态可以对齐或分组，三个以上可以等距分布。拖动分组标题可整组移动，双击可编辑组内单个状态。
+          Global conditions share one priority order, starting at G1. Marking a state as initial does not add an
+          incoming transition. Use a global condition to draw one.
+        </p>
+        <h3>Transition table</h3>
+        <p>
+          Read across each source row to find its targets. A green check marks a transition. A blank cell means
+          there is none. Gray dashes exclude self-loops. The table includes global conditions by default, only
+          for their selected sources.
+        </p>
+        <h3>Output signals</h3>
+        <p>
+          Signals appear in columns by default. Switch to rows or filter signals to change the table view. Drag
+          signal or state headers to reorder them, then save your changes. Use the sidebar to show or hide
+          signals on the canvas or in a single state.
         </p>
         <p>
-          转移条件、信号默认值、各状态的输出值都可按 Enter
-          换行。长内容在画布上自动折行。初始状态保留项目属性，入口条件请使用「全局条件」自行连接。
+          Press Enter to add line breaks in conditions, default values and state outputs. Long values wrap on
+          the canvas.
+        </p>
+        <h3>Layout and spacing</h3>
+        <p>
+          Drag a state near another to snap their left edges, centers or right edges together. Guides show the
+          gap between them in pixels. Hold Alt to disable snapping.
         </p>
         <p>
-          「信号管理」默认每列一个信号，可切换为按行排列。筛选只影响表格。拖动信号名或状态表头可排序，编辑后点击「保存更改」。画布上的信号显隐由右侧「显示设置」和「状态属性」控制。
+          Horizontal gaps divide the canvas into blocks. When you show or hide signals and notes, the lowest
+          edge of each block moves all columns below it together. Hiding the block guides leaves the layout
+          intact. Set Vertical gap in the sidebar and press Enter to apply it to all blocks. The default is 70
+          px. Vertical layout and the up and down arrows use this setting.
         </p>
         <p>
-          「状态机转移表」按行查看起点，按列查看终点。绿底 ✓
-          表示有直接转移，空白表示没有。灰底横杠表示忽略自环。勾选「计入全局条件」后，全局跳转的目标可从其他状态进入。
+          Drag states in the sidebar or the output table to change their order. Automatic S numbers follow the
+          new order. Custom IDs stay unchanged. Use Renumber to update existing numbers or Vertical layout to
+          arrange states from top to bottom. Press F to fit the diagram in view.
+        </p>
+        <h3>Text and notes</h3>
+        <p>
+          Add a text box for a title or description. Double-click to edit it. Text boxes and global conditions
+          follow the nearest state by default. Drag to adjust the offset, change the anchor in the sidebar or
+          switch to free placement. State notes can also sit inside the state. Moving or anchoring a box never
+          changes its transitions.
+        </p>
+        <h3>Versions and backups</h3>
+        <p>
+          Click + on the bottom bar to create a version from the current canvas. Right-click a tab or open its
+          menu to duplicate, rename, compare, star or delete a version. This browser saves each version and the
+          working draft separately.
         </p>
         <p>
-          用「文本框」添加独立的标题或说明，双击可编辑。用「全局条件」写入跳转条件，从边缘连接到目标状态。虚线表示这条转移适用于任意状态。
-        </p>
-        <p>
-          画布按状态之间的水平空隙自动分块。每块最下方的边缘决定下一块的位置，各列一起移动。「分块参考线」只在编辑时显示，关闭不会影响布局。
-        </p>
-        <p>
-          在「显示设置」中修改「纵向间距」，点击「应用间距」或按
-          Enter，统一调整各分块的间距，保留原分列。默认值为 70 px，上下快速添加和纵向布局都会沿用当前设置。
-        </p>
-        <p>
-          文本框和全局条件默认锚定到最近的状态。拖动可调整偏移，右侧可以更换目标或切换到「自由模式」。备注可在状态框内显示，也可以移出框外锚定或自由摆放。位置设置不影响转移关系。
-        </p>
-        <p>
-          拖动状态列表中的行或信号表中的状态表头可排序，S
-          编号随顺序更新。自定义编号保持不变。已有列表可点击「重新编号」修正编号。点击「纵向布局」可按调整后的顺序从上到下排列状态。切换显示信号和备注时会保留间距。按
-          F 查看全图。
-        </p>
-        <p>
-          点击底部「＋」从当前画布创建新版本。每个版本和工作草稿都独立保存在当前浏览器中。右键标签或点击标签旁的下拉箭头，可以复制、重命名、对比、星标或删除版本。
-          普通项目 JSON 只包含当前画布。迁移全部版本时，在「版本历史」中选择「备份历史」，再从项目菜单导入备份。
+          A project JSON file contains only the current canvas. To move all versions, back up the history from
+          Version history, then import that backup from the project menu.
         </p>
       </div>
       <div className="key-list">
+        <h3>Keyboard and mouse</h3>
         {[
-          ['选择 / 平移', 'V / H'],
-          ['添加状态 / 转移', 'S / T'],
-          ['文本框 / 全局条件', 'B / G'],
-          ['框选 / 全选状态', '空白处拖动 / Ctrl A'],
-          ['分组 / 取消分组', 'Ctrl G / Ctrl Shift G'],
-          ['临时关闭吸附', '拖动时按住 Alt'],
-          ['临时平移', '空格 + 拖动或中键拖动'],
-          ['上下滚动', '滚轮'],
-          ['左右滚动', 'Shift + 滚轮'],
-          ['适应画布', 'F'],
-          ['缩放画布', 'Ctrl + 滚轮或 + / −'],
-          ['删除所选', 'Delete'],
-          ['取消操作', 'Esc'],
-          ['撤销 / 重做', 'Ctrl Z / Ctrl Shift Z'],
-          ['保存 JSON', 'Ctrl S'],
+          ['Select / Pan', 'V / H'],
+          ['Add state / transition', 'S / T'],
+          ['Text box / global condition', 'B / G'],
+          ['Select an area', 'Drag on empty space'],
+          ['Select all states', 'Ctrl A'],
+          ['Group / Ungroup', 'Ctrl G / Ctrl Shift G'],
+          ['Disable snapping', 'Alt + drag'],
+          ['Pan temporarily', 'Space + drag / middle drag'],
+          ['Scroll vertically', 'Wheel'],
+          ['Scroll horizontally', 'Shift + wheel'],
+          ['Fit to view', 'F'],
+          ['Zoom', 'Ctrl + wheel or + / −'],
+          ['Delete selection', 'Delete'],
+          ['Cancel', 'Esc'],
+          ['Undo / Redo', 'Ctrl Z / Ctrl Shift Z'],
+          ['Save project JSON', 'Ctrl S'],
         ].map(([a, b]) => (
           <div key={a}>
             {a}
@@ -223,9 +259,9 @@ function Shortcuts({ close }) {
   )
 }
 function ProjectForm({ name, create, close, save }) {
-  const [value, set] = useState(create ? '未命名状态机' : name)
+  const [value, set] = useState(create ? 'Untitled project' : name)
   return (
-    <Dialog title={create ? '新建项目' : '重命名项目'} close={close}>
+    <Dialog title={create ? 'New project' : 'Rename project'} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -233,16 +269,20 @@ function ProjectForm({ name, create, close, save }) {
         }}
       >
         <label className="stack">
-          项目名称
+          Project name
           <input value={value} onChange={(e) => set(e.target.value)} maxLength={128} className="field" />
         </label>
-        {create && <p className="helper">新项目会替换当前浏览器中的项目。请先导出 JSON 以便日后继续编辑。</p>}
+        {create && (
+          <p className="helper">
+            A new project replaces the current project in this browser. Export a JSON file first to keep a copy.
+          </p>
+        )}
         <div className="actions">
           <button type="button" className="outline-btn" onClick={close}>
-            取消
+            Cancel
           </button>
           <button className="primary" disabled={!value.trim()}>
-            {create ? '创建' : '保存'}
+            {create ? 'Create' : 'Save'}
           </button>
         </div>
       </form>
@@ -413,14 +453,14 @@ function App({ initial }) {
       })
       notify(
         text?.noteFor
-          ? '备注已收回框内，可撤销'
+          ? 'Note moved back inside the state.'
           : text?.role === 'note'
-            ? '已删除文本框，可撤销'
-            : '已删除全局条件和关联转移，可撤销',
+            ? 'Text box deleted.'
+            : 'Global condition and its transitions deleted.',
       )
     } else if (selection.kind === 'edge') {
       commit({ ...doc, transitions: doc.transitions.filter((t) => t.id !== id) })
-      notify('已删除转移，可撤销')
+      notify('Transition deleted.')
     } else {
       const deleting = new Set(idsOf(selection))
       const states = doc.states.filter((s) => !deleting.has(s.id))
@@ -435,7 +475,7 @@ function App({ initial }) {
         transitions: doc.transitions.filter((e) => !deleting.has(e.from) && !deleting.has(e.to)),
         hiddenNotes: doc.hiddenNotes.filter((s) => !deleting.has(s)),
       })
-      notify('已删除状态和关联转移，可撤销')
+      notify('Selection and related transitions deleted.')
     }
     choose(null)
   }
@@ -465,14 +505,10 @@ function App({ initial }) {
     try {
       const { next, versions } = await readProjectFile(f)
       popup('confirm', {
-        title: '导入项目',
+        title: 'Import project',
         text: versions
-          ? '将「' +
-            next.name +
-            '」和 ' +
-            versions.length +
-            ' 个历史版本导入为独立项目。当前画布将被替换，已有版本会保留。'
-          : '打开「' + next.name + '」会替换当前项目。请确保已导出需要保留的项目。',
+          ? `Import “${next.name}” with ${versions.length} saved ${versions.length === 1 ? 'version' : 'versions'} as a separate project? This replaces the current canvas and keeps existing versions.`
+          : `Opening “${next.name}” will replace this project. Export the current project first if you want to keep it.`,
         next,
         versions,
       })
@@ -499,13 +535,14 @@ function App({ initial }) {
       else if (type === 'csv') exportCSV(doc)
       else if (type === 'source') {
         const res = await fetch('./SM-Board-source.zip')
-        if (!res.ok) throw Error('未找到源码文件')
+        if (!res.ok) throw Error('Source archive not found.')
         download(await res.blob(), 'SM-Board-source.zip')
       } else if (type === 'app') {
         const response = await fetch('./index.html')
-        if (!response.ok) throw Error('无法下载离线版')
+        if (!response.ok) throw Error('Could not download the offline app.')
         const html = await response.text()
-        if (!html.includes('<head>') || !html.includes('<title>SM Board')) throw Error('未能读取离线应用')
+        if (!html.includes('<head>') || !html.includes('<title>SM Board'))
+          throw Error('Could not read the offline app.')
         const content = encodeURIComponent(JSON.stringify(doc))
         const snapshot = html.replace(
           '<head>',
@@ -521,7 +558,7 @@ function App({ initial }) {
         download(new Blob([snapshot], { type: 'text/html;charset=utf-8' }), doc.name + '-SM Board.html')
       } else await exportDiagram(canvas.current.getGraph(), doc.name, type)
     } catch (err) {
-      notify('导出失败，' + err.message)
+      notify('Export failed. ' + err.message)
     }
   }
   useEffect(() => {
@@ -542,7 +579,7 @@ function App({ initial }) {
   useEffect(() => {
     try {
       if (recovery && doc === firstDoc.current) {
-        notify('无法读取本地项目，已打开空白画布，原数据未覆盖')
+        notify('Could not load the local project. A blank canvas opened. Your original data is still saved.')
         return
       }
       // Store the tab and document atomically. This local marker is never exported.
@@ -592,8 +629,8 @@ function App({ initial }) {
         if (next !== doc) {
           commit(next)
           canvas.current.cancel()
-          notify(e.shiftKey ? '已取消分组' : '已创建' + next.groups.at(-1).name)
-        } else if (!e.shiftKey && selection.kind !== 'multi') notify('请先选择至少两个状态')
+          notify(e.shiftKey ? 'Group removed.' : 'Created ' + next.groups.at(-1).name)
+        } else if (!e.shiftKey && selection.kind !== 'multi') notify('Select at least two states first.')
         return
       }
       if (mod || (e.altKey && k !== 'escape')) return
@@ -641,7 +678,7 @@ function App({ initial }) {
         <i className="split brand-split" />
         <div className="menu-host project">
           <button
-            aria-label="项目菜单"
+            aria-label="Project menu"
             className="project-title"
             title={doc.name}
             aria-expanded={menu === 'project'}
@@ -653,10 +690,10 @@ function App({ initial }) {
           {menu === 'project' && (
             <div className="popup" role="menu">
               <MenuItem icon={FilePlus2} action={() => popup('new')}>
-                新建项目
+                New project
               </MenuItem>
               <MenuItem icon={PencilLine} action={() => popup('rename')}>
-                重命名
+                Rename
               </MenuItem>
               <MenuItem
                 icon={FolderOpen}
@@ -665,22 +702,22 @@ function App({ initial }) {
                   file.current.click()
                 }}
               >
-                导入项目 <small>JSON</small>
+                Import project <small>JSON</small>
               </MenuItem>
               <MenuItem icon={Save} action={() => save('json')} end="Ctrl S">
-                保存项目
+                Save project
               </MenuItem>
               <MenuItem icon={History} action={() => popup('versions')}>
-                版本历史
+                Version history
               </MenuItem>
               <hr />
               {onlineBuild && (
                 <MenuItem icon={FileCode2} action={() => save('source')} end="ZIP">
-                  下载源代码
+                  Download source
                 </MenuItem>
               )}
               <MenuItem icon={CircleHelp} action={() => popup('help')} end="?">
-                使用帮助
+                Help
               </MenuItem>
             </div>
           )}
@@ -688,37 +725,39 @@ function App({ initial }) {
         <input type="file" hidden ref={file} accept=".json,application/json" onChange={importFile} />
         <span
           className={'save-status' + (!synced ? ' warning' : '')}
-          title={synced ? '已保存至当前浏览器' : '浏览器存储不可用或空间不足，请导出 JSON 备份'}
+          title={
+            synced ? 'Saved in this browser' : 'Browser storage is unavailable or full. Export a JSON backup.'
+          }
         >
           {synced ? <CheckCheck size={16} /> : <TriangleAlert size={15} />}
-          {synced ? '已自动保存' : '未自动保存'}
+          {synced ? 'Autosaved' : 'Unsaved'}
         </span>
         <div className="push" />
-        <div className="themes" role="group" aria-label="界面主题">
+        <div className="themes" role="group" aria-label="Theme">
           <button
-            aria-label="日间主题"
-            title="日间主题"
+            aria-label="Light theme"
+            title="Light theme"
             aria-pressed={theme === 'light'}
             onClick={() => setTheme('light')}
           >
             <Sun size={15} />
-            <span>日间</span>
+            <span>Light</span>
           </button>
           <button
-            aria-label="夜间主题"
-            title="夜间主题"
+            aria-label="Dark theme"
+            title="Dark theme"
             aria-pressed={theme === 'dark'}
             onClick={() => setTheme('dark')}
           >
             <Moon size={15} />
-            <span>夜间</span>
+            <span>Dark</span>
           </button>
         </div>
         <div className="history">
           <button
             className="square-btn"
-            aria-label="撤销"
-            title="撤销 (Ctrl Z)"
+            aria-label="Undo"
+            title="Undo (Ctrl Z)"
             disabled={!undoRef.current.length}
             onClick={() => history(false)}
           >
@@ -726,8 +765,8 @@ function App({ initial }) {
           </button>
           <button
             className="square-btn"
-            aria-label="重做"
-            title="重做 (Ctrl Shift Z)"
+            aria-label="Redo"
+            title="Redo (Ctrl Shift Z)"
             disabled={!redoRef.current.length}
             onClick={() => history(true)}
           >
@@ -737,52 +776,52 @@ function App({ initial }) {
         <i className="split right-split" />
         <button
           className="outline-btn manage"
-          aria-label="状态机转移表"
-          title="状态机转移表"
+          aria-label="Transition table"
+          title="Transition table"
           onClick={() => popup('transitions')}
         >
           <Grid3X3 size={16} />
-          <span>状态机转移表</span>
+          <span>Transition table</span>
         </button>
         <button
           className="outline-btn manage"
-          title="输出信号表"
-          aria-label="信号管理"
+          title="Output signals"
+          aria-label="Output signals"
           onClick={() => manage(null)}
         >
           <Table2 size={16} />
-          <span>信号管理</span>
+          <span>Output signals</span>
         </button>
         <div className="menu-host">
           <button
             className="primary export"
-            aria-label="导出"
+            aria-label="Export"
             aria-expanded={menu === 'export'}
             onClick={() => setMenu(menu === 'export' ? '' : 'export')}
           >
             <Download size={16} />
-            <span>导出</span>
+            <span>Export</span>
             <ChevronDown size={14} />
           </button>
           {menu === 'export' && (
             <div className="popup export-menu" role="menu">
               <MenuItem icon={FileJson2} action={() => save('json')} end="JSON">
-                项目文件
+                Project file
               </MenuItem>
               <MenuItem icon={Image} action={() => save('png')} end="PNG">
-                状态图
+                State diagram
               </MenuItem>
               <MenuItem icon={FileCode2} action={() => save('svg')} end="SVG">
-                矢量图
+                Vector diagram
               </MenuItem>
               <MenuItem icon={FileSpreadsheet} action={() => save('csv')} end="CSV">
-                输出信号表
+                Output signals
               </MenuItem>
               {onlineBuild && (
                 <>
                   <hr />
                   <MenuItem icon={AppWindow} action={() => save('app')} end="HTML">
-                    离线应用及项目
+                    Offline app + project
                   </MenuItem>
                 </>
               )}
@@ -803,7 +842,7 @@ function App({ initial }) {
           help={() => popup('help')}
         />
         {sidebar && compact && (
-          <button aria-label="关闭侧栏" className="scrim" onClick={() => setSidebar(false)} />
+          <button aria-label="Close sidebar" className="scrim" onClick={() => setSidebar(false)} />
         )}
         {sidebar && <Sidebar {...sidebarProps} />}
       </div>
@@ -826,7 +865,7 @@ function App({ initial }) {
           close={close}
           restore={(snapshot) => {
             replace(snapshot, snapshot.projectId === doc.projectId ? activeId : 0)
-            notify('已恢复版本，恢复前的内容已另存，可撤销')
+            notify('Version restored. Your previous work was saved separately.')
           }}
         />
       )}
@@ -843,7 +882,7 @@ function App({ initial }) {
         />
       )}
       {modal?.type === 'order' && (
-        <Dialog title="状态顺序" close={close}>
+        <Dialog title="State order" close={close}>
           <StateOrder
             doc={doc}
             close={close}
@@ -853,10 +892,10 @@ function App({ initial }) {
               if (arrange) {
                 commit(layoutStates({ ...draft, useStateOrder: true }))
                 requestAnimationFrame(() => canvas.current.fit(true))
-                notify('已按状态顺序纵向排列，可撤销')
+                notify('States arranged vertically in list order.')
               } else {
                 commit(draft)
-                notify('已按列表顺序更新编号，画布位置保持不变')
+                notify('States renumbered in list order. Positions unchanged.')
               }
             }}
           />
@@ -883,10 +922,10 @@ function App({ initial }) {
           {modal.error && <p role="alert">{modal.error}</p>}
           <div className="actions">
             <button className="outline-btn" disabled={modal.busy} onClick={close}>
-              取消
+              Cancel
             </button>
             <button className="primary" disabled={modal.busy} onClick={confirmReplace}>
-              {modal.busy ? '正在导入…' : '确认' + modal.title}
+              {modal.busy ? 'Importing…' : modal.title}
             </button>
           </div>
         </Dialog>

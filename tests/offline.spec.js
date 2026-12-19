@@ -4,13 +4,13 @@ import { seedCanvas } from './fixtures.js'
 test('构建版的独立 HTML 包含完整项目，断网后可以编辑和存储', async ({ page }) => {
   await seedCanvas(page)
   await page.goto('/')
-  await page.getByRole('button', { name: '夜间主题' }).click()
+  await page.getByRole('button', { name: 'Dark theme' }).click()
   await page.locator('[data-state=n2]').click()
   const note = '更新备注 <3 </title> & "sig_2"'
-  const field = page.getByLabel('状态备注', { exact: true })
+  const field = page.getByLabel('State note', { exact: true })
   await field.fill(note)
-  await page.getByRole('button', { name: '导出', exact: true }).click()
-  const link = page.getByRole('menuitem', { name: /离线应用/ })
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const link = page.getByRole('menuitem', { name: /Offline app/ })
   test.skip((await link.count()) === 0, '仅构建版提供单文件下载')
   const [download] = await Promise.all([page.waitForEvent('download'), link.click()])
   const path = await download.path()

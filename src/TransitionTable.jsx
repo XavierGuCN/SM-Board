@@ -3,22 +3,60 @@ import { X } from 'lucide-react'
 import { transitionPriorities } from './priorities.js'
 import './transition-table.css'
 
-function indexEdges(doc) {
-  const targets = new Map(doc.states.map((state) => [state.id, new Map()]))
-  const sources = new Map(doc.texts.filter((t) => t.role !== 'note').map((t) => [t.id, t.text]))
-  const globals = new Map()
-  const priorities = transitionPriorities(doc)
-  let count = 0
-  for (const edge of doc.transitions) {
-    const global = sources.has(edge.from)
-    const row = global ? globals : targets.get(edge.from)
-    if (!row || !targets.has(edge.to) || edge.from === edge.to) continue
-    if (!row.has(edge.to)) row.set(edge.to, [])
-    const text = [sources.get(edge.from), edge.label].filter(Boolean).join(' · ')
-    row.get(edge.to).push(priorities.get(edge.id).label + '  ' + (text || '未填写条件'))
-    if (!global) count++
+// Count each ordered pair once, including overlaps between ordinary and global
+// conditions. Build a temporary union per destination rather than an N×N map.
+function countSources(to, { direct, rules }, size) {
+  if (!rules.length) return direct.size
+  if (rules.some((rule) => !rule.ids || rule.ids.size === size)) return size - 1
+  const unique = new Set(direct.keys())
+  for (const rule of rules) {
+    for (const id of rule.ids) unique.add(id)
   }
-  return { targets, globals, count }
+  unique.delete(to)
+  return unique.size
+}
+
+function indexEdges(doc) {
+  const columns = new Map(doc.states.map((state) => [state.id, { direct: new Map(), rules: [] }]))
+  const sources = new Map()
+  for (const box of doc.texts) {
+    if (box.role === 'note') continue
+    // Legacy conditions apply to all states. An explicit empty set applies to none.
+    const ids = box.sourceIds === undefined ? null : new Set(box.sourceIds)
+    sources.set(box.id, { text: box.text, ids })
+  }
+  const priorities = transitionPriorities(doc)
+  let hasGlobal = false
+  for (const edge of doc.transitions) {
+    const column = columns.get(edge.to)
+    if (!column || edge.from === edge.to) continue
+    const source = sources.get(edge.from)
+    const text = [source?.text, edge.label].filter(Boolean).join(' · ')
+    const label = priorities.get(edge.id).label + '  ' + (text || 'No condition')
+    if (source) {
+      column.rules.push({ ids: source.ids, label })
+      hasGlobal = true
+    } else {
+      if (!column.direct.has(edge.from)) column.direct.set(edge.from, [])
+      column.direct.get(edge.from).push(label)
+    }
+  }
+  let directCount = 0
+  let totalCount = 0
+  for (const [to, column] of columns) {
+    directCount += column.direct.size
+    totalCount += countSources(to, column, columns.size)
+  }
+  return { columns, hasGlobal, directCount, totalCount }
+}
+
+// Resolve labels for rendered cells only, preserving G order for overlapping scopes.
+function conditionsFor({ direct, rules }, from, includeGlobal) {
+  const local = direct.get(from)
+  if (!includeGlobal || !rules.length) return local
+  const applicable = rules.filter((rule) => !rule.ids || rule.ids.has(from))
+  if (!applicable.length) return local
+  return (local || []).concat(applicable.map((rule) => rule.label))
 }
 
 const fullName = (state) => state.code + ' · ' + state.name
@@ -37,7 +75,7 @@ function Heading({ state, scope }) {
 const rowHeight = 50
 const block = 10
 
-function Matrix({ states, targets, globals }) {
+function Matrix({ states, columns, includeGlobal }) {
   const [start, setStart] = useState(0)
   const end = states.length > 60 ? Math.min(start + 4 * block, states.length) : states.length
   const currentHeader = useRef(null)
@@ -56,14 +94,14 @@ function Matrix({ states, targets, globals }) {
     <div className="sm-scroll tt-scroll" tabIndex={0} onScroll={trackScroll}>
       <table
         className="tt-matrix"
-        aria-label="状态转移关系"
+        aria-label="Transitions by source and target state"
         aria-rowcount={states.length + 1}
         style={{ '--tt-columns': states.length, '--tt-height': rowHeight + 'px' }}
       >
         <thead>
           <tr>
             <th scope="col" className="tt-corner">
-              起点 ↓　终点 →
+              From ↓&emsp;To →
             </th>
             {states.map((s) => (
               <Heading state={s} scope="col" key={s.id} />
@@ -75,40 +113,34 @@ function Matrix({ states, targets, globals }) {
           onMouseLeave={() => highlight(null)}
         >
           {start > 0 && <Spacer rows={start} />}
-          {states.slice(start, end).map((from, i) => {
-            const row = targets.get(from.id)
-            return (
-              <tr key={from.id} aria-rowindex={start + i + 2} data-from={from.id}>
-                <Heading state={from} scope="row" />
-                {states.map((to) => {
-                  // The diagonal is always excluded, including when a global rule targets this state.
-                  if (from.id === to.id) {
-                    return (
-                      <td key={to.id} data-to={to.id} className="tt-ignored" aria-label="自环，不计入统计">
-                        —
-                      </td>
-                    )
-                  }
-                  const local = row.get(to.id)
-                  const global = globals?.get(to.id)
-                  const conditions = local && global ? local.concat(global) : local || global
-                  const title =
-                    conditions && fullName(from) + ' → ' + fullName(to) + '\n' + conditions.join('\n')
+          {states.slice(start, end).map((from, i) => (
+            <tr key={from.id} aria-rowindex={start + i + 2} data-from={from.id}>
+              <Heading state={from} scope="row" />
+              {states.map((to) => {
+                // The diagonal is always excluded, including when a global rule targets this state.
+                if (from.id === to.id) {
                   return (
-                    <td
-                      key={to.id}
-                      data-to={to.id}
-                      className={conditions ? 'tt-connected' : undefined}
-                      title={title}
-                      aria-label={conditions ? '有转移，' + conditions.join('，') : '无转移'}
-                    >
-                      {conditions ? '✓' : ''}
+                    <td key={to.id} data-to={to.id} className="tt-ignored" aria-label="Self-loop, excluded">
+                      —
                     </td>
                   )
-                })}
-              </tr>
-            )
-          })}
+                }
+                const conditions = conditionsFor(columns.get(to.id), from.id, includeGlobal)
+                const title = conditions && fullName(from) + ' → ' + fullName(to) + '\n' + conditions.join('\n')
+                return (
+                  <td
+                    key={to.id}
+                    data-to={to.id}
+                    className={conditions ? 'tt-connected' : undefined}
+                    title={title}
+                    aria-label={conditions ? 'Transition, ' + conditions.join(', ') : 'No transition'}
+                  >
+                    {conditions ? '✓' : ''}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
           {end < states.length && <Spacer rows={states.length - end} />}
         </tbody>
       </table>
@@ -122,14 +154,16 @@ function Spacer({ rows }) {
 
 export default function TransitionTable({ doc, close }) {
   const dialog = useRef(null)
-  const [includeGlobal, setIncludeGlobal] = useState(false)
-  const { targets, globals, count } = useMemo(() => indexEdges(doc), [doc])
+  const [includeGlobal, setIncludeGlobal] = useState(true)
+  const { columns, hasGlobal, directCount, totalCount } = useMemo(() => indexEdges(doc), [doc])
+  const showGlobals = includeGlobal && hasGlobal
   useLayoutEffect(() => {
     const el = dialog.current
     el.showModal()
     return () => el.close()
   }, [])
   const size = doc.states.length
+  const count = showGlobals ? totalCount : directCount
   return (
     <dialog
       ref={dialog}
@@ -145,51 +179,55 @@ export default function TransitionTable({ doc, close }) {
       <div className="sm-inner">
         <header className="sm-header">
           <div className="sm-titleblock">
-            <h2 id="tt-title">状态机转移表</h2>
+            <h2 id="tt-title">Transition table</h2>
             <p>
-              {size} 个状态 · {count} 条直接转移
+              {size} {size === 1 ? 'state' : 'states'} · {count} {count === 1 ? 'transition' : 'transitions'}
             </p>
           </div>
-          {globals.size > 0 && (
-            <label className="tt-global" title="将全局条件视为从任意状态到目标状态的转移">
+          {hasGlobal && (
+            <label className="tt-global" title="Include each global condition for its selected source states">
               <input
                 type="checkbox"
                 checked={includeGlobal}
                 onChange={(e) => setIncludeGlobal(e.target.checked)}
               />
-              计入全局条件
+              Include global conditions
             </label>
           )}
-          <button type="button" className="sm-dismiss" aria-label="关闭" onClick={close}>
+          <button type="button" className="sm-dismiss" aria-label="Close" onClick={close}>
             <X size={18} />
           </button>
         </header>
         {size ? (
           <>
-            <Matrix states={doc.states} targets={targets} globals={includeGlobal ? globals : null} />
+            <Matrix states={doc.states} columns={columns} includeGlobal={showGlobals} />
             <footer className="tt-legend">
               <span>
                 <b className="tt-connected" aria-hidden="true">
                   ✓
                 </b>{' '}
-                有转移
+                Transition
               </span>
               <span>
-                <b aria-hidden="true" /> 无转移
+                <b aria-hidden="true" /> No transition
               </span>
               <span>
                 <b className="tt-ignored" aria-hidden="true">
                   —
                 </b>{' '}
-                忽略自环
+                Self-loop excluded
               </span>
-              <p>{includeGlobal ? '全局条件的目标可从其他状态进入。' : '只统计不同状态间的直接转移。'}</p>
+              <p>
+                {showGlobals
+                  ? 'Global conditions use the selected source states.'
+                  : 'Only direct transitions are shown.'}
+              </p>
             </footer>
           </>
         ) : (
           <div className="sm-empty">
-            <strong>还没有状态</strong>
-            <p>在画布中添加状态后，可在此查看转移关系。</p>
+            <strong>No states yet</strong>
+            <p>Add states to the canvas to see their transitions.</p>
           </div>
         )}
       </div>

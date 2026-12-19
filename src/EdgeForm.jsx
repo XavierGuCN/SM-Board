@@ -4,20 +4,20 @@ import { transitionPriorities, movePriority } from './priorities'
 import { changedEdge, reversePatch } from './editing'
 
 const styles = [
-  ['auto', '自动', 'M3 13H13V3H24'],
-  ['straight', '直线', 'M3 13L24 3'],
-  ['polyline', '折线', 'M3 13H13V3H24'],
-  ['curve', '曲线', 'M3 13C16 13 10 3 24 3'],
+  ['auto', 'Auto', 'M3 13H13V3H24'],
+  ['straight', 'Straight', 'M3 13L24 3'],
+  ['polyline', 'Polyline', 'M3 13H13V3H24'],
+  ['curve', 'Curve', 'M3 13C16 13 10 3 24 3'],
 ]
-const ports = { auto: '自动', top: '上侧', right: '右侧', bottom: '下侧', left: '左侧' }
+const ports = { auto: 'Auto', top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' }
 const routes = {
-  auto: '自动',
-  horizontal: '左右连接',
-  vertical: '上下连接',
-  above: '上方绕行',
-  below: '下方绕行',
-  left: '左侧绕行',
-  right: '右侧绕行',
+  auto: 'Auto',
+  horizontal: 'Horizontal',
+  vertical: 'Vertical',
+  above: 'Route above',
+  below: 'Route below',
+  left: 'Route left',
+  right: 'Route right',
 }
 
 function LineStyle({ item, patch }) {
@@ -25,8 +25,8 @@ function LineStyle({ item, patch }) {
   const fixedPort = [item.fromPort, item.toPort].some((side) => side && side !== 'auto')
   return (
     <section className="form-group line-style">
-      <div className="label">连线风格</div>
-      <div className="line-choices" role="group" aria-label="连线风格">
+      <div className="label">Line style</div>
+      <div className="line-choices" role="group" aria-label="Line style">
         {styles.map(([id, name, d]) => (
           <button
             key={id}
@@ -55,10 +55,10 @@ function LineStyle({ item, patch }) {
       </div>
       {style === 'auto' && !fixedPort && (
         <label className="auto-route">
-          连线路径
+          Routing
           <select
             className="field"
-            aria-label="连线路径"
+            aria-label="Routing"
             value={item.route || 'auto'}
             onChange={(e) => patch({ route: e.target.value })}
           >
@@ -74,59 +74,62 @@ function LineStyle({ item, patch }) {
       )}
       {style === 'auto' && item.from !== item.to && (
         <p className="edge-help">
-          默认走直角折线，连接点水平或垂直对齐且中间无遮挡时自动拉直。拖动线段可手动调整路径。
+          Lines bend at right angles unless the endpoints align and the path is clear. Drag a segment to adjust
+          the path.
         </p>
       )}
       {style === 'curve' && (
         <>
           <div className="label-row">
-            <label htmlFor="curvature">曲率</label>
-            <output className="code">{item.controls ? '手动' : (item.curvature ?? 50)}</output>
+            <label htmlFor="curvature">Curvature</label>
+            <output className="code">{item.controls ? 'Manual' : (item.curvature ?? 50)}</output>
             <button className="text-btn" onClick={() => patch({ controls: undefined, curvature: undefined })}>
-              重置曲线
+              Reset curve
             </button>
           </div>
           <input
             id="curvature"
-            aria-label="曲率"
+            aria-label="Curvature"
             type="range"
             min="-300"
             max="300"
             value={item.curvature ?? 50}
             onChange={(e) => patch({ curvature: Number(e.target.value), controls: undefined }, 'curve')}
           />
-          <p className="edge-help">滑动调整弯曲程度，或在画布上拖动两个控制点。</p>
+          <p className="edge-help">Use the slider or drag the two control points on the canvas.</p>
         </>
       )}
       {style === 'polyline' && (
         <>
           <div className="label-row">
-            <span>拖动线段调整路径</span>
+            <span>Drag a segment</span>
             <button
               className="text-btn"
               disabled={!item.tracks && !item.bends}
               onClick={() => patch({ tracks: undefined, bends: undefined })}
             >
-              重置路径
+              Reset path
             </button>
           </div>
-          <p className="edge-help">水平段可上下拖动，竖直段可左右拖动。起点和终点保持固定。</p>
+          <p className="edge-help">
+            Move horizontal segments up or down and vertical segments left or right. Endpoints stay fixed.
+          </p>
         </>
       )}
       {style === 'straight' && (
         <p className="edge-help">
           {item.from === item.to
-            ? '自循环会沿状态框外侧绕行。'
-            : '直线直接连接两端。若穿过状态框，可调整端点或改用折线绕行。'}
+            ? 'Self-loops wrap around the state.'
+            : 'If the line crosses a state, move an endpoint or switch to Polyline.'}
         </p>
       )}
     </section>
   )
 }
 
-export default function EdgeForm({ doc, item, commit, remove }) {
+export default function EdgeForm({ doc, item, commit, remove, choose }) {
   const texts = (doc.texts ?? []).filter((t) => t.role !== 'note')
-  const fromText = texts.some((t) => t.id === item.from)
+  const fromText = texts.find((t) => t.id === item.from)
   const priorities = transitionPriorities(doc)
   const priority = priorities.get(item.id)
   const { siblings, rank } = priority
@@ -134,22 +137,39 @@ export default function EdgeForm({ doc, item, commit, remove }) {
     commit(changedEdge(doc, item.id, data), group ? item.id + '-' + group : undefined)
   return (
     <>
+      {fromText && (
+        <section className="form-group">
+          <button
+            className="outline-btn condition-jump"
+            onClick={() => choose({ kind: 'text', id: fromText.id })}
+          >
+            Edit sources
+            <span className="truncate">
+              {fromText.sourceIds === undefined
+                ? 'All states'
+                : fromText.sourceIds.length
+                  ? fromText.sourceIds.length + ' selected'
+                  : 'No sources'}
+            </span>
+          </button>
+        </section>
+      )}
       <LineStyle {...{ item, patch }} />
       <section className="form-group edge-ends">
         {['from', 'to'].map((key) => {
           const start = key === 'from'
           const port = key + 'Port',
             ratio = key + 'Ratio'
-          const name = start ? '起点' : '终点'
+          const name = start ? 'Start' : 'End'
           const position = item[port] || 'auto'
           const percent = Math.round((item[ratio] ?? 0.5) * 100)
           return (
             <div key={key} className="edge-end">
               <div className="end-pair">
                 <label className="stack">
-                  {start ? (fromText ? '起始全局条件' : '起始状态') : '目标状态'}
+                  {start ? (fromText ? 'Global condition' : 'Source state') : 'Target state'}
                   <select
-                    aria-label={start ? '起始状态' : '目标状态'}
+                    aria-label={start ? 'Source state' : 'Target state'}
                     className="field code"
                     value={item[key]}
                     onChange={(e) => patch({ [key]: e.target.value, route: 'auto' })}
@@ -160,10 +180,11 @@ export default function EdgeForm({ doc, item, commit, remove }) {
                       </option>
                     ))}
                     {start && texts.length > 0 && (
-                      <optgroup label="全局跳转条件">
+                      <optgroup label="Global condition">
                         {texts.map((t, i) => (
                           <option key={t.id} value={t.id}>
-                            全局条件 {i + 1} · {t.text.trim().replace(/\s+/g, ' ') || '未填写条件'}
+                            Global condition {i + 1} ·{' '}
+                            {t.text.trim().replace(/\s+/g, ' ') || 'No condition entered'}
                           </option>
                         ))}
                       </optgroup>
@@ -171,9 +192,9 @@ export default function EdgeForm({ doc, item, commit, remove }) {
                   </select>
                 </label>
                 <label className="stack">
-                  {name}位置
+                  {name} side
                   <select
-                    aria-label={name + '位置'}
+                    aria-label={name + ' side'}
                     className="field"
                     value={position}
                     onChange={(e) => patch({ [port]: e.target.value, [ratio]: undefined, route: 'auto' })}
@@ -188,9 +209,9 @@ export default function EdgeForm({ doc, item, commit, remove }) {
               </div>
               {position !== 'auto' && (
                 <label className="port-range">
-                  <span>{['top', 'bottom'].includes(position) ? '从左' : '从上'}</span>
+                  <span>{['top', 'bottom'].includes(position) ? 'From left' : 'From top'}</span>
                   <input
-                    aria-label={name + '偏移'}
+                    aria-label={name + ' offset'}
                     type="range"
                     min="0"
                     max="100"
@@ -203,50 +224,52 @@ export default function EdgeForm({ doc, item, commit, remove }) {
             </div>
           )
         })}
-        <p className="edge-help">拖动画布上的空心起点或实心终点，可更换连接位置和状态。</p>
+        <p className="edge-help">
+          Drag the open start handle or filled end handle to change the connection point or state.
+        </p>
         {!fromText && item.from !== item.to && (
           <button className="outline-btn" onClick={() => patch(reversePatch(item))}>
             <ArrowDownUp size={14} />
-            反转方向
+            Reverse direction
           </button>
         )}
       </section>
       <section className="form-group edge-details">
         <label className="stack">
-          转移条件
+          Transition condition
           <textarea
             rows={3}
             id="edge-label"
-            aria-label="转移条件"
+            aria-label="Transition condition"
             className="field code"
             value={item.label}
-            placeholder="输入转移条件，按 Enter 换行"
+            placeholder="Enter a condition. Press Enter for a new line."
             maxLength={4096}
             spellCheck={false}
             onChange={(e) => patch({ label: e.target.value }, 'label')}
           />
         </label>
         <label className="stack">
-          转移优先级
+          Transition priority
           <select
             className="field code"
-            aria-label="转移优先级"
+            aria-label="Transition priority"
             value={rank}
             onChange={(e) => commit(movePriority(doc, priority, Number(e.target.value)))}
           >
             {siblings.map((edge, i) => (
               <option key={edge.id} value={i + 1}>
                 {priorities.get(edge.id).label}
-                {i === 0 ? '（最高）' : ''}
+                {i === 0 ? ' (highest)' : ''}
               </option>
             ))}
           </select>
         </label>
-        {fromText && <p className="edge-help">所有全局条件共用一套优先级，G1 最高。</p>}
+        {fromText && <p className="edge-help">Global conditions share one priority order. G1 is highest.</p>}
       </section>
       <button className="remove-btn" onClick={remove}>
         <Trash2 size={15} />
-        删除转移
+        Delete transition
       </button>
     </>
   )

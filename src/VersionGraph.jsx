@@ -22,7 +22,7 @@ function Preview({ graph, name, viewBox }) {
       <h3 className="truncate" title={name}>
         {name}
       </h3>
-      <div className="vg-area" ref={host} role="img" aria-label={name + ' 状态图'}>
+      <div className="vg-area" ref={host} role="img" aria-label={name + ' state diagram'}>
         {root &&
           createPortal(
             graph.nodes.length ? (
@@ -35,7 +35,7 @@ function Preview({ graph, name, viewBox }) {
                 <StaticDrawing graph={graph} interactive={false} />
               </svg>
             ) : (
-              <span>暂无图形</span>
+              <span>Empty diagram</span>
             ),
             root,
           )}
@@ -144,30 +144,30 @@ export default function VersionGraph({ before, after, beforeName, afterName }) {
         <Preview graph={graphs[0]} name={beforeName || before.name} viewBox={viewBox} />
         {after && <Preview graph={graphs[1]} name={afterName || after.name} viewBox={viewBox} />}
       </div>
-      <div className="vg-tools" role="group" aria-label="图形预览">
-        <span>{after ? '同步平移与缩放' : '拖动平移'} · Ctrl + 滚轮缩放</span>
+      <div className="vg-tools" role="group" aria-label="Diagram preview">
+        <span>{after ? 'Linked pan and zoom' : 'Drag to pan'} · Ctrl + scroll to zoom</span>
         <button
           type="button"
-          aria-label="缩小预览"
-          title="缩小预览"
+          aria-label="Zoom preview out"
+          title="Zoom preview out"
           disabled={z <= fit.z / 2}
           onClick={() => zoom(0.8)}
         >
           <Minus size={16} />
         </button>
-        <button type="button" aria-label="实际大小" title="实际大小" onClick={() => zoom(1 / z)}>
+        <button type="button" aria-label="Actual size" title="Actual size" onClick={() => zoom(1 / z)}>
           {Math.round(z * 100) || '<1'}%
         </button>
         <button
           type="button"
-          aria-label="放大预览"
-          title="放大预览"
+          aria-label="Zoom preview in"
+          title="Zoom preview in"
           disabled={z >= 4}
           onClick={() => zoom(1.25)}
         >
           <Plus size={16} />
         </button>
-        <button type="button" aria-label="适应窗口" title="适应窗口" onClick={() => setView(null)}>
+        <button type="button" aria-label="Fit preview" title="Fit preview" onClick={() => setView(null)}>
           <Maximize2 size={15} />
         </button>
       </div>

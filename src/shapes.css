@@ -62,15 +62,20 @@
   padding: 5px 7px;
   font-size: 13px;
 }
+.note-controls {
+  flex-wrap: wrap;
+}
 .note-controls .pixel-setting {
   margin: 0;
+  flex: 1;
 }
 .note-controls .pixel-input .field {
   width: 54px;
 }
 .note-typeset {
   gap: 1px;
-  flex-shrink: 0;
+  flex: 1;
+  justify-content: space-between;
 }
 .note-typeset .split {
   height: 16px;
@@ -113,9 +118,6 @@
 @media (max-width: 1120px) {
   .note-typeset button {
     width: 26px;
-  }
-  .note-controls .pixel-input > span {
-    display: none;
   }
 }
 

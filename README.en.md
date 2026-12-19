@@ -4,6 +4,7 @@
 
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
+- **Shared transitions**  Select the source states, press `G` to place a condition, then enter the condition and choose a destination. Click the condition to edit its sources. Consecutive IDs appear as a range like `S2~S5`.
 - **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram.
 - **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below it move together across columns to preserve spacing.
 
@@ -25,7 +26,7 @@ Signals appear in columns and states in rows by default. Swap the axes, filter s
 
 ## State transition matrix
 
-Rows are source states and columns are destinations. Green checks mark transitions. Blank cells mean no transition. Gray dashes exclude self-loops. Global conditions are optional.
+Rows are source states and columns are destinations. Green checks mark transitions. Blank cells mean no transition. Gray dashes exclude self-loops. The matrix includes global conditions by default, marking only their selected source states.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/transitions-dark.png">

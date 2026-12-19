@@ -31,7 +31,7 @@
 .sm-dialog :is(h2, p) {
   margin: 0;
 }
-.sm-dialog :is(button, input, textarea, select) {
+.sm-dialog :where(button, input, textarea, select) {
   font: inherit;
   color: inherit;
   padding: 0;
@@ -309,6 +309,7 @@
   outline: none;
 }
 .sm-filter-actions {
+  flex-wrap: wrap;
   padding: 6px 0;
   gap: 2px;
   font-size: 12px;
@@ -320,7 +321,7 @@
 }
 .sm-filter-panel button:not(.sm-btn) {
   color: var(--soft);
-  padding: 4px 7px;
+  padding: 4px 5px;
 }
 .sm-filter-panel button:not(.sm-btn):hover {
   background: var(--hover);
@@ -709,8 +710,9 @@
   font-size: 12px;
   margin-top: -10px;
 }
-@media (max-width: 805px) {
+@media (max-width: 980px) {
   .sm-tools {
+    flex-wrap: wrap;
     width: 100%;
     order: 3;
     gap: 7px;
@@ -722,7 +724,7 @@
     display: none;
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 700px) {
   .sm-inner {
     max-height: 95dvh;
   }
@@ -738,7 +740,6 @@
     font-size: 15px;
   }
   .sm-tools {
-    flex-wrap: wrap;
     gap: 6px;
   }
   .sm-axis button {
@@ -795,18 +796,31 @@
     opacity: 0.7;
   }
 }
+@media (max-width: 560px) {
+  .sm-axis {
+    width: 100%;
+  }
+  .sm-axis button,
+  .sm-dialog .sm-tools > .sm-btn {
+    flex: 1;
+  }
+}
 @media (max-width: 420px) {
-  .sm-dialog .sm-tools > .sm-btn svg {
+  .sm-dialog .sm-footer .sm-csv {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 360px) {
+  .sm-wide .sm-footer .sm-btn {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .sm-dialog .sm-csv svg {
     display: none;
   }
   .sm-dialog .sm-tools > .sm-btn {
-    padding-inline: 6px;
-  }
-  .sm-tools > .sm-btn b {
-    display: none;
-  }
-  .sm-dialog .sm-footer .sm-csv {
-    padding-inline: 7px;
+    gap: 4px;
+    padding-inline: 4px;
   }
 }
 .sm-state-name {

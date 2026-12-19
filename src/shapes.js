@@ -1,14 +1,14 @@
 // Preserve a rectangular content area inside every outline. The extra space
 // belongs to the shape, so layout, alignment, and snapping use the outer size.
 export const shapeNames = {
-  rect: '矩形',
-  rounded: '圆角矩形',
-  capsule: '胶囊形',
-  hexagon: '六边形',
-  ellipse: '椭圆形',
-  circle: '圆形',
-  doubleCircle: '双圆形',
-  diamond: '菱形',
+  rect: 'Rectangle',
+  rounded: 'Rounded rectangle',
+  capsule: 'Capsule',
+  hexagon: 'Hexagon',
+  ellipse: 'Ellipse',
+  circle: 'Circle',
+  doubleCircle: 'Double circle',
+  diamond: 'Diamond',
 }
 
 export function outlineSize(shape, contentW, contentH) {

@@ -8,13 +8,16 @@ for (const stateColumns of [false, true]) {
     await seedCanvas(page)
     await page.goto('/')
     const dialog = page.getByRole('dialog')
-    const open = () => page.getByRole('button', { name: '信号管理', exact: true }).click()
-    const axis = dialog.getByRole('button', { name: stateColumns ? '信号按行' : '信号按列', exact: true })
+    const open = () => page.getByRole('button', { name: 'Output signals', exact: true }).click()
+    const axis = dialog.getByRole('button', {
+      name: stateColumns ? 'Signals in rows' : 'Signals in columns',
+      exact: true,
+    })
     const codes = dialog.locator('.sm-state')
     const names = dialog.locator('.sm-state-name')
     const head = dialog.locator(stateColumns ? 'thead' : 'tbody')
     const header = (id) => head.locator('th[data-order-id="' + id + '"]')
-    const cell = dialog.getByRole('textbox', { name: 'STATE_2 的 sig_2', exact: true })
+    const cell = dialog.getByRole('textbox', { name: 'STATE_2 · sig_2', exact: true })
     const original = fixture.states.map((s) => s.code)
     const originalNames = fixture.states.map((s) => s.name)
     await open()
@@ -33,7 +36,7 @@ for (const stateColumns of [false, true]) {
         .nth(stateColumns ? 0 : 2)
         .getByRole('textbox'),
     ).toHaveValue('111')
-    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await open()
     await expect(axis).toHaveAttribute('aria-pressed', 'true')
     await expect(codes).toHaveText(original)
@@ -48,7 +51,7 @@ for (const stateColumns of [false, true]) {
     await header('n2').press(previous)
     await header('n2').press(previous)
     await cell.fill('143')
-    await dialog.getByRole('button', { name: '保存更改', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     await page.reload()
     await open()
@@ -56,6 +59,6 @@ for (const stateColumns of [false, true]) {
     await expect(names).toHaveText(['STATE_0', 'STATE_2', 'STATE_1', ...originalNames.slice(3)])
     await expect(codes).toHaveText(original)
     await expect(cell).toHaveValue('143')
-    await expect(dialog.getByRole('textbox', { name: 'STATE_1 的 sig_2', exact: true })).toHaveValue('0')
+    await expect(dialog.getByRole('textbox', { name: 'STATE_1 · sig_2', exact: true })).toHaveValue('0')
   })
 }

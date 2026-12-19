@@ -43,14 +43,16 @@ export function Outline({ node, expand = 0, preview = false, ...attrs }) {
   )
 }
 
+const shortNames = { rect: 'Rect', rounded: 'Rounded', doubleCircle: 'Double' }
+
 export function ShapePicker({ value = defaultShape, onChange }) {
   return (
     <div className="shape-picker">
       <div className="shape-heading">
-        <span>状态框形状</span>
-        <span>{shapeNames[value] || '多种形状'}</span>
+        <span>Shape</span>
+        <span>{shapeNames[value] || 'Mixed'}</span>
       </div>
-      <div role="group" aria-label="状态框形状" className="shape-strip">
+      <div role="group" aria-label="Shape" className="shape-strip">
         {Object.entries(shapeNames).map(([shape, name]) => (
           <button
             type="button"
@@ -74,7 +76,7 @@ export function ShapePicker({ value = defaultShape, onChange }) {
               <Outline preview node={{ w: 30, h: 20, shape, capRadius: 10, bevel: 6 }} />
               {shape === 'doubleCircle' && <circle cx="15" cy="10" r="6.5" strokeWidth="1.3" />}
             </svg>
-            <span>{name}</span>
+            <span>{shortNames[shape] ?? name}</span>
           </button>
         ))}
       </div>

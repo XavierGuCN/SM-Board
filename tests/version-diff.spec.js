@@ -26,8 +26,8 @@ test('重命名状态与信号只修改对应对象，不改写转移、初始�
   const rows = diffProjects(doc, next)
   expect(rows).toHaveLength(2)
   expect(rows.every((row) => row.kind === 'changed')).toBe(true)
-  expect(values(rows, '状态')).toContainEqual(['STATE_0', 'WAIT'])
-  expect(values(rows, '输出信号')).toContainEqual(['sig_0', 'new_name'])
+  expect(values(rows, 'State')).toContainEqual(['STATE_0', 'WAIT'])
+  expect(values(rows, 'Output signal')).toContainEqual(['sig_0', 'new_name'])
 })
 
 test('状态和信号独立换序，按 ID 对齐每个状态的多行输出与空串', () => {
@@ -38,9 +38,9 @@ test('状态和信号独立换序，按 ID 对齐每个状态的多行输出与�
   next.signals.reverse()
   const rows = diffProjects(fixture, next)
   expect(rows.every((row) => row.kind === 'changed')).toBe(true)
-  expect(changes(rows, '状态').length).toBeGreaterThan(0)
-  expect(changes(rows, '输出信号').length).toBeGreaterThan(0)
-  const outputs = changes(rows, '输出值')
+  expect(changes(rows, 'State').length).toBeGreaterThan(0)
+  expect(changes(rows, 'Output signal').length).toBeGreaterThan(0)
+  const outputs = changes(rows, 'Output value')
   expect(outputs).toHaveLength(1)
   expect(outputs[0].title).toContain('STATE_2')
   expect(outputs[0].fields).toHaveLength(2)
@@ -58,8 +58,8 @@ test('普通转移按起始状态排序，全局转移跨源共享优先级，�
   ;[edges[10], edges[11]] = [edges[11], edges[10]]
   edges[4].label = 'cond_3\n&& retry'
   const rows = diffProjects(doc, next)
-  expect(changes(rows, '转移')).toHaveLength(4)
-  expect(values(rows, '转移')).toEqual(
+  expect(changes(rows, 'Transition')).toHaveLength(4)
+  expect(values(rows, 'Transition')).toEqual(
     expect.arrayContaining([
       ['P1', 'P2'],
       ['P2', 'P1'],
@@ -79,16 +79,16 @@ test('不同 ID 同名信号视为新增与删除，交换版本方向会交换�
     state.values.new_sig_0 = 'high'
     delete state.values.sig_0
   }
-  const rows = changes(diffProjects(fixture, next), '输出信号')
+  const rows = changes(diffProjects(fixture, next), 'Output signal')
   expect(rows.map((row) => row.kind).sort()).toEqual(['added', 'removed'])
-  expect(values(rows, '输出信号')).toContainEqual([null, 'high'])
-  expect(values(rows, '输出信号')).toContainEqual(['0', null])
-  expect(values(diffProjects(next, fixture), '输出信号')).toContainEqual(['high', null])
+  expect(values(rows, 'Output signal')).toContainEqual([null, 'high'])
+  expect(values(rows, 'Output signal')).toContainEqual(['0', null])
+  expect(values(diffProjects(next, fixture), 'Output signal')).toContainEqual(['high', null])
 })
 
 test('识别项目设置、分组、状态位置、锚定文本和全局条件的修改', () => {
   const doc = {
-    ...blank('测试项目'),
+    ...blank('测试Project'),
     initial: 'a',
     states: [
       { id: 'a', code: 'S0', name: 'A', x: 0, y: 0, values: {} },
@@ -107,9 +107,9 @@ test('识别项目设置、分组、状态位置、锚定文本和全局条件�
   next.texts[1].anchor.dx = 20
   next.texts[0].text = 'reset == 0'
   const rows = diffProjects(doc, next)
-  for (const section of ['项目', '状态', '文本框']) expect(changes(rows, section)).toHaveLength(1)
-  expect(changes(rows, '状态组')[0].kind).toBe('added')
-  expect(values(rows, '全局条件')).toContainEqual(['reset == 1', 'reset == 0'])
+  for (const section of ['Project', 'State', 'Text box']) expect(changes(rows, section)).toHaveLength(1)
+  expect(changes(rows, 'State group')[0].kind).toBe('added')
+  expect(values(rows, 'Global condition')).toContainEqual(['reset == 1', 'reset == 0'])
 })
 
 test('插入新状态只列出新增对象和非默认输出，已存在的状态不会误报换序', () => {
@@ -123,8 +123,8 @@ test('插入新状态只列出新增对象和非默认输出，已存在的状�
   })
   const rows = diffProjects(fixture, next)
   expect(rows).toHaveLength(1)
-  expect(rows[0]).toMatchObject({ kind: 'added', section: '状态', title: 'H HOLD' })
-  expect(values(rows, '状态')).toContainEqual([null, 'req\n&& valid'])
+  expect(rows[0]).toMatchObject({ kind: 'added', section: 'State', title: 'H HOLD' })
+  expect(values(rows, 'State')).toContainEqual([null, 'req\n&& valid'])
 })
 
 test('同名同编号状态替换后可区分连接目标，调整端口、折线路径和信号显示有对应差异', () => {
@@ -142,9 +142,9 @@ test('同名同编号状态替换后可区分连接目标，调整端口、折�
   })
   next.states[0].hiddenSignals = ['sig_0']
   const rows = diffProjects(fixture, next)
-  const edges = values(rows, '转移')
+  const edges = values(rows, 'Transition')
   expect(edges).toContainEqual(['S1 STATE_1 · n1', 'S1 STATE_1 · another-n1'])
-  expect(edges).toContainEqual(['自动', '右侧 25%'])
+  expect(edges).toContainEqual(['Auto', 'Right 25%'])
   expect(edges.some(([, after]) => after?.includes('10, 53'))).toBe(true)
-  expect(values(rows, '输出信号')).toContainEqual([null, 'S0 STATE_0'])
+  expect(values(rows, 'Output signal')).toContainEqual([null, 'S0 STATE_0'])
 })

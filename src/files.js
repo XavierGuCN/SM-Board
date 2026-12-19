@@ -7,24 +7,30 @@ function check(ok, message) {
 }
 
 function record(value, field) {
-  check(value !== null && typeof value === 'object' && !Array.isArray(value), field + '格式错误')
+  check(value !== null && typeof value === 'object' && !Array.isArray(value), field + ' has an invalid format.')
   return value
 }
 
 function text(value, field, max = 4096) {
-  check(typeof value === 'string' && !/[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(value), field + '必须是有效文本')
-  check(value.length <= max, field + '过长')
+  check(
+    typeof value === 'string' && !/[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(value),
+    field + ' must be valid text.',
+  )
+  check(value.length <= max, field + ' is too long.')
   return value
 }
 
 function name(value, field, max = 256) {
   const result = text(value, field, max).trim()
-  check(result && !/[\t\r\n]/.test(result), field + '不能为空或包含换行符、制表符')
+  check(result && !/[\t\r\n]/.test(result), field + ' must be a single, nonempty line without tabs.')
   return result
 }
 
 function color(value = neutralColor, field) {
-  check(typeof value === 'string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value), field + '的颜色无效')
+  check(
+    typeof value === 'string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value),
+    field + ' has an invalid color.',
+  )
   return value
 }
 
@@ -37,7 +43,7 @@ function point(value, field) {
   const { x, y } = record(value, field)
   check(
     [x, y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1e7),
-    field + '的坐标无效',
+    field + ' has invalid coordinates.',
   )
   return { x, y }
 }
@@ -46,11 +52,11 @@ function geometry(value, field) {
   const position = point(value, field)
   const { frame } = value
   if (frame === undefined) return position
-  record(frame, field + '参考尺寸')
+  record(frame, field + ' reference size')
   const { w, h } = frame
   check(
     [w, h].every((v) => Number.isFinite(v) && v > 0 && v < 1e8),
-    field + '的参考尺寸无效',
+    field + ' has an invalid reference size.',
   )
   return { ...position, frame: { w, h } }
 }
@@ -58,37 +64,37 @@ function geometry(value, field) {
 function textBox(box, field) {
   const result = {
     ...geometry(box, field),
-    text: text(box.text, field + '内容', box.role === 'note' ? 32768 : 4096),
+    text: text(box.text, field + ' content', box.role === 'note' ? 32768 : 4096),
   }
   // Projects created before ordinary text boxes used all boxes as global conditions.
   if (box.role === undefined) return result
-  check(box.role === 'global' || box.role === 'note', field + '的类型无效')
+  check(box.role === 'global' || box.role === 'note', field + ' has an invalid type.')
   result.role = box.role
   if (box.role === 'global') return result
 
   if (box.fontSize !== undefined) {
     check(
       Number.isInteger(box.fontSize) && box.fontSize >= 10 && box.fontSize <= 64,
-      field + '的字号应为 10 到 64 的整数',
+      field + ' font size must be an integer from 10 to 64.',
     )
     result.fontSize = box.fontSize
   }
   if (box.bold !== undefined) {
-    check(typeof box.bold === 'boolean', field + '的加粗设置无效')
+    check(typeof box.bold === 'boolean', field + ' has an invalid bold setting.')
     result.bold = box.bold
   }
   if (box.align !== undefined) {
-    check(['left', 'center', 'right'].includes(box.align), field + '的对齐方式无效')
+    check(['left', 'center', 'right'].includes(box.align), field + ' has invalid alignment.')
     result.align = box.align
   }
   if (box.border !== undefined) {
-    check(['none', 'solid', 'dashed'].includes(box.border), field + '的边框样式无效')
+    check(['none', 'solid', 'dashed'].includes(box.border), field + ' has an invalid border style.')
     result.border = box.border
   }
   if (box.width !== undefined) {
     check(
       Number.isInteger(box.width) && box.width >= 80 && box.width <= 800,
-      field + '的宽度应为 80 到 800 的整数',
+      field + ' width must be an integer from 80 to 800.',
     )
     result.width = box.width
   }
@@ -100,42 +106,51 @@ const ports = ['auto', 'left', 'right', 'top', 'bottom']
 function transitionShape(edge, field) {
   const shape = {}
   if (edge.style !== undefined) {
-    check(['straight', 'polyline', 'curve'].includes(edge.style), field + '的连线样式无效')
+    check(['straight', 'polyline', 'curve'].includes(edge.style), field + ' has an invalid line style.')
     shape.style = edge.style
   }
   for (const key of ['fromPort', 'toPort']) {
     if (edge[key] === undefined) continue
-    check(ports.includes(edge[key]), field + '的连接位置无效')
+    check(ports.includes(edge[key]), field + ' has an invalid connection point.')
     shape[key] = edge[key]
   }
   for (const key of ['fromRatio', 'toRatio']) {
     const ratio = edge[key]
     if (ratio === undefined) continue
-    check(Number.isFinite(ratio) && ratio >= 0 && ratio <= 1, field + '的连接点比例应在 0 到 1 之间')
+    check(
+      Number.isFinite(ratio) && ratio >= 0 && ratio <= 1,
+      field + ' connection point ratio must be between 0 and 1.',
+    )
     shape[key] = ratio
   }
   if (edge.bends !== undefined) {
-    check(Array.isArray(edge.bends) && edge.bends.length <= 256, field + '的折点列表无效或超过 256 个')
-    shape.bends = edge.bends.map((p) => point(p, field + '折点'))
+    check(
+      Array.isArray(edge.bends) && edge.bends.length <= 256,
+      field + ' needs a list of up to 256 bend points.',
+    )
+    shape.bends = edge.bends.map((p) => point(p, field + ' bend point'))
   }
   if (edge.tracks !== undefined) {
-    const { first, offsets } = record(edge.tracks, field + '折线路径')
+    const { first, offsets } = record(edge.tracks, field + ' polyline path')
     check(
       (first === 'h' || first === 'v') &&
         Array.isArray(offsets) &&
         offsets.every((x) => Number.isFinite(x) && Math.abs(x) <= 1e8),
-      field + '的线段位置无效',
+      field + ' has an invalid segment position.',
     )
     shape.tracks = { first, offsets }
   }
   if (edge.controls !== undefined) {
-    check(Array.isArray(edge.controls) && edge.controls.length === 2, field + '的曲线需要两个控制点')
-    shape.controls = edge.controls.map((p) => point(p, field + '控制点'))
+    check(
+      Array.isArray(edge.controls) && edge.controls.length === 2,
+      field + ' requires two curve control points.',
+    )
+    shape.controls = edge.controls.map((p) => point(p, field + ' control point'))
   }
   if (edge.curvature !== undefined) {
     check(
       Number.isFinite(edge.curvature) && Math.abs(edge.curvature) <= 300,
-      field + '的弯曲程度应在 -300 到 300 之间',
+      field + ' curvature must be between -300 and 300.',
     )
     shape.curvature = edge.curvature
   }
@@ -148,24 +163,24 @@ function id(value, field) {
       /^[\p{L}\p{N}_.:-]{1,128}$/u.test(value) &&
       !(value in Object.prototype) &&
       value !== 'prototype',
-    field + '的标识无效',
+    field + ' has an invalid internal ID.',
   )
   return value
 }
 
 function items(list, title, read, { uniqueNames = true } = {}) {
-  check(Array.isArray(list), title + '列表格式错误')
+  check(Array.isArray(list), title + ' list has an invalid format.')
   const ids = new Set()
   const names = new Set()
   return list.map((item, index) => {
-    const field = title + '（第 ' + (index + 1) + ' 项）'
+    const field = title + ' ' + (index + 1)
     record(item, field)
     const key = id(item.id, field)
-    check(!ids.has(key), field + '的标识重复')
+    check(!ids.has(key), field + ' has a duplicate internal ID.')
     ids.add(key)
     const result = read(item, field)
     if (uniqueNames && result.name !== undefined) {
-      check(!names.has(result.name), field + '的名称重复')
+      check(!names.has(result.name), field + ' has a duplicate name.')
       names.add(result.name)
     }
     return { id: key, ...result }
@@ -175,57 +190,63 @@ function items(list, title, read, { uniqueNames = true } = {}) {
 function references(list, ids, field) {
   check(
     Array.isArray(list) && list.every((key) => ids.has(key)) && new Set(list).size === list.length,
-    field + '中有重复或不存在的项目',
+    field + ' contain duplicate or missing entries.',
   )
   return list
 }
 
 export function parseProject(rawString) {
-  check(typeof rawString === 'string' && rawString.length <= 16 * 1024 * 1024, '项目文件无效或过大')
+  check(
+    typeof rawString === 'string' && rawString.length <= 16 * 1024 * 1024,
+    'Invalid or oversized project file.',
+  )
   let input
   try {
     input = JSON.parse(rawString.replace(/^\uFEFF/, ''))
   } catch {
-    throw new Error('无法读取 JSON，请选择有效的项目文件')
+    throw new Error('Invalid JSON. Choose a valid project file.')
   }
-  record(input, '项目')
-  const projectName = name(input.name, '项目名称')
-  const signals = items(input.signals, '输出信号', (s, field) => {
-    check(Number.isInteger(s.width) && s.width >= 1 && s.width <= 64, field + '的位宽应为 1 到 64 的整数')
+  record(input, 'Project')
+  const projectName = name(input.name, 'Project name')
+  const signals = items(input.signals, 'Output signal', (s, field) => {
+    check(
+      Number.isInteger(s.width) && s.width >= 1 && s.width <= 64,
+      field + ' bit width must be an integer from 1 to 64.',
+    )
     return {
-      name: name(s.name, field + '名称'),
+      name: name(s.name, field + ' name'),
       color: color(s.color, field),
       width: s.width,
-      description: text(s.description, field + '描述', 32768),
-      defaultValue: text(s.defaultValue, field + '默认值'),
+      description: text(s.description, field + ' description', 32768),
+      defaultValue: text(s.defaultValue, field + ' default value'),
     }
   })
   const signalIds = new Set(signals.map((s) => s.id))
   if (Array.isArray(input.states)) {
-    check(input.states.length * signals.length <= 500000, '项目中的输出表过大')
+    check(input.states.length * signals.length <= 500000, 'The output table is too large.')
   }
   const codes = new Set()
-  const states = items(input.states, '状态', (s, field) => {
+  const states = items(input.states, 'State', (s, field) => {
     let code
     if (s.code !== undefined) {
       const error = stateCodeError([], s.id, s.code)
-      check(!error, field + error)
+      check(!error, field + '. ' + error)
       code = s.code.trim()
-      check(!codes.has(code), field + '的状态编号重复')
+      check(!codes.has(code), field + ' has a duplicate state ID.')
       codes.add(code)
     }
     if (s.shape !== undefined) {
-      check(typeof s.shape === 'string' && Object.hasOwn(shapeNames, s.shape), field + '的形状无效')
+      check(typeof s.shape === 'string' && Object.hasOwn(shapeNames, s.shape), field + ' has an invalid shape.')
     }
-    const source = record(s.values, field + '输出值')
+    const source = record(s.values, field + ' output values')
     check(
       Object.keys(source).every((key) => signalIds.has(key)),
-      field + '引用了不存在的输出信号',
+      field + ' references a missing output signal.',
     )
     const values = {}
     for (const signal of signals) {
       values[signal.id] = Object.hasOwn(source, signal.id)
-        ? text(source[signal.id], field + '输出值')
+        ? text(source[signal.id], field + ' output values')
         : signal.defaultValue
     }
     return {
@@ -235,11 +256,11 @@ export function parseProject(rawString) {
       shape: s.shape ?? 'rounded',
       ...(s.tint == null ? {} : { tint: tint(s.tint, field) }),
       ...geometry(s, field),
-      name: name(s.name, field + '名称'),
-      icon: s.icon === undefined ? 'circle' : id(s.icon, field + '图标'),
+      name: name(s.name, field + ' name'),
+      icon: s.icon === undefined ? 'circle' : id(s.icon, field + ' icon'),
       color: color(s.color, field),
-      note: text(s.note, field + '备注', 32768),
-      hiddenSignals: references(s.hiddenSignals ?? [], signalIds, field + '隐藏的信号'),
+      note: text(s.note, field + ' note', 32768),
+      hiddenSignals: references(s.hiddenSignals ?? [], signalIds, field + ' hidden signals'),
       values,
     }
   })
@@ -257,28 +278,33 @@ export function parseProject(rawString) {
   const grouped = new Set()
   const groups = items(
     groupItems,
-    '状态组',
+    'State group',
     (group, field) => {
-      const ids = references(group.ids, stateIds, field + '成员')
-      check(ids.length >= 2, field + '至少需要两个状态')
+      const ids = references(group.ids, stateIds, field + ' members')
+      check(ids.length >= 2, field + ' needs at least two states.')
       for (const key of ids) {
-        check(!grouped.has(key), field + '包含已加入其他组的状态')
+        check(!grouped.has(key), field + ' contains a state that already belongs to another group.')
         grouped.add(key)
       }
-      return { name: name(group.name, field + '名称', 80), ids }
+      return { name: name(group.name, field + ' name', 80), ids }
     },
     { uniqueNames: false },
   )
-  check(typeof showPriorities === 'boolean', '转移优先级显示设置无效')
+  check(typeof showPriorities === 'boolean', 'Invalid transition priority display setting.')
   const withRemark = new Set()
   const byState = new Map(states.map((s) => [s.id, s]))
-  const texts = items(textItems, '文本框', (box, field) => {
-    check(!stateIds.has(box.id), field + '的标识与状态重复')
+  const texts = items(textItems, 'Text box', (box, field) => {
+    check(!stateIds.has(box.id), field + ' uses the same internal ID as a state.')
     const item = textBox(box, field)
+    // Missing means all states, including future ones. An empty selection means none.
+    if (box.sourceIds !== undefined) {
+      check(item.role !== 'note', field + ' cannot have source states.')
+      item.sourceIds = references(box.sourceIds, stateIds, field + ' source states')
+    }
     if (box.noteFor !== undefined) {
       check(
         item.role === 'note' && stateIds.has(box.noteFor) && !withRemark.has(box.noteFor),
-        field + '的备注来源无效或重复',
+        field + ' has an invalid or duplicate note source.',
       )
       withRemark.add(box.noteFor)
       item.noteFor = box.noteFor
@@ -286,12 +312,12 @@ export function parseProject(rawString) {
     }
     if (box.anchor === null) item.anchor = null
     else if (box.anchor !== undefined) {
-      const { id, ax, ay, dx, dy } = record(box.anchor, field + '锚点')
-      check(stateIds.has(id), field + '锚定的状态不存在')
+      const { id, ax, ay, dx, dy } = record(box.anchor, field + ' anchor')
+      check(stateIds.has(id), field + ' is anchored to a missing state.')
       check(
         [ax, ay].every((v) => [-1, 0, 1].includes(v)) &&
           [dx, dy].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e8),
-        field + '的锚点位置无效',
+        field + ' has an invalid anchor position.',
       )
       item.anchor = { id, ax, ay, dx, dy }
     }
@@ -299,25 +325,31 @@ export function parseProject(rawString) {
   })
   const globalIds = new Set(texts.filter((box) => box.role !== 'note').map((box) => box.id))
   // Keep the array order for per-state and global priorities.
-  const transitions = items(input.transitions, '转移', (t, field) => {
-    check(stateIds.has(t.from) || globalIds.has(t.from), field + '的起点必须是已有状态或全局条件框')
-    check(stateIds.has(t.to), field + '的终点必须是已有状态')
+  const transitions = items(input.transitions, 'Transition', (t, field) => {
+    check(
+      stateIds.has(t.from) || globalIds.has(t.from),
+      field + ' must start at an existing state or global condition.',
+    )
+    check(stateIds.has(t.to), field + ' must end at an existing state.')
     return {
       from: t.from,
       to: t.to,
-      label: text(t.label, field + '条件'),
-      ...(t.route === undefined ? {} : { route: text(t.route, field + '路径') }),
+      label: text(t.label, field + ' condition'),
+      ...(t.route === undefined ? {} : { route: text(t.route, field + ' path') }),
       ...transitionShape(t, field),
     }
   })
-  check(states.length ? stateIds.has(input.initial) : input.initial === '', '初始状态无效')
+  check(states.length ? stateIds.has(input.initial) : input.initial === '', 'Invalid initial state.')
   const { visible = [...signalIds], showNotes = true, hiddenNotes = [] } = input
-  check(typeof showNotes === 'boolean', '备注显示设置无效')
+  check(typeof showNotes === 'boolean', 'Invalid note display setting.')
   const { verticalGap = defaultVerticalGap } = input
-  check(Number.isInteger(verticalGap) && verticalGap >= 0 && verticalGap <= maxVerticalGap, '纵向间距无效')
+  check(
+    Number.isInteger(verticalGap) && verticalGap >= 0 && verticalGap <= maxVerticalGap,
+    'Invalid vertical spacing.',
+  )
   return {
     name: projectName,
-    ...(input.projectId === undefined ? {} : { projectId: id(input.projectId, '项目') }),
+    ...(input.projectId === undefined ? {} : { projectId: id(input.projectId, 'Project') }),
     verticalGap,
     useStateOrder: input.useStateOrder === true,
     states,
@@ -326,12 +358,12 @@ export function parseProject(rawString) {
     transitions,
     initial: input.initial,
     signals,
-    visible: references(visible, signalIds, '可见信号'),
+    visible: references(visible, signalIds, 'Visible signals'),
     showNotes,
     showLabels: input.showLabels !== false,
     showBlocks: input.showBlocks !== false,
     showPriorities,
-    hiddenNotes: references(hiddenNotes, stateIds, '隐藏备注'),
+    hiddenNotes: references(hiddenNotes, stateIds, 'Hidden notes'),
   }
 }
 
@@ -365,7 +397,13 @@ function csvCell(value) {
 export function exportCSV(doc, signalsInRows = false) {
   const rows = signalsInRows
     ? [
-        ['信号名称', '位宽 (bit)', '默认值', '信号说明', ...doc.states.map((s) => s.code + ' · ' + s.name)],
+        [
+          'Signal name',
+          'Bit width',
+          'Default value',
+          'Description',
+          ...doc.states.map((s) => s.code + ' · ' + s.name),
+        ],
         ...doc.signals.map((signal) => [
           signal.name,
           signal.width,
@@ -375,16 +413,16 @@ export function exportCSV(doc, signalsInRows = false) {
         ]),
       ]
     : [
-        ['状态编号', '状态名称', '初始状态', '备注', ...doc.signals.map((s) => s.name)],
+        ['State ID', 'State name', 'Initial state', 'Notes', ...doc.signals.map((s) => s.name)],
         ...doc.states.map((state) => [
           state.code,
           state.name,
-          state.id === doc.initial ? '是' : '否',
+          state.id === doc.initial ? 'Yes' : 'No',
           state.note,
           ...doc.signals.map((s) => state.values[s.id] ?? s.defaultValue),
         ]),
       ]
   const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
   const blob = new Blob(['\uFEFF', csv, '\r\n'], { type: 'text/csv;charset=utf-8' })
-  download(blob, doc.name + '-输出信号.csv')
+  download(blob, doc.name + '-outputs.csv')
 }

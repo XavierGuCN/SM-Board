@@ -221,7 +221,7 @@
 .vh-view time {
   font: 12px/1.4 var(--code);
 }
-.version-list .small-icon[title='取消星标'] {
+.version-list .small-icon[title='Unstar'] {
   color: var(--ink);
 }
 .vh-empty-list {
@@ -314,6 +314,7 @@
   font-weight: 600;
 }
 .vh-summary {
+  flex-wrap: wrap;
   font-size: 12px;
   gap: 16px;
   flex: none;

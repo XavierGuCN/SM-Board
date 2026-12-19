@@ -74,11 +74,11 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
         type="button"
         ref={anchor}
         className="sm-btn sm-filter-trigger"
-        aria-label="筛选信号"
+        aria-label="Filter signals"
         data-active={count !== signals.length || undefined}
         popoverTarget={id}
       >
-        <ListFilter size={15} /> 筛选信号
+        <ListFilter size={15} /> Filter signals
         {count !== signals.length && <b>{count}</b>}
       </button>
       <div
@@ -87,7 +87,7 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
         popover="auto"
         className="sm-filter-panel"
         role="group"
-        aria-label="信号筛选"
+        aria-label="Signal filter"
         onBeforeToggle={position}
         onToggle={(e) => {
           if (e.newState === 'open') panel.current?.querySelector('input')?.focus({ preventScroll: true })
@@ -98,26 +98,26 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
           <Search size={15} />
           <input
             type="search"
-            aria-label="搜索信号"
-            placeholder="搜索信号名或说明"
+            aria-label="Search signals"
+            placeholder="Search by name or description"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
         <div className="sm-filter-actions">
           <span aria-live="polite">
-            已选 {count} / {signals.length}
+            {count}/{signals.length} selected
           </span>
           {term && (
             <button type="button" onClick={() => only(matches)} disabled={!matches.length}>
-              仅看匹配
+              Only matches
             </button>
           )}
           <button type="button" onClick={() => setVisible(matches, true)} disabled={!matches.length}>
-            {term ? '选中' : '全选'}
+            {term ? 'Select' : 'Select all'}
           </button>
           <button type="button" onClick={() => setVisible(matches, false)} disabled={!matches.length}>
-            {term ? '取消选中' : '清空'}
+            {term ? 'Deselect' : 'Clear all'}
           </button>
         </div>
         <div className="sm-filter-list">
@@ -131,14 +131,16 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
                   onChange={(e) => setVisible([s], e.target.checked)}
                 />
                 <span className="truncate">{s.name}</span>
-                <small>{s.width} bit</small>
+                <small>
+                  {s.width} {s.width === 1 ? 'bit' : 'bits'}
+                </small>
               </label>
-              <button type="button" aria-label={'仅看 ' + s.name} onClick={() => only([s])}>
-                仅看
+              <button type="button" aria-label={'Show only ' + s.name} onClick={() => only([s])}>
+                Only
               </button>
             </div>
           ))}
-          {!matches.length && <p>没有匹配的信号</p>}
+          {!matches.length && <p>No matching signals</p>}
         </div>
         <div className="sm-filter-bottom">
           <button
@@ -148,11 +150,11 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
               setQuery('')
             }}
           >
-            重置筛选
+            Reset filter
           </button>
           <button type="button" className="sm-btn sm-primary" popoverTarget={id} popoverTargetAction="hide">
             <Check size={14} />
-            完成
+            Done
           </button>
         </div>
       </div>

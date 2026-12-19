@@ -2,10 +2,10 @@ import React from 'react'
 import './quick-arrows.css'
 
 const sides = [
-  ['top', '上', 0, -1, -90],
-  ['right', '右', 1, 0, 0],
-  ['bottom', '下', 0, 1, 90],
-  ['left', '左', -1, 0, 180],
+  ['top', 'above', 0, -1, -90],
+  ['right', 'to the right', 1, 0, 0],
+  ['bottom', 'below', 0, 1, 90],
+  ['left', 'to the left', -1, 0, 180],
 ]
 
 // Screen-sized controls, separate from the state hitbox and connection ports.
@@ -73,7 +73,7 @@ export function QuickArrows({ node, arrows, add }) {
       data-source={node.id}
       role="button"
       tabIndex={0}
-      aria-label={`向${a.name}添加状态`}
+      aria-label={`Add state ${a.name}`}
       className="quick-add"
       transform={`translate(${a.x} ${a.y}) rotate(${a.angle}) scale(${a.scale})`}
       onKeyDown={(e) => {
@@ -84,7 +84,7 @@ export function QuickArrows({ node, arrows, add }) {
         }
       }}
     >
-      <title>{`向${a.name}添加下一状态并连接`}</title>
+      <title>{`Add and connect the next state ${a.name}`}</title>
       <rect x="-13" y="-13" width="26" height="26" fill="transparent" />
       <path d="M-10 -2.3 H1 V-7.1 L10 0 L1 7.1 V2.3 H-10 Z" />
     </g>

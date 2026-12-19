@@ -1,0 +1,146 @@
+import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { sourceLabel } from '../src/conditionSources.js'
+import { seedCanvas } from './fixtures.js'
+
+test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' })
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const node = (page, i) => page.locator(`svg.drawing [data-state="n${i}"] .node-base`)
+const scope = (page) => page.getByRole('group', { name: 'Source states' })
+const source = (page, i) => scope(page).getByRole('checkbox', { name: `S${i} STATE_${i}`, exact: true })
+const summary = (page) => page.locator('.global-box').last().locator('.condition-sources')
+const cell = (page, from, to) => page.locator(`dialog [data-from=n${from}] [data-to=n${to}]`)
+const target = (page) => page.getByLabel('Target state', { exact: true })
+const condition = (page) => page.locator('[data-text=global0] .text-base')
+
+test.describe('Shared conditions', () => {
+  test.beforeEach(async ({ page }) => {
+    await seedCanvas(page)
+    await page.goto('/')
+    await expect(condition(page)).toBeVisible()
+  })
+
+  test('选中多个来源再按 G，共享一条转移，来源、目标和转移表同步保存', async ({ page }) => {
+    for (let i = 0; i < 3; i++) await button(page, 'Zoom out').click()
+    await node(page, 3).click()
+    await node(page, 1).click({ modifiers: ['Shift'] })
+    await page.keyboard.press('g')
+    await page.locator('svg.drawing').click({ position: { x: 125, y: 350 } })
+    await page.getByLabel('Global condition', { exact: true }).fill('fault\n|| timeout')
+    await target(page).selectOption('n0')
+    await expect(source(page, 1)).toBeChecked()
+    await expect(source(page, 3)).toBeChecked()
+    await expect(summary(page)).toHaveText('From S1、S3')
+    await expect(page.locator('[data-scope-source]')).toHaveCount(2)
+    await node(page, 1).click({ modifiers: ['Shift'] })
+    await node(page, 4).click({ modifiers: ['Shift'] })
+    await expect(source(page, 1)).not.toBeChecked()
+    await expect(source(page, 4)).toBeChecked()
+    await expect(summary(page)).toHaveText('From S3~S4')
+    await expect(page.locator('.edge')).toHaveCount(12)
+    await page.reload()
+    await expect(summary(page)).toHaveText('From S3~S4')
+    await button(page, 'Transition table').click()
+    await expect(page.getByRole('checkbox', { name: 'Include global conditions' })).toBeChecked()
+    await expect(cell(page, 1, 0)).toHaveText('')
+    await expect(cell(page, 3, 0)).toHaveAttribute('title', /G2.*fault\n\|\| timeout/)
+    await expect(cell(page, 4, 0)).toHaveText('✓')
+    await expect(cell(page, 0, 0)).toHaveText('—')
+    await page.keyboard.press('Escape')
+    await node(page, 3).click()
+    const row = page.locator('.route-row').filter({ hasText: 'fault' })
+    await expect(row).toHaveCount(1)
+    await row.click()
+    await page.getByRole('button', { name: /Edit sources/ }).click()
+    await target(page).selectOption('n2')
+    await expect(page.locator('.edge')).toHaveCount(12)
+    await button(page, 'Transition table').click()
+    await expect(cell(page, 3, 0)).toHaveText('')
+    await expect(cell(page, 3, 2)).toHaveText('✓')
+    await expect(cell(page, 4, 2)).toHaveText('✓')
+  })
+
+  test('旧条件默认全部，搜索批选只影响匹配项，清空后没有共享转移，支持撤销和重做', async ({ page }) => {
+    await condition(page).click()
+    await expect(summary(page)).toHaveText('From all states')
+    await expect(scope(page).getByLabel('Include new states automatically')).toBeChecked()
+    await button(page, 'Clear').click()
+    await expect(summary(page)).toHaveText('From no states')
+    await expect(page.locator('[data-scope-source]')).toHaveCount(0)
+    await button(page, 'Undo').click()
+    await expect(summary(page)).toHaveText('From all states')
+    await button(page, 'Redo').click()
+    await source(page, 2).check()
+    const search = scope(page).getByLabel('Search source states')
+    await search.fill('state_4')
+    await button(page, 'Select matches').click()
+    await expect(summary(page)).toHaveText('From S2、S4')
+    await button(page, 'Clear matches').click()
+    await search.fill('s1')
+    await button(page, 'Select matches').click()
+    await search.fill('')
+    await expect(summary(page)).toHaveText('From S1~S2')
+    await node(page, 1).click()
+    const flow = page.locator('[data-edge=e10] .edge-flow')
+    await expect(flow).toHaveCount(1)
+    await node(page, 4).click()
+    await expect(flow).toHaveCount(0)
+    await expect(page.locator('.route-row').filter({ hasText: 'global_cond' })).toHaveCount(0)
+    await condition(page).click()
+    await button(page, 'Export').click()
+    const pending = page.waitForEvent('download')
+    await page.getByRole('menuitem', { name: /SVG/ }).click()
+    const svg = await readFile(await (await pending).path(), 'utf8')
+    expect(svg).toContain('From S1~S2')
+    expect(svg).not.toContain('data-scope-source')
+    await button(page, 'Select all').click()
+    await expect(scope(page).getByLabel('Include new states automatically')).not.toBeChecked()
+    await scope(page).getByLabel('Include new states automatically').check()
+    await expect(summary(page)).toHaveText('From all states')
+  })
+
+  test('Changing the target or source set recalculates the following-states caption', async ({ page }) => {
+    await condition(page).click()
+    await target(page).selectOption('n2')
+    for (let i = 0; i <= 2; i++) await source(page, i).uncheck()
+    await expect(summary(page)).toHaveText('From following all states')
+    await source(page, 5).uncheck()
+    await expect(summary(page)).toHaveText('From S3~S4、S6~S7')
+    await source(page, 6).uncheck()
+    await expect(summary(page)).toHaveText('From S3~S4、S7')
+    await source(page, 5).check()
+    await source(page, 6).check()
+    await target(page).selectOption('n1')
+    await expect(summary(page)).toHaveText('From S3~S7')
+    await target(page).selectOption('n2')
+    await expect(summary(page)).toHaveText('From following all states')
+    await button(page, 'Transition table').click()
+    await expect(cell(page, 0, 2)).toHaveText('')
+    await expect(cell(page, 3, 2)).toHaveText('✓')
+    await expect(cell(page, 7, 2)).toHaveText('✓')
+  })
+})
+
+test.describe('Source captions', () => {
+  test('Numeric order, gaps, multiple targets and custom state IDs are unambiguous', () => {
+    const states = ['S1', 'S2', 'S10', 'S9', 'S12', 'S8'].map((code) => ({ id: code, code }))
+    const format = (ids, targets = [], list = states) =>
+      sourceLabel(
+        list,
+        { id: 'global', sourceIds: ids },
+        targets.map((to) => ({ from: 'global', to })),
+      )
+    expect(format(['S10', 'S9', 'S12', 'S8'])).toBe('From S8~S10、S12')
+    expect(format(['S10', 'S9', 'S12', 'S8'], ['S2'])).toBe('From following all states')
+    expect(format(['S10', 'S9', 'S12', 'S8'], ['S2', 'S1'])).toBe('From S8~S10、S12')
+    expect(format(['S1', 'S8', 'S10'], ['S2'])).toBe('From S1、S8、S10')
+    expect(format([], ['S12'])).toBe('From no states')
+    expect(
+      format(
+        ['S1', 'S9', 'S12'],
+        ['S2'],
+        states.map((s) => (s.id === 'S9' ? { ...s, code: 'FAULT' } : s)),
+      ),
+    ).toBe('From S1、FAULT、S12')
+  })
+})

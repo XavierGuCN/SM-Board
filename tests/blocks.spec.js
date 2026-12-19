@@ -64,7 +64,7 @@ function checkRows(before, after) {
 
 async function toggle(page, id, ...indices) {
   await state(page, id).click()
-  for (const i of indices) await click(page, '切换此状态的 out' + i + ' 显示')
+  for (const i of indices) await click(page, 'Toggle out' + i + ' for this state')
   return boxes(page)
 }
 
@@ -109,16 +109,16 @@ test('中间块以最下沿为准，两列轮流增高时下方两列保持原�
   checkRows(before, left)
   const both = await toggle(page, 'S1', 0, 1)
   checkRows(before, both)
-  await click(page, '返回显示设置')
-  await click(page, '全选')
+  await click(page, 'Back to display settings')
+  await click(page, 'Select all')
   checkRows(before, await boxes(page))
-  await click(page, '全不选')
+  await click(page, 'Clear all')
   expect(await boxes(page)).toEqual(before)
 })
 
 test('分块参考线可隐藏，隐藏后布局继续联动，显示时也不会导出到 SVG', async ({ page }) => {
   const lines = page.locator('svg.drawing [data-block-divider]')
-  const show = page.getByRole('switch', { name: '分块参考线' })
+  const show = page.getByRole('switch', { name: 'Show block guides' })
   await expect(show).toBeChecked()
   await expect(lines).toHaveCount(2)
   const before = await boxes(page)
@@ -133,7 +133,7 @@ test('分块参考线可隐藏，隐藏后布局继续联动，显示时也不�
   await show.click()
   await expect(lines).toHaveCount(2)
   expect(await boxes(page)).toEqual(expanded)
-  await click(page, '导出')
+  await click(page, 'Export')
   const pending = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: /SVG/ }).click()
   const svg = await readFile(await (await pending).path(), 'utf8')

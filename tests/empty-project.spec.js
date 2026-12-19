@@ -14,12 +14,12 @@ test('首次打开从空白画布开始，新增的状态从 S1 起连续编号�
     visible: [],
     initial: '',
   })
-  const menu = page.getByRole('button', { name: '项目菜单' })
+  const menu = page.getByRole('button', { name: 'Project menu' })
   await menu.click()
-  await expect(page.getByRole('menuitem', { name: '新建项目' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: /载入|示例/ })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'New project' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /Load|Example/ })).toHaveCount(0)
   await menu.click()
-  await start.getByRole('button', { name: '添加状态' }).click()
+  await start.getByRole('button', { name: 'Add state' }).click()
   const nodes = page.locator('svg.drawing [data-state]')
   await expect(nodes.locator('.state-code')).toHaveText(['S1'])
   await nodes.locator('.node-base').hover()

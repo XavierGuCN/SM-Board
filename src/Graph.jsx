@@ -2,6 +2,7 @@ import React from 'react'
 import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
+import { appliesTo } from './conditionSources.js'
 import { mono, sans, fitText } from './geometry'
 import { download } from './files'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -49,7 +50,7 @@ function Lines({ lines, x, y, ...attrs }) {
   )
 }
 
-function NodeBox({ n, selected, interactive, connecting, source, tones, index }) {
+function NodeBox({ n, selected, inScope, interactive, connecting, source, tones, index }) {
   const { contentW: w, contentH: h, notes, tint } = n
   const insetX = (n.w - w) / 2,
     insetY = (n.h - h) / 2
@@ -63,6 +64,7 @@ function NodeBox({ n, selected, interactive, connecting, source, tones, index })
       transform={`translate(${n.left} ${n.top})`}
       className={'node' + (strong ? ' active' : '') + (connecting ? ' target' : '')}
       data-state={n.id}
+      data-scope-source={inScope || undefined}
       data-shape={n.shape}
       data-initial={n.initial || undefined}
       role={interactive ? 'button' : undefined}
@@ -73,6 +75,17 @@ function NodeBox({ n, selected, interactive, connecting, source, tones, index })
           '\n',
         )}
       </title>
+      {inScope && (
+        <Outline
+          node={n}
+          expand={4}
+          stroke={tones.ink}
+          strokeWidth={2}
+          strokeOpacity={0.85}
+          fill="none"
+          pointerEvents="none"
+        />
+      )}
       {strong && (
         <Outline
           node={n}
@@ -213,7 +226,7 @@ function NoteBox({ n, active, interactive, tones }) {
       data-text={n.id}
       data-role="note"
       role={interactive ? 'button' : undefined}
-      aria-label={(n.noteFor ? '状态备注 ' : '文本框 ') + n.text}
+      aria-label={(n.noteFor ? 'State note ' : 'Text box ') + n.text}
       transform={`translate(${n.left} ${n.top})`}
     >
       <rect
@@ -270,9 +283,9 @@ function GlobalBox({ n, active, interactive, connecting, tones }) {
       data-text={n.id}
       transform={`translate(${n.left} ${n.top})`}
       role={interactive ? 'button' : undefined}
-      aria-label={'全局条件 ' + n.text}
+      aria-label={'Global condition ' + n.text + ', ' + n.sourceText}
     >
-      <title>{n.text || '全局跳转条件'}</title>
+      <title>{(n.text || 'Global condition') + '\n' + n.sourceText}</title>
       {active && (
         <rect
           x="-4"
@@ -297,13 +310,21 @@ function GlobalBox({ n, active, interactive, connecting, tones }) {
         fill={tones.panel}
       />
       <text x="16" y="25" fontSize="12" fontWeight="500" fill={tones.soft}>
-        全局条件
+        Global condition
       </text>
+      <Lines
+        className="condition-sources"
+        x={16}
+        y={43}
+        fontSize="12"
+        fill={tones.soft}
+        lines={n.sourceLines}
+      />
       {n.lines.map((line, i) => (
         <text
           key={i}
           x="16"
-          y={51 + i * 21}
+          y={51 + n.sourceLines.length * 18 + i * 21}
           fontSize="14"
           fill={n.text ? tones.ink : tones.soft}
           fontFamily={mono}
@@ -417,7 +438,15 @@ export function Drawing({
   tones = live,
 }) {
   const { edges, nodes } = graph
-  const selectedStates = new Set(idsOf(selection))
+  const selectedIds = idsOf(selection)
+  const selectedStates = new Set(selectedIds)
+  const conditions = new Map(nodes.filter((n) => n.kind === 'text' && n.role !== 'note').map((n) => [n.id, n]))
+  const activeCondition = selection?.kind === 'text' && conditions.get(selection.id)
+  function showOutgoing(edge) {
+    if (selectedStates.has(edge.from)) return true
+    const condition = conditions.get(edge.from)
+    return condition && selectedIds.some((id) => id !== edge.to && appliesTo(condition, id))
+  }
   return (
     <g fontFamily={sans}>
       <defs>
@@ -453,7 +482,7 @@ export function Drawing({
               key={e.id}
               data-edge={e.id}
               role={interactive ? 'button' : undefined}
-              aria-label={[e.priority, e.text].filter(Boolean).join(' ') || '转移'}
+              aria-label={[e.priority, e.text].filter(Boolean).join(' ') || 'Transition'}
             >
               {!!e.labelWidth && <title>{[e.priority, e.text && e.label].filter(Boolean).join(' ')}</title>}
               <path
@@ -465,7 +494,7 @@ export function Drawing({
                 strokeWidth={highlight ? 2.7 : 1.8}
                 markerEnd={highlight ? 'url(#tip1)' : 'url(#tip0)'}
               />
-              {interactive && showFlow && selectedStates.has(e.from) && <EdgeFlow edge={e} zoom={zoom} />}
+              {interactive && showFlow && showOutgoing(e) && <EdgeFlow edge={e} zoom={zoom} />}
               {interactive &&
                 (e.segments.length ? (
                   <SegmentTargets edge={e} zoom={zoom} active={highlight} />
@@ -559,6 +588,7 @@ export function Drawing({
             n={n}
             tones={tones}
             selected={selectedStates.has(n.id)}
+            inScope={activeCondition && appliesTo(activeCondition, n.id)}
             source={from === n.id}
             connecting={connecting}
             interactive={interactive}
@@ -599,7 +629,7 @@ export async function exportDiagram(graph, name, type) {
     el.height = Math.ceil(h * scale)
     el.getContext('2d').drawImage(image, 0, 0, el.width, el.height)
     const png = await new Promise((r) => el.toBlob(r, 'image/png'))
-    if (!png) throw Error('图片导出失败，请尝试 SVG 格式')
+    if (!png) throw Error('Image export failed. Try exporting as SVG.')
     download(png, name + '.png')
   } finally {
     URL.revokeObjectURL(url)

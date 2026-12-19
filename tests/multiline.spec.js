@@ -26,7 +26,7 @@ async function enterLines(page, editor, first, rest) {
 }
 
 async function download(page, format) {
-  await button(page, '导出').click()
+  await button(page, 'Export').click()
   const pending = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: format }).click()
   return readFile(await (await pending).path(), 'utf8')
@@ -69,7 +69,7 @@ test('长转移条件自动折行且保留手动换行，刷新与导出时显�
   await label.first().click()
   const value = await enterLines(
     page,
-    field(page, '转移条件'),
+    field(page, 'Transition condition'),
     'request_valid && (count < limit) && condition_alpha && condition_beta && !blocked',
     '  && 等待完成 && condition_gamma',
   )
@@ -83,14 +83,14 @@ test('长转移条件自动折行且保留手动换行，刷新与导出时显�
 
 test('侧栏和信号表可双向编辑多行输出，保留缩进、空行、引号和长值', async ({ page }) => {
   await firstState(page).click()
-  const side = field(page, 'sig_0 输出')
+  const side = field(page, 'sig_0 output')
   const before = await firstState(page)
     .locator('.node-base')
     .evaluate((el) => el.getBBox().height)
   const input = await enterLines(page, side, 'request_valid', '  && permit')
-  await button(page, '信号管理').click()
+  await button(page, 'Output signals').click()
   const dialog = page.getByRole('dialog')
-  const cell = field(dialog, 'STATE_0 的 sig_0')
+  const cell = field(dialog, 'STATE_0 · sig_0')
   await expect(cell).toHaveValue(input)
   const value = await enterLines(
     page,
@@ -98,7 +98,7 @@ test('侧栏和信号表可双向编辑多行输出，保留缩进、空行、�
     'select_mode("safe", 1)',
     '\n  very_long_value_to_check_automatic_line_wrapping && !blocked',
   )
-  await button(dialog, '保存更改').click()
+  await button(dialog, 'Save changes').click()
   await expect(side).toHaveValue(value)
   await page.reload()
   await expect(firstState(page)).toBeVisible()
@@ -115,18 +115,18 @@ test('侧栏和信号表可双向编辑多行输出，保留缩进、空行、�
 })
 
 test('新增信号的多行默认值不提前提交，已有状态、侧栏和项目均保留原文', async ({ page }) => {
-  await button(page, '信号管理').click()
+  await button(page, 'Output signals').click()
   const dialog = page.getByRole('dialog')
-  await button(dialog, '添加信号').click()
-  await field(dialog, '信号名称').fill('permit_out')
-  const value = await enterLines(page, field(dialog, '默认值'), '  permit', '  && sig_7  ')
-  await button(dialog, '添加信号').click()
+  await button(dialog, 'Add signal').click()
+  await field(dialog, 'Signal name').fill('permit_out')
+  const value = await enterLines(page, field(dialog, 'Default value'), '  permit', '  && sig_7  ')
+  await button(dialog, 'Add signal').click()
   for (const name of ['STATE_0', 'STATE_1'])
-    await expect(field(dialog, name + ' 的 permit_out')).toHaveValue(value)
-  await button(dialog, '保存更改').click()
+    await expect(field(dialog, name + ' · permit_out')).toHaveValue(value)
+  await button(dialog, 'Save changes').click()
   await page.reload()
   await firstState(page).click()
-  await expect(field(page, 'permit_out 输出')).toHaveValue(value)
+  await expect(field(page, 'permit_out output')).toHaveValue(value)
   const doc = JSON.parse(await download(page, /JSON/))
   const signal = doc.signals.find((s) => s.name === 'permit_out')
   expect(signal.defaultValue).toBe(value)

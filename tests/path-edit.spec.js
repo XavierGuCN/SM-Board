@@ -31,11 +31,11 @@ async function drag(page, handle, target) {
 }
 
 test('直线两端可独立定位，拖至另一状态改接终点，支持撤销、重做和重载', async ({ page }) => {
-  const line = await edit(page, 'e0', '直线')
+  const line = await edit(page, 'e0', 'Straight')
   await expect(line).toHaveAttribute('d', /^M[^LCQ]+L[^LCQ]+$/)
   const original = await line.getAttribute('d')
-  await page.getByLabel('起点位置', { exact: true }).selectOption('left')
-  await page.getByLabel('终点位置', { exact: true }).selectOption('right')
+  await page.getByLabel('Start side', { exact: true }).selectOption('left')
+  await page.getByLabel('End side', { exact: true }).selectOption('right')
   await expect(line).not.toHaveAttribute('d', original)
   await expect
     .poll(() => savedEdge(page, 'e0'))
@@ -61,9 +61,9 @@ test('直线两端可独立定位，拖至另一状态改接终点，支持撤�
   expect((await savedEdge(page, 'e0')).toRatio).toBeCloseTo(0.7, 1)
   const redirected = await line.getAttribute('d')
   expect(redirected).not.toBe(previous)
-  await button(page, '撤销')
+  await button(page, 'Undo')
   await expect(line).toHaveAttribute('d', previous)
-  await button(page, '重做')
+  await button(page, 'Redo')
   await expect(line).toHaveAttribute('d', redirected)
   await page.reload()
   await expect(line).toHaveAttribute('d', redirected)
@@ -109,10 +109,10 @@ async function slide(page, line, i, dx, dy, fraction) {
 }
 
 test('拖动折线中段只沿垂直于该段的方向移动，点击不增点，可撤销和重置', async ({ page }) => {
-  const line = await edit(page, 'e0', '折线')
+  const line = await edit(page, 'e0', 'Polyline')
   await expect(grip(page, 'insert')).toHaveCount(0)
   await expect(grip(page, 'bend')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '添加折点' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add bend' })).toHaveCount(0)
   const original = await line.getAttribute('d')
   const before = await vertices(line)
   expect(before).toHaveLength(6)
@@ -137,20 +137,20 @@ test('拖动折线中段只沿垂直于该段的方向移动，点击不增点�
     expect(Math.abs(up[i][1] - y - delta)).toBeLessThan(1)
   }
   const edited = await line.getAttribute('d')
-  await button(page, '撤销')
+  await button(page, 'Undo')
   await expect(line).toHaveAttribute('d', moved)
-  await button(page, '重做')
+  await button(page, 'Redo')
   await expect(line).toHaveAttribute('d', edited)
-  await button(page, '重置路径')
+  await button(page, 'Reset path')
   await expect(line).toHaveAttribute('d', original)
-  await button(page, '撤销')
+  await button(page, 'Undo')
   await expect(line).toHaveAttribute('d', edited)
   await page.reload()
   await expect(line).toHaveAttribute('d', edited)
 })
 
 test('拖动折线首段时保持两个连接点不动并自动补齐直角线段', async ({ page }) => {
-  const line = await edit(page, 'e0', '折线')
+  const line = await edit(page, 'e0', 'Polyline')
   const before = await vertices(line)
   const z = await slide(page, line, 0, -36, 0, 0.6)
   const after = await vertices(line)
@@ -166,9 +166,9 @@ test('拖动折线首段时保持两个连接点不动并自动补齐直角线�
 })
 
 test('曲率滑块和贝塞尔控制点均可改变曲线，刷新后保留手动调整', async ({ page }) => {
-  const line = await edit(page, 'e7', '曲线')
+  const line = await edit(page, 'e7', 'Curve')
   const controls = grip(page, 'control')
-  const slider = page.getByRole('slider', { name: '曲率', exact: true })
+  const slider = page.getByRole('slider', { name: 'Curvature', exact: true })
   await expect(line).toHaveAttribute('d', /C/)
   await expect(controls).toHaveCount(2)
   const initial = await line.getAttribute('d')
@@ -186,7 +186,7 @@ test('曲率滑块和贝塞尔控制点均可改变曲线，刷新后保留手�
 })
 
 test('未选中时可直接拖动标签下的线段，贴齐合并后还能再次拉出绕行', async ({ page }) => {
-  const line = await edit(page, 'e0', '折线')
+  const line = await edit(page, 'e0', 'Polyline')
   const before = await vertices(line)
   await page.mouse.click(395, 180)
   await expect(grip(page, 'from')).toHaveCount(0)
@@ -201,16 +201,16 @@ test('未选中时可直接拖动标签下的线段，贴齐合并后还能再�
   expect(detour[0]).toEqual(flat[0])
   expect(detour.at(-1)).toEqual(flat.at(-1))
   const edited = await line.getAttribute('d')
-  await button(page, '反转方向')
+  await button(page, 'Reverse direction')
   const reversed = await vertices(line)
   expect(reversed[0][1]).toBeGreaterThan(reversed.at(-1)[1])
-  await button(page, '反转方向')
+  await button(page, 'Reverse direction')
   await expect(line).toHaveAttribute('d', edited)
 })
 
 test('缩小画布后末段中部仍可拖动，终点圆点不会接管线段拖动', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
-  const line = await edit(page, 'e0', '折线')
+  const line = await edit(page, 'e0', 'Polyline')
   const before = await vertices(line)
   const z = await slide(page, line, before.length - 2, -48, 0, 0.5)
   const after = await vertices(line)

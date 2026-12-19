@@ -11,11 +11,13 @@ async function findProject(storageKey, name) {
   try {
     raw = localStorage.getItem(storageKey)
   } catch {
-    throw Error('无法读取本机项目。请在原来编辑项目的浏览器中打开此链接，并允许网站使用本地存储。')
+    throw Error(
+      'Open this link in the browser you used to edit the project and allow local storage for this site.',
+    )
   }
   if (raw) {
     const doc = parseProject(raw)
-    if (doc.name === name) return { doc, source: '当前画布 · 本机自动保存' }
+    if (doc.name === name) return { doc, source: 'Current canvas · Saved locally' }
   }
 
   // The history is newest first. Keep projects with identical names separate.
@@ -25,19 +27,20 @@ async function findProject(storageKey, name) {
   }
   if (!matches.size)
     throw Error(
-      '此浏览器里没有找到同名画布或历史版本。请在原来编辑项目的浏览器和用户配置中打开此链接。若使用离线版，请在原文件中按 Ctrl / ⌘ + S 导出。',
+      'No matching project or version found. Open this link in the browser profile you used to edit the project. For offline projects, open the original file and press Ctrl+S or ⌘+S.',
     )
   if (matches.size > 1) return { choices: [...matches.values()] }
   return fromVersion(matches.values().next().value, name)
 }
 
-const caption = (v) => v.name + ' · ' + new Date(v.time).toLocaleString('zh-CN')
+const caption = (v) => v.name + ' · ' + new Date(v.time).toLocaleString('en-US')
 
 async function fromVersion(v, name) {
   const [snapshot] = await loadVersions([v.id])
   const doc = parseProject(JSON.stringify(snapshot))
-  if (doc.projectId !== v.projectId || doc.name !== name) throw Error('版本内容与项目名称不符，已停止导出。')
-  return { doc, source: '最近保存的同名版本 · ' + caption(v) }
+  if (doc.projectId !== v.projectId || doc.name !== name)
+    throw Error('Export stopped because the version belongs to a different project.')
+  return { doc, source: 'Latest matching version · ' + caption(v) }
 }
 
 export default function ProjectDownload({ name, storageKey, packaging }) {
@@ -51,7 +54,7 @@ export default function ProjectDownload({ name, storageKey, packaging }) {
     setResult({ error: e.message })
   }
   useEffect(() => {
-    document.title = '导出 ' + name + ' · SM Board'
+    document.title = 'Export ' + name + ' · SM Board'
     findProject(storageKey, name).then(deliver).catch(fail)
   }, [name, storageKey])
   return (
@@ -68,9 +71,9 @@ export default function ProjectDownload({ name, storageKey, packaging }) {
         }}
       >
         <div className="dialog-title">
-          <h2>SM Board · 导出项目</h2>
+          <h2>Export project</h2>
           <a style={{ color: 'var(--soft)' }} href="./">
-            返回编辑器
+            Back to editor
           </a>
         </div>
         <h3 className="code" style={{ fontSize: 18, marginBottom: 10 }}>
@@ -81,15 +84,17 @@ export default function ProjectDownload({ name, storageKey, packaging }) {
           <>
             <p>{source}</p>
             <p className="helper">
-              {doc.states.length} 个状态 · {doc.transitions.length} 条转移 · {doc.signals.length} 个输出信号
+              {doc.states.length} {doc.states.length === 1 ? 'state' : 'states'} · {doc.transitions.length}{' '}
+              {doc.transitions.length === 1 ? 'transition' : 'transitions'} · {doc.signals.length}{' '}
+              {doc.signals.length === 1 ? 'output signal' : 'output signals'}
             </p>
             {!packaging && (
               <>
-                <p style={{ marginTop: 18 }}>已请求下载。如果浏览器未开始下载，请点击下方按钮。</p>
+                <p style={{ marginTop: 18 }}>If the download does not start, click the button below.</p>
                 <div className="actions">
                   <button className="primary" onClick={() => exportProject(doc)}>
                     <Download size={16} />
-                    下载项目 JSON
+                    Download project JSON
                   </button>
                 </div>
               </>
@@ -98,7 +103,7 @@ export default function ProjectDownload({ name, storageKey, packaging }) {
           </>
         ) : choices ? (
           <>
-            <p>本机有多个同名项目，请选择要下载的版本。</p>
+            <p>Several projects share this name. Choose a version to download.</p>
             {choices.map((v) => (
               <button
                 className="outline-btn"
@@ -114,7 +119,7 @@ export default function ProjectDownload({ name, storageKey, packaging }) {
         ) : error ? (
           <p role="alert">{error}</p>
         ) : (
-          <p role="status">正在查找本机项目…</p>
+          <p role="status">Looking for the project on this device…</p>
         )}
       </section>
     </main>

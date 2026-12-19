@@ -29,6 +29,7 @@ import { clamp, makeState, uid } from './model'
 import { graphOf, layoutStates } from './geometry'
 import { recordPositions } from './reflow'
 import { moveText } from './annotations'
+import { appliesTo, updateSources } from './conditionSources.js'
 import { addSuccessor } from './quickAdd.js'
 import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
 import { LayoutGuides } from './LayoutGuides'
@@ -88,7 +89,7 @@ function MiniMap({ graph, view, size, move }) {
         viewBox="0 0 156 88"
         width="156"
         height="88"
-        aria-label="缩略图，拖动以平移画布"
+        aria-label="Minimap, drag to pan"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           update(e)
@@ -166,6 +167,7 @@ const Canvas = forwardRef(function Canvas(
   const [hoverId, setHoverId] = useState(null)
   const fitted = useRef(true)
   const sourcePort = useRef({})
+  const [pendingSources, setPendingSources] = useState([])
   const [rect, setRect] = useState(null)
   const [preview, setPreview] = useState(null)
   const graph = useMemo(
@@ -216,6 +218,7 @@ const Canvas = forwardRef(function Canvas(
     move({ x: px - ((px - v.x) * z) / v.z, y: py - ((py - v.y) * z) / v.z, z })
   }
   function changeMode(m) {
+    if (m === 'global' && mode !== 'global') setPendingSources(idsOf(selection))
     setHoverId(null)
     sourcePort.current = {}
     setFrom('')
@@ -227,7 +230,7 @@ const Canvas = forwardRef(function Canvas(
     commit(layoutStates(doc))
     changeMode('select')
     requestAnimationFrame(() => fit(true))
-    notify(doc.useStateOrder ? '已按状态顺序纵向排列，可撤销' : '已按转移顺序纵向排列，可撤销')
+    notify(doc.useStateOrder ? 'Arranged vertically in state order' : 'Arranged vertically in transition order')
   }
   const cancel = () => {
     changeMode('select')
@@ -417,6 +420,7 @@ const Canvas = forwardRef(function Canvas(
         x: Math.round(p.x),
         y: Math.round(p.y),
         role: note ? 'note' : 'global',
+        ...(!note && { sourceIds: pendingSources }),
       }
       commit({ ...doc, texts: [...doc.texts, box] })
       choose({ kind: 'text', id: box.id }, true)
@@ -448,13 +452,13 @@ const Canvas = forwardRef(function Canvas(
   }
   function connect(a, b, src = {}, dst = {}) {
     if (doc.texts.some((t) => t.role === 'note' && (t.id === a || t.id === b))) {
-      notify('普通文本框不能连接转移，请使用「全局条件」')
+      notify('To connect a condition to a state, use Global condition.')
       return
     }
     const isText = (id) => doc.texts.some((t) => t.id === id)
     if (isText(b)) {
       if (isText(a)) {
-        notify('请将全局条件连接到一个状态')
+        notify('Connect the global condition to a state.')
         return
       }
       ;[a, b, src, dst] = [b, a, dst, src]
@@ -641,9 +645,21 @@ const Canvas = forwardRef(function Canvas(
       if (!g.moved) return
       const patch = patchAt(g, p)
       if (patch) commit(changedEdge(doc, g.edge.id, patch))
-      else if (g.endpoint) notify(g.grip === 'from' ? '请拖到状态或全局条件框上' : '请将终点拖到目标状态上')
+      else if (g.endpoint)
+        notify(
+          g.grip === 'from' ? 'Drag the start to a state or global condition.' : 'Drag the end to a state.',
+        )
     }
     if (g.type === 'toggle' || g.type === 'rect') {
+      const condition =
+        g.modifier &&
+        selection?.kind === 'text' &&
+        doc.texts.find((t) => t.id === selection.id && t.role !== 'note')
+      if (condition) {
+        const ids = g.moved ? graph.nodes.filter((n) => inRect(g.p, p, n)).map((n) => n.id) : g.chosen
+        if (ids.length) commit(updateSources(doc, condition, ids, !ids.every((id) => appliesTo(condition, id))))
+        return
+      }
       let next
       if (g.moved) {
         const hits = graph.nodes.filter((n) => inRect(g.p, p, n)).map((n) => n.id)
@@ -678,7 +694,7 @@ const Canvas = forwardRef(function Canvas(
       else choose(selectIds(g.members))
     }
     if (g.type === 'note-link') {
-      notify('普通文本框不能连接转移，请使用「全局条件」')
+      notify('To connect a condition to a state, use Global condition.')
       return
     }
     if (g.type === 'link') {
@@ -700,7 +716,7 @@ const Canvas = forwardRef(function Canvas(
       }
     }
     if (g.type === 'place') {
-      if (g.node) notify('请在画布空白处放置')
+      if (g.node) notify('Click an empty area of the canvas.')
       else add(p)
     }
     if (g.type === 'edge') choose({ kind: 'edge', id: g.edge.id })
@@ -714,7 +730,7 @@ const Canvas = forwardRef(function Canvas(
       if (document.fullscreenElement) await document.exitFullscreen()
       else await document.documentElement.requestFullscreen()
     } catch {
-      notify('当前浏览器不支持全屏模式')
+      notify('Fullscreen is unavailable in this browser.')
     }
   }
   const origin = ghost && graph.nodes.find((n) => n.id === ghost.from)
@@ -741,7 +757,7 @@ const Canvas = forwardRef(function Canvas(
     <button
       type="button"
       aria-label={title}
-      title={id === 'select' ? '选择 (V) · 拖动空白处框选' : title}
+      title={id === 'select' ? 'Select (V) · Drag on the canvas to select multiple states' : title}
       aria-pressed={activeMode === id}
       onClick={() => changeMode(mode === id ? 'select' : id)}
       className={'tool-btn' + (label ? ' labeled' : '')}
@@ -776,7 +792,7 @@ const Canvas = forwardRef(function Canvas(
           backgroundPosition: `${view.x}px ${view.y}px`,
         }}
       >
-        <svg className="drawing" width="100%" height="100%" aria-label="状态机画布">
+        <svg className="drawing" width="100%" height="100%" aria-label="State machine canvas">
           <g transform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
             <LayoutGuides
               graph={graph}
@@ -827,59 +843,68 @@ const Canvas = forwardRef(function Canvas(
           </g>
         </svg>
       </div>
-      <div className="toolbar floating" role="toolbar" aria-label="绘图工具">
+      <div className="toolbar floating" role="toolbar" aria-label="Drawing tools">
         {tool(
           'select',
-          '选择 (V)',
+          'Select (V)',
           <MousePointer2 size={18} fill={activeMode === 'select' ? 'currentColor' : 'none'} />,
         )}
-        {tool('pan', '平移 (H)', <Hand size={18} />)}
+        {tool('pan', 'Pan (H)', <Hand size={18} />)}
         <i className="split" />
-        {tool('add', '添加状态 (S)', <SquarePlus size={18} />, '添加状态')}
-        {tool('connect', '添加转移 (T)', <LinkIcon />, '添加转移')}
-        {tool('text', '文本框 (B)', <Type size={17} />, '文本框')}
-        {tool('global', '全局条件 (G)', <Globe size={17} />, '全局条件')}
+        {tool('add', 'Add state (S)', <SquarePlus size={18} />, 'Add state')}
+        {tool('connect', 'Add transition (T)', <LinkIcon />, 'Add transition')}
+        {tool('text', 'Text box (B)', <Type size={17} />, 'Text box')}
+        {tool('global', 'Global condition (G)', <Globe size={17} />, 'Global condition')}
         <i className="split" />
         <button
           className="tool-btn labeled order-tool"
-          aria-label="状态顺序"
-          title="调整状态顺序"
+          aria-label="State order"
+          title="Reorder states"
           disabled={doc.states.length < 2}
           onClick={openOrder}
         >
           <ListOrdered size={17} />
-          <span>状态顺序</span>
+          <span>State order</span>
         </button>
         <button
           className="tool-btn labeled"
           onClick={arrange}
-          title={doc.useStateOrder ? '按状态顺序纵向排列' : '按转移顺序纵向排列'}
-          aria-label="纵向布局"
+          title={
+            doc.useStateOrder ? 'Arrange vertically in state order' : 'Arrange vertically in transition order'
+          }
+          aria-label="Vertical layout"
           disabled={!doc.states.length}
         >
           <AlignVerticalSpaceAround size={17} />
-          <span>纵向布局</span>
+          <span>Vertical layout</span>
         </button>
       </div>
       {(!sidebar || compact) && (
-        <button className="floating reopen" onClick={openSidebar} title="展开侧栏" aria-label="展开侧栏">
+        <button
+          className="floating reopen"
+          onClick={openSidebar}
+          title="Show sidebar"
+          aria-label="Show sidebar"
+        >
           <PanelRightOpen size={18} />
         </button>
       )}
       {(mode === 'add' || mode === 'text' || mode === 'global' || mode === 'connect') && (
         <div className="mode-tip">
           {mode === 'text'
-            ? '点击画布放置普通文本框'
+            ? 'Click to place a text box'
             : mode === 'global'
-              ? '点击画布放置全局跳转条件'
+              ? pendingSources.length
+                ? `${pendingSources.length} ${pendingSources.length === 1 ? 'source' : 'sources'} · Click to place the condition`
+                : 'Place the condition, then choose sources and a target'
               : mode === 'add'
-                ? '点击画布放置新状态'
+                ? 'Click to place a state'
                 : !from
-                  ? '选择起始状态或全局条件文本框'
+                  ? 'Choose a state or global condition'
                   : doc.texts.some((t) => t.id === from)
-                    ? '请选择目标状态'
-                    : '选择目标状态，再次选择起点可自循环'}
-          <button onClick={cancel} aria-label="取消">
+                    ? 'Choose the target state'
+                    : 'Choose a target or click the source again for a self-loop'}
+          <button onClick={cancel} aria-label="Cancel">
             <X size={15} />
           </button>
         </div>
@@ -887,39 +912,43 @@ const Canvas = forwardRef(function Canvas(
       {!graph.nodes.length && mode !== 'add' && mode !== 'text' && mode !== 'global' && (
         <div className="empty-board">
           <Workflow size={40} />
-          <h2>添加第一个状态</h2>
-          <p>双击画布，或使用上方的添加状态工具</p>
+          <h2>Add your first state</h2>
+          <p>Double-click anywhere on the canvas to begin.</p>
           <button className="primary" onClick={() => add({ x: 0, y: 0 })}>
             <Plus size={17} />
-            添加状态
+            Add state
           </button>
         </div>
       )}
       <div className="bottom-left">
         <div className="zoom-bar floating">
-          <button aria-label="缩小" title="缩小 (-)" onClick={() => zoomTo(view.z - 0.1)}>
+          <button aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(view.z - 0.1)}>
             <Minus size={17} />
           </button>
-          <button className="readout" title="重置为 100%" onClick={() => zoomTo(1)}>
+          <button className="readout" title="Reset to 100%" onClick={() => zoomTo(1)}>
             {Math.round(view.z * 100)}%
           </button>
-          <button aria-label="放大" title="放大 (+)" onClick={() => zoomTo(view.z + 0.1)}>
+          <button aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomTo(view.z + 0.1)}>
             <Plus size={17} />
           </button>
           <i className="split" />
-          <button aria-label="适应画布" title="适应画布 (F)" onClick={() => fit()}>
+          <button aria-label="Fit to view" title="Fit to view (F)" onClick={() => fit()}>
             <Scan size={17} />
           </button>
           {document.fullscreenEnabled && (
-            <button title={full ? '退出全屏' : '全屏'} aria-label="切换全屏" onClick={fullscreen}>
+            <button
+              title={full ? 'Exit fullscreen' : 'Enter fullscreen'}
+              aria-label="Toggle fullscreen"
+              onClick={fullscreen}
+            >
               {full ? <Minimize size={16} /> : <Maximize size={16} />}
             </button>
           )}
         </div>
         <button
           className="floating help-button"
-          title="使用帮助与快捷键 (?)"
-          aria-label="使用帮助"
+          title="Help and shortcuts (?)"
+          aria-label="Help"
           onClick={help}
         >
           <CircleHelp size={17} />

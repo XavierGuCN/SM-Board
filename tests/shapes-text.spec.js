@@ -18,24 +18,24 @@ test.beforeEach(async ({ page }) => {
 })
 
 async function placeNote(page) {
-  for (let i = 0; i < 3; i++) await click(page, '缩小')
-  await click(page, '文本框 (B)')
+  for (let i = 0; i < 3; i++) await click(page, 'Zoom out')
+  await click(page, 'Text box (B)')
   await page.locator('svg.drawing').click({ position: { x: 125, y: 350 } })
   await expect(note(page)).toBeVisible()
-  await field(page, '文本内容').fill(formatted.text)
-  await field(page, '文本内容').blur()
+  await field(page, 'Text content').fill(formatted.text)
+  await field(page, 'Text content').blur()
   return note(page)
 }
 
 async function formatNote(page) {
-  for (const name of ['加粗', '居中对齐', '实线边框']) await click(page, name)
+  for (const name of ['Bold', 'Align center', 'Solid border']) await click(page, name)
   await expect
     .poll(async () => (await saved(page)).texts.find((t) => t.role === 'note'))
     .toMatchObject(formatted)
 }
 
 async function download(page, format) {
-  await click(page, '导出')
+  await click(page, 'Export')
   const pending = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: format }).click()
   const file = await pending
@@ -45,18 +45,18 @@ async function download(page, format) {
 test('八种外形使用不同轮廓，切换和撤销保留编号、名称、颜色、备注、输出及转移', async ({ page }) => {
   const n2 = state(page, 'n2')
   await n2.click()
-  await click(page, '雾蓝色')
+  await click(page, 'Mist blue')
   const before = await saved(page)
   const { code, name, note, values, tint } = before.states.find((s) => s.id === 'n2')
   const shapes = {
-    矩形: 'rect',
-    圆角矩形: 'rounded',
-    胶囊形: 'capsule',
-    六边形: 'hexagon',
-    圆形: 'circle',
-    双圆形: 'doubleCircle',
-    椭圆形: 'ellipse',
-    菱形: 'diamond',
+    Rectangle: 'rect',
+    'Rounded rectangle': 'rounded',
+    Capsule: 'capsule',
+    Hexagon: 'hexagon',
+    Circle: 'circle',
+    'Double circle': 'doubleCircle',
+    Ellipse: 'ellipse',
+    Diamond: 'diamond',
   }
   const outlines = new Set()
   for (const [label, shape] of Object.entries(shapes)) {
@@ -72,9 +72,9 @@ test('八种外形使用不同轮廓，切换和撤销保留编号、名称、�
     await expect(state(page, 'n0')).toHaveAttribute('data-shape', 'rect')
   }
   expect(outlines.size).toBe(8)
-  await click(page, '撤销')
+  await click(page, 'Undo')
   await expect(n2).toHaveAttribute('data-shape', 'ellipse')
-  await click(page, '重做')
+  await click(page, 'Redo')
   await page.reload()
   await expect(n2).toHaveAttribute('data-shape', 'diamond')
   const after = await saved(page)
@@ -104,11 +104,11 @@ test('普通文本框独立于状态与信号，刷新保留多行内容和格�
   expect((await box.locator('text').allTextContents()).join('')).toBe(formatted.text.replace('\n', ''))
   await expect(box.locator('text').first()).toHaveCSS('font-weight', /^[6-9]\d{2}$/)
   await box.click()
-  await expect(field(page, '文本内容')).toHaveValue(formatted.text)
-  await click(page, '删除文本框')
+  await expect(field(page, 'Text content')).toHaveValue(formatted.text)
+  await click(page, 'Delete text box')
   await expect(box).toHaveCount(0)
   await expect(page.locator('svg.drawing [data-text=global0]')).toBeVisible()
-  await click(page, '撤销')
+  await click(page, 'Undo')
   await expect(box).toBeVisible()
   expect((await saved(page)).texts).toEqual(after.texts)
 })
@@ -122,22 +122,22 @@ test('普通文本框不能作为转移的起点或终点，也不出现在转�
     [box, n0],
     [n0, box],
   ]) {
-    await click(page, '添加转移 (T)')
+    await click(page, 'Add transition (T)')
     for (const target of pair) {
       await target.click()
-      if (target === box) await expect(page.locator('.toast')).toContainText(/文本|注释|转移|连接/)
+      if (target === box) await expect(page.locator('.toast')).toContainText(/connect|condition/i)
     }
     await page.keyboard.press('Escape')
     await expect(page.locator('svg.drawing [data-edge]')).toHaveCount(before.transitions.length)
     expect((await saved(page)).transitions).toEqual(before.transitions)
   }
   await page.locator('svg.drawing [data-edge=e0] .edge-condition').click()
-  for (const name of ['起始状态', '目标状态']) {
+  for (const name of ['Source state', 'Target state']) {
     const select = field(page, name)
     await expect(select).toBeVisible()
     await expect(select.locator(`option[value="${id}"]`)).toHaveCount(0)
   }
-  await expect(field(page, '起始状态').locator('option[value=global0]')).toHaveCount(1)
+  await expect(field(page, 'Source state').locator('option[value=global0]')).toHaveCount(1)
 })
 
 test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文本，JSON 可导回', async ({ page }) => {
@@ -145,7 +145,7 @@ test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文�
   await formatNote(page)
   const n2 = state(page, 'n2')
   await n2.click()
-  await click(page, '六边形')
+  await click(page, 'Hexagon')
   const svg = await download(page, /SVG/)
   expect(svg).toContain('data-shape="hexagon"')
   expect(svg).toContain('阶段说明')
@@ -157,14 +157,14 @@ test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文�
   const project = JSON.parse(json)
   expect(project.states.find((s) => s.id === 'n2').shape).toBe('hexagon')
   expect(project.texts.find((t) => t.role === 'note')).toMatchObject(formatted)
-  await click(page, '矩形')
+  await click(page, 'Rectangle')
   await box.click()
-  await click(page, '删除文本框')
+  await click(page, 'Delete text box')
   await expect(box).toHaveCount(0)
   await page
     .locator('input[type=file]')
     .setInputFiles({ name: 'shapes.json', mimeType: 'application/json', buffer: Buffer.from(json) })
-  await click(page, '确认导入项目')
+  await click(page, 'Import project')
   await expect(n2).toHaveAttribute('data-shape', 'hexagon')
   await expect(box).toBeVisible()
   expect((await saved(page)).texts.find((t) => t.role === 'note')).toMatchObject(formatted)
@@ -190,7 +190,7 @@ test('多选批量切换双圆形，保留状态间距和转移端点，撤销�
   const before = await dimensions()
   await n0.click()
   await n1.click({ modifiers: ['Shift'] })
-  await click(page, '双圆形')
+  await click(page, 'Double circle')
   for (const selected of [n0, n1]) {
     await expect(selected).toHaveAttribute('data-shape', 'doubleCircle')
     const frame = await selected
@@ -202,7 +202,7 @@ test('多选批量切换双圆形，保留状态间距和转移端点，撤销�
   expect(after.gap).toBeCloseTo(before.gap, 1)
   expect(after.start).toBeCloseTo(0, 1)
   expect(after.end).toBeCloseTo(3, 1)
-  await click(page, '撤销')
+  await click(page, 'Undo')
   await expect(n0).toHaveAttribute('data-shape', 'rect')
   await expect(n1).toHaveAttribute('data-shape', 'rect')
 })
@@ -215,10 +215,10 @@ test('快捷键添加文本框，自由移动和改变字号宽度不会挤动�
   const lower = await state(page, 'n1').locator('.node-base').boundingBox()
   await page.mouse.click(upper.x + 36, (upper.y + upper.height + lower.y) / 2)
   const box = note(page)
-  await field(page, '文本内容').fill('流程说明')
-  await field(page, '字号').fill('28')
-  await field(page, '文本框宽度').fill('320')
-  await field(page, '文本框宽度').blur()
+  await field(page, 'Text content').fill('流程说明')
+  await field(page, 'Font size').fill('28')
+  await field(page, 'Text box width').fill('320')
+  await field(page, 'Text box width').blur()
   await expect(box.locator('.note-base')).toHaveAttribute('width', '320')
   const original = await box.getAttribute('transform')
   const r = await box.boundingBox()
@@ -233,5 +233,5 @@ test('快捷键添加文本框，自由移动和改变字号宽度不会挤动�
   await page.keyboard.press('g')
   await page.locator('svg.drawing').click({ position: { x: 340, y: 590 } })
   await expect(page.locator('.global-box')).toHaveCount(2)
-  await expect(field(page, '全局跳转条件')).toBeFocused()
+  await expect(field(page, 'Global condition')).toBeFocused()
 })

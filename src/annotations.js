@@ -41,6 +41,7 @@ export function releaseDeleted(doc, deleting) {
   const nodes = new Map(placedNodes(doc).map((n) => [n.id, n]))
   return doc.texts.map((t) => {
     const result = { ...t }
+    if (t.sourceIds !== undefined) result.sourceIds = t.sourceIds.filter((id) => !deleting.has(id))
     if (deleting.has(t.noteFor)) delete result.noteFor
     if (deleting.has(t.anchor?.id)) {
       const { x, y } = nodes.get(t.id)

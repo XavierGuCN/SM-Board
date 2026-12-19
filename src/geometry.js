@@ -1,3 +1,4 @@
+import { sourceLabel } from './conditionSources.js'
 import { routeAnchor } from './outline.js'
 import { outlineSize } from './shapes.js'
 import { edgePath } from './paths.js'
@@ -64,7 +65,7 @@ function noteRect(box) {
   const lines = []
   ctx.font = (box.bold ? '600 ' : '400 ') + fontSize + 'px ' + sans
   const padding = 12
-  for (const paragraph of (box.text || '双击编辑文本').split('\n')) {
+  for (const paragraph of (box.text || 'Double-click to edit').split('\n')) {
     let line = ''
     for (const ch of paragraph) {
       if (line && ctx.measureText(line + ch).width > w - 2 * padding) {
@@ -155,9 +156,22 @@ export function nodeRects(doc) {
       return rect
     }
     const w = 224
-    const lines = wrap(box.text || '输入全局跳转条件', w - 32, 14)
-    const h = 54 + lines.length * 21
-    return { ...box, kind: 'text', w, h, lines }
+    const lines = wrap(box.text || 'Enter a condition', w - 32, 14)
+    const sourceText = sourceLabel(doc.states, box, doc.transitions)
+    const sourceLines = []
+    let row = ''
+    for (const part of sourceText.split(/(?<=、)/)) {
+      if (row && measure(row + part, 12, sans) > w - 32) {
+        sourceLines.push(row)
+        row = ''
+      }
+      const wrapped = wrap(part, w - 32, 12, sans)
+      if (wrapped.length > 1) sourceLines.push(...wrapped.slice(0, -1))
+      row += wrapped.at(-1)
+    }
+    sourceLines.push(row)
+    const h = 54 + 18 * sourceLines.length + lines.length * 21
+    return { ...box, kind: 'text', w, h, lines, sourceText, sourceLines }
   })
   return [...states, ...texts]
 }

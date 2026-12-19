@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import './version-bar.css'
 
-const draft = { id: 0, name: '工作草稿' }
+const draft = { id: 0, name: 'Working draft' }
 
 function TabMenu({ entry, anchor, x, active, close, action }) {
   const menu = useRef(null)
@@ -58,18 +58,18 @@ function TabMenu({ entry, anchor, x, active, close, action }) {
     }
   }, [anchor, x, close])
   const items = [
-    ['copy', Copy, '复制版本'],
-    ['rename', Pencil, '重命名'],
-    ['diff', GitCompareArrows, '与当前版本对比'],
-    ['star', Star, entry.starred ? '取消星标' : '星标'],
-    ['delete', Trash2, '删除版本'],
+    ['copy', Copy, 'Duplicate'],
+    ['rename', Pencil, 'Rename'],
+    ['diff', GitCompareArrows, 'Compare'],
+    ['star', Star, entry.starred ? 'Unstar' : 'Star'],
+    ['delete', Trash2, 'Delete'],
   ]
   return (
     <div
       ref={menu}
       className="vb-menu"
       role="menu"
-      aria-label={'管理版本 ' + entry.name}
+      aria-label={'Manage version ' + entry.name}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="vb-menu-title">{entry.name}</div>
@@ -164,12 +164,12 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
   const scroll = (dir) =>
     viewport.current.scrollBy({ left: dir * viewport.current.clientWidth * 0.8, behavior: 'smooth' })
   return (
-    <footer className="version-bar" aria-label="版本栏">
+    <footer className="version-bar" aria-label="Version bar">
       <button
         type="button"
         className="vb-add"
-        aria-label="添加版本"
-        title="基于当前画布添加版本"
+        aria-label="Add version"
+        title="Add a version from the current canvas"
         disabled={busy}
         onClick={() => onAdd()}
       >
@@ -177,12 +177,17 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
       </button>
       <div className="vb-strip" ref={strip}>
         {overflow && (
-          <button type="button" aria-label="向左滚动版本栏" className="vb-scroll" onClick={() => scroll(-1)}>
+          <button
+            type="button"
+            aria-label="Scroll versions left"
+            className="vb-scroll"
+            onClick={() => scroll(-1)}
+          >
             <ChevronLeft size={15} />
           </button>
         )}
         <div className="vb-viewport" ref={viewport} onScroll={close}>
-          <div ref={list} role="tablist" aria-label="项目版本" className="vb-list">
+          <div ref={list} role="tablist" aria-label="Project versions" className="vb-list">
             {[...entries, draft].map((entry, i) => {
               const { id, name, starred } = entry
               const selected = id === activeId
@@ -215,8 +220,8 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
                       className="vb-more"
                       aria-haspopup="menu"
                       aria-expanded={menu?.id === id}
-                      aria-label={'管理版本 ' + name}
-                      title="管理版本"
+                      aria-label={'Manage version ' + name}
+                      title="Manage version"
                       tabIndex={-1}
                       disabled={busy}
                       onClick={(e) => open(e, entry)}
@@ -230,7 +235,12 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
           </div>
         </div>
         {overflow && (
-          <button type="button" aria-label="向右滚动版本栏" className="vb-scroll" onClick={() => scroll(1)}>
+          <button
+            type="button"
+            aria-label="Scroll versions right"
+            className="vb-scroll"
+            onClick={() => scroll(1)}
+          >
             <ChevronRight size={15} />
           </button>
         )}
@@ -238,13 +248,13 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
       <button
         className="vb-history"
         type="button"
-        aria-label="版本历史"
-        title="版本历史"
+        aria-label="Version history"
+        title="Version history"
         disabled={busy}
         onClick={() => onHistory()}
       >
         <History size={16} />
-        <span>版本历史</span>
+        <span>Version history</span>
       </button>
       {chosen && !busy && (
         <TabMenu

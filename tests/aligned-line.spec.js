@@ -35,8 +35,8 @@ async function drag(page, from, to) {
 }
 
 for (const [axis, x, y, start, end, style, pattern] of [
-  ['水平', 410, 0, 'right', 'left', '曲线', /C/],
-  ['垂直', 0, 210, 'bottom', 'top', '折线', /L[^LCQ]+L/],
+  ['水平', 410, 0, 'right', 'left', 'Curve', /C/],
+  ['垂直', 0, 210, 'bottom', 'top', 'Polyline', /L[^LCQ]+L/],
 ]) {
   test(`${axis}对齐的连接点拖线默认走直线，手选${style}后刷新仍保留`, async ({ page }) => {
     await openDiagram(page, [

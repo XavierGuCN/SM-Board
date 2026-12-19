@@ -17,7 +17,7 @@ export function Frames({ groups, selection, tones, interactive }) {
         className={'group-frame' + (active ? ' active' : '')}
         transform={`translate(${g.left} ${g.top})`}
         role={interactive ? 'button' : undefined}
-        aria-label={'分组 ' + g.name}
+        aria-label={g.name + ', ' + g.ids.length + ' states'}
       >
         <title>{g.name}</title>
         <rect
@@ -37,10 +37,10 @@ export function Frames({ groups, selection, tones, interactive }) {
           </>
         )}
         <text x="17" y="24" fontWeight="600" fontSize="14" fill={color}>
-          {fitText(g.name, g.w - 77, 14, sans)}
+          {fitText(g.name, g.w - 108, 14, sans)}
         </text>
         <text x={g.w - 16} y="24" textAnchor="end" fontSize="12" fill={color}>
-          {g.ids.length} 个状态
+          {g.ids.length} states
         </text>
       </g>
     )
@@ -88,10 +88,10 @@ export function EdgeEditor({ edge: e, z }) {
         })}
       {curve &&
         e.handles.map((p, i) => (
-          <Handle key={i} kind="control" index={i} p={p} z={z} title={'曲线控制点 ' + (i + 1)} />
+          <Handle key={i} kind="control" index={i} p={p} z={z} title={'Curve control point ' + (i + 1)} />
         ))}
-      <Handle p={e.start} adjacent={e.segments[0]} kind="from" z={z} title="拖动起点" />
-      <Handle p={e.end} adjacent={e.segments.at(-1)} kind="to" z={z} title="拖动终点" />
+      <Handle p={e.start} adjacent={e.segments[0]} kind="from" z={z} title="Drag start point" />
+      <Handle p={e.end} adjacent={e.segments.at(-1)} kind="to" z={z} title="Drag end point" />
     </g>
   )
 }
@@ -104,7 +104,8 @@ export function SegmentTargets({ edge, zoom, active }) {
       b = edge.points[i + 1]
     const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
     const halfWidth = Math.min(6, length * zoom * 0.2)
-    const title = axis === 'h' ? '上下拖动水平线段' : '左右拖动竖直线段'
+    const title =
+      axis === 'h' ? 'Drag the horizontal segment up or down' : 'Drag the vertical segment left or right'
     return (
       <g
         key={i}

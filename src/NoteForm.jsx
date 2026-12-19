@@ -47,7 +47,7 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
     <>
       <section className="form-group">
         <label className="label" htmlFor="text-condition">
-          文本内容
+          Text content
           {owner && (
             <span className="truncate remark-owner">
               {owner.code} · {owner.name}
@@ -57,8 +57,8 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
         <textarea
           id="text-condition"
           className="field"
-          aria-label="文本内容"
-          placeholder={owner ? '输入备注…' : '输入标题、说明或注释…'}
+          aria-label="Text content"
+          placeholder={owner ? 'Enter a note…' : 'Enter a title, description, or note…'}
           value={item.text}
           onChange={(e) => set('text', e.target.value, true)}
           rows={5}
@@ -67,16 +67,16 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
         <AnchorFields {...{ doc, item, commit }} />
         <div className="note-controls">
           <PixelField
-            label="字号"
+            label="Font size"
             value={fontSize}
             min={10}
             max={64}
             onChange={(n) => set('fontSize', n, true)}
           />
-          <div role="group" className="note-typeset" aria-label="文字格式">
+          <div role="group" className="note-typeset" aria-label="Text formatting">
             <button
-              aria-label="加粗"
-              title="加粗"
+              aria-label="Bold"
+              title="Bold"
               aria-pressed={!!item.bold}
               onClick={() => set('bold', !item.bold)}
             >
@@ -84,9 +84,9 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
             </button>
             <i className="split" />
             {[
-              [AlignLeft, 'left', '左对齐'],
-              [AlignCenter, 'center', '居中对齐'],
-              [AlignRight, 'right', '右对齐'],
+              [AlignLeft, 'left', 'Align left'],
+              [AlignCenter, 'center', 'Align center'],
+              [AlignRight, 'right', 'Align right'],
             ].map(([Icon, id, name]) => (
               <button
                 key={id}
@@ -101,14 +101,14 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
           </div>
         </div>
         <PixelField
-          label="文本框宽度"
+          label="Text box width"
           value={width}
           min={80}
           max={800}
           onChange={(n) => set('width', n, true)}
         />
         <input
-          aria-label="调整文本框宽度"
+          aria-label="Adjust text box width"
           className="note-width"
           type="range"
           min={80}
@@ -116,16 +116,16 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
           value={width}
           onChange={(e) => set('width', Number(e.target.value), true)}
         />
-        <div className="label">边框</div>
-        <div role="group" className="note-border" aria-label="文本框边框">
+        <div className="label">Border</div>
+        <div role="group" className="note-border" aria-label="Text box border">
           {[
-            ['none', '无边框'],
-            ['solid', '实线'],
-            ['dashed', '虚线'],
+            ['none', 'No border'],
+            ['solid', 'Solid'],
+            ['dashed', 'Dashed'],
           ].map(([id, name]) => (
             <button
               key={id}
-              aria-label={id === 'none' ? name : name + '边框'}
+              aria-label={id === 'none' ? name : name + ' border'}
               aria-pressed={border === id}
               onClick={() => set('border', id)}
             >
@@ -134,7 +134,7 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
           ))}
         </div>
         {!owner && (
-          <p className="helper text-connect-hint">普通文本只用于标注。需要连接到状态时，请使用「全局条件」。</p>
+          <p className="helper text-connect-hint">Use a global condition to connect text to a state.</p>
         )}
       </section>
       {owner ? (
@@ -147,12 +147,12 @@ export function NoteForm({ doc, item, commit, remove, choose, locate }) {
           }}
         >
           <CornerDownLeft size={15} />
-          收回框内
+          Move note inside state
         </button>
       ) : (
         <button className="remove-btn" onClick={remove}>
           <Trash2 size={15} />
-          删除文本框
+          Delete text box
         </button>
       )}
     </>

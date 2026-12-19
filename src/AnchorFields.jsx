@@ -4,15 +4,15 @@ import { setRemarkMode, setTextAnchor } from './annotations.js'
 import './anchors.css'
 
 const modes = [
-  ['inline', '框内'],
-  ['anchored', '锚定状态'],
-  ['free', '自由模式'],
+  ['inline', 'Inline'],
+  ['anchored', 'Anchored'],
+  ['free', 'Free'],
 ]
 
 export function AnchorFields({ doc, item, commit, remark = false, choose, locate }) {
   const box = remark ? doc.texts.find((t) => t.noteFor === item.id) : item
   const mode = !box ? 'inline' : box.anchor ? 'anchored' : 'free'
-  const label = remark ? '备注位置' : '位置模式'
+  const label = remark ? 'Note position' : 'Position'
 
   function change(next) {
     if (next === mode) return
@@ -32,7 +32,7 @@ export function AnchorFields({ doc, item, commit, remark = false, choose, locate
               locate(box.id)
             }}
           >
-            设置备注样式
+            Style note
             <ChevronRight size={13} />
           </button>
         )}
@@ -53,10 +53,10 @@ export function AnchorFields({ doc, item, commit, remark = false, choose, locate
       </div>
       {mode === 'anchored' && (
         <label className="anchor-target">
-          锚定目标
+          Anchor to
           <select
             className="field"
-            aria-label="锚定目标"
+            aria-label="Anchor to"
             value={box.anchor.id}
             onChange={(e) => commit(setTextAnchor(doc, box.id, e.target.value))}
           >
@@ -71,10 +71,10 @@ export function AnchorFields({ doc, item, commit, remark = false, choose, locate
       {mode !== 'inline' && (
         <p className="helper text-connect-hint">
           {!doc.states.length
-            ? '添加状态后即可锚定。'
+            ? 'Add a state to use it as an anchor.'
             : mode === 'anchored'
-              ? '跟随目标状态移动，拖动可调整相对位置。'
-              : '位置固定在画布上，可随时拖动。'}
+              ? 'Moves with the anchor state. Drag to adjust the offset.'
+              : 'Stays in place when states move. Drag to reposition.'}
         </p>
       )}
     </>

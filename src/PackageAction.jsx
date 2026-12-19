@@ -35,8 +35,8 @@ export default function PackageAction({ doc }) {
     } catch {
       setError(
         localZip
-          ? '浏览器未能生成压缩包。请检查网络连接后重试，或展开下方内容，复制并保存项目 JSON。'
-          : '打包请求未成功。可以重试，或展开下方项目 JSON，复制后发到本次对话。',
+          ? 'Could not create the ZIP. Check your connection and try again, or copy the project JSON below.'
+          : 'Could not create the ZIP. Try again or copy the project JSON below.',
       )
     } finally {
       setBusy(false)
@@ -48,8 +48,7 @@ export default function PackageAction({ doc }) {
         {archive ? (
           <>
             <p role="status">
-              压缩包已生成，含可编辑的项目 JSON 和离线版 SM Board。文件大小为 {Math.ceil(archive.size / 1024)}{' '}
-              KB。
+              Your ZIP ({Math.ceil(archive.size / 1024)} KB) includes the project JSON and offline editor.
             </p>
             <div className="actions">
               {localZip ? (
@@ -58,7 +57,7 @@ export default function PackageAction({ doc }) {
                   onClick={() => download(archive.blob, projectStem(doc.name) + '.zip')}
                 >
                   <Download size={16} />
-                  下载 ZIP
+                  Download ZIP
                 </button>
               ) : (
                 <a
@@ -67,7 +66,7 @@ export default function PackageAction({ doc }) {
                   href={archive.url}
                 >
                   <Download size={16} />
-                  下载 ZIP
+                  Download ZIP
                 </a>
               )}
             </div>
@@ -76,8 +75,8 @@ export default function PackageAction({ doc }) {
           <>
             <p>
               {localZip
-                ? '浏览器将在本机生成 ZIP，包含项目 JSON 和离线编辑器。项目内容不会上传，压缩包不含历史版本。'
-                : '点击后将这份项目发送到本次对话的云端工作区，生成包含项目 JSON 和离线编辑器的 ZIP。其他项目和历史版本不会上传。'}
+                ? 'Create a ZIP on this device with the project JSON and offline editor. The project stays on this device. Version history is excluded.'
+                : 'Send this project to the cloud workspace to create a ZIP with the project JSON and offline editor. Other projects and version history stay on this device.'}
             </p>
             {error && (
               <p role="alert" style={{ marginTop: 12 }}>
@@ -87,16 +86,16 @@ export default function PackageAction({ doc }) {
             <div className="actions">
               <button className="primary" disabled={busy} onClick={prepare}>
                 <Package size={16} />
-                {busy ? '正在打包…' : '生成项目压缩包'}
+                {busy ? 'Creating ZIP…' : 'Create ZIP'}
               </button>
             </div>
           </>
         )}
       </div>
       <details style={{ marginTop: 18 }}>
-        <summary style={{ cursor: 'pointer' }}>手动复制项目 JSON</summary>
+        <summary style={{ cursor: 'pointer' }}>Copy project JSON</summary>
         <textarea
-          aria-label="项目 JSON"
+          aria-label="Project JSON"
           className="field code"
           style={{ marginTop: 8 }}
           readOnly

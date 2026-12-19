@@ -31,16 +31,16 @@ import { diffProjects } from './versionDiff'
 import VersionGraph from './VersionGraph'
 import './version-history.css'
 
-const day = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
-const clock = new Intl.DateTimeFormat('zh-CN', {
+const day = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+const clock = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
   hourCycle: 'h23',
 })
 const stamp = (time) => day.format(time) + ' ' + clock.format(time)
-const current = { id: 0, name: '当前编辑' }
-const changes = { added: '新增', removed: '删除', changed: '修改' }
+const current = { id: 0, name: 'Current canvas' }
+const changes = { added: 'Added', removed: 'Removed', changed: 'Changed' }
 
 function IconButton({ icon: Icon, label, title, active, ...props }) {
   return (
@@ -65,7 +65,7 @@ export function VersionAction({ action, cancel, submit, busy, error }) {
   const [name, setName] = useState(action.entry.name)
   const renaming = action.type === 'rename'
   const deleting = action.type === 'delete'
-  const title = renaming ? '重命名版本' : deleting ? '删除版本' : '恢复版本'
+  const title = renaming ? 'Rename version' : deleting ? 'Delete version' : 'Restore version'
   useLayoutEffect(() => {
     if (renaming) ref.current.querySelector('input').select()
   }, [])
@@ -92,7 +92,7 @@ export function VersionAction({ action, cancel, submit, busy, error }) {
         >
           {renaming ? (
             <label className="stack">
-              新的版本名称
+              New version name
               <input
                 className="field"
                 type="text"
@@ -103,12 +103,12 @@ export function VersionAction({ action, cancel, submit, busy, error }) {
             </label>
           ) : (
             <p className="helper">
-              {deleting ? '删除' : '恢复'}「{name}」（{stamp(action.entry.time)}）？
+              {deleting ? 'Delete' : 'Restore'} “{name}” ({stamp(action.entry.time)})?{' '}
               {deleting
                 ? action.active
-                  ? '删除后无法找回，画布会切换到相邻版本或工作草稿。'
-                  : '删除后无法找回，当前画布不受影响。'
-                : '将先把当前编辑内容保存为一个版本，再用所选版本替换画布。此操作可以撤销。'}
+                  ? 'This permanently deletes the version and opens a nearby version or your working draft.'
+                  : 'This permanently deletes the version. Your current canvas will stay the same.'
+                : 'SM Board will save the current canvas as a version before restoring this one. You can undo the restore.'}
             </p>
           )}
           {error && (
@@ -118,13 +118,13 @@ export function VersionAction({ action, cancel, submit, busy, error }) {
           )}
           <div className="actions">
             <button type="button" className="outline-btn" onClick={cancel} disabled={busy}>
-              取消
+              Cancel
             </button>
             <button
               className={deleting ? 'outline-btn vh-delete-confirm' : 'primary'}
               disabled={busy || !name.trim()}
             >
-              {renaming ? '确认重命名' : deleting ? '确认删除' : '确认恢复'}
+              {renaming ? 'Rename' : deleting ? 'Delete' : 'Restore'}
             </button>
           </div>
         </form>
@@ -146,21 +146,21 @@ function Timeline({ entries, base, pick, edit, busy, starred, setStarred }) {
     <>
       <div className="vh-filters">
         <span>
-          {starred ? '星标' : '全部版本'} <b>{visible.length}</b>
+          {starred ? 'Starred' : 'All versions'} <b>{visible.length}</b>
         </span>
-        <button aria-pressed={starred} aria-label="只看星标" onClick={() => setStarred(!starred)}>
+        <button aria-pressed={starred} aria-label="Starred only" onClick={() => setStarred(!starred)}>
           <Star size={14} fill={starred ? 'currentColor' : 'none'} />
-          只看星标
+          Starred only
         </button>
         <IconButton
           icon={ascending ? ArrowUpWideNarrow : ArrowDownWideNarrow}
-          label={ascending ? '最新在前' : '最早在前'}
+          label={ascending ? 'Newest first' : 'Oldest first'}
           onClick={() => setAscending(!ascending)}
         />
       </div>
-      <div className="version-list" role="list" aria-label="保存的版本" ref={list}>
+      <div className="version-list" role="list" aria-label="Saved versions" ref={list}>
         {!visible.length && (
-          <div className="vh-empty-list">{starred ? '还没有星标版本' : '暂无已保存的版本'}</div>
+          <div className="vh-empty-list">{starred ? 'No starred versions' : 'No saved versions'}</div>
         )}
         {visible.map((v, index) => {
           const selected = base === v.id
@@ -173,7 +173,7 @@ function Timeline({ entries, base, pick, edit, busy, starred, setStarred }) {
                 <button
                   className="vh-view"
                   title={v.name}
-                  aria-label={'查看版本 ' + v.name}
+                  aria-label={'View version ' + v.name}
                   aria-pressed={selected}
                   onClick={() => pick(v.id)}
                 >
@@ -181,15 +181,15 @@ function Timeline({ entries, base, pick, edit, busy, starred, setStarred }) {
                   <time dateTime={new Date(v.time).toISOString()}>{clock.format(v.time)}</time>
                 </button>
                 <IconButton
-                  label={'重命名 ' + v.name}
-                  title="重命名"
+                  label={'Rename ' + v.name}
+                  title="Rename"
                   icon={Pencil}
                   onClick={() => edit('rename', v)}
                   disabled={busy}
                 />
                 <IconButton
-                  label={(v.starred ? '取消星标 ' : '星标 ') + v.name}
-                  title={v.starred ? '取消星标' : '星标'}
+                  label={(v.starred ? 'Unstar ' : 'Star ') + v.name}
+                  title={v.starred ? 'Unstar' : 'Star'}
                   active={v.starred}
                   icon={Star}
                   onClick={() => edit('star', v)}
@@ -227,7 +227,7 @@ function VersionSelect({ label, value, options, change }) {
 
 function Value({ value, other }) {
   if (value == null) return <span className="vh-none">—</span>
-  if (value === '') return <span className="vh-none">空字符串</span>
+  if (value === '') return <span className="vh-none">Empty string</span>
   // A one-bit change in a long condition should be easy to locate. Keep
   // the original text selectable and never split a Unicode code point.
   if (other && (value[0] === other[0] || value.at(-1) === other.at(-1))) {
@@ -267,14 +267,14 @@ function Diff({ items }) {
         ))}
         <select
           className="field"
-          aria-label="筛选变更类型"
+          aria-label="Filter by type"
           value={filter}
           onChange={(e) => {
             setFilter(e.target.value)
             setLimit(80)
           }}
         >
-          <option value="">全部类别</option>
+          <option value="">All types</option>
           {sections.map((s) => (
             <option key={s}>{s}</option>
           ))}
@@ -292,9 +292,9 @@ function Diff({ items }) {
             <table aria-label={item.title}>
               <thead>
                 <tr>
-                  <th>字段</th>
-                  <th>基准版本</th>
-                  <th>对比版本</th>
+                  <th>Field</th>
+                  <th>Base version</th>
+                  <th>Compare with</th>
                 </tr>
               </thead>
               <tbody>
@@ -315,7 +315,7 @@ function Diff({ items }) {
         ))}
         {visible.length > limit && (
           <button className="outline-btn" onClick={() => setLimit(limit + 80)}>
-            继续显示剩余 {visible.length - limit} 项
+            Show more ({visible.length - limit} remaining)
           </button>
         )}
       </div>
@@ -334,11 +334,11 @@ function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGrap
         <div className="vh-tabs">
           <button aria-pressed={!graph} onClick={() => setGraph(false)}>
             <List size={16} />
-            变更明细<span>{diff.length}</span>
+            Changes<span>{diff.length}</span>
           </button>
           <button aria-pressed={graph} onClick={() => setGraph(true)}>
             <PanelsTopLeft size={16} />
-            图形对比
+            Diagrams
           </button>
         </div>
       )}
@@ -354,7 +354,7 @@ function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGrap
         <div className="vh-identical">
           <p>
             <Check size={16} />
-            内容一致。可在上方选择其他版本进行对比。
+            No changes. Choose another version to compare.
           </p>
           <div className="vh-graph">
             <VersionGraph before={snapshot} beforeName={entry.name} />
@@ -365,20 +365,20 @@ function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGrap
       )}
       <div className="vh-actions">
         <div className="vh-action-name">
-          <small>所选版本</small>
+          <small>Selected version</small>
           <strong title={entry.name} className="truncate">
             {entry.name}
           </strong>
         </div>
         <IconButton
-          label="下载此版本"
-          title="下载此版本的项目 JSON"
+          label="Download version"
+          title="Download project JSON for this version"
           icon={FileDown}
           onClick={() => exportProject(snapshot)}
         />
         <IconButton
-          label="删除版本"
-          title="删除此版本"
+          label="Delete version"
+          title="Delete this version"
           icon={Trash2}
           onClick={() => edit('delete', entry)}
           disabled={busy}
@@ -389,7 +389,7 @@ function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGrap
           disabled={busy || snapshot === doc || (identical && (before === doc || after === doc))}
         >
           <RotateCcw size={15} />
-          恢复此版本
+          Restore this version
         </button>
       </div>
     </>
@@ -403,7 +403,7 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
   const [right, setRight] = useState(isCurrent ? activeId : entries[1]?.id)
   const [loaded, setLoaded] = useState(null)
   const [starred, setStarred] = useState(false)
-  const draft = activeId ? { id: 0, name: '工作草稿' } : current
+  const draft = activeId ? { id: 0, name: 'Working draft' } : current
   const options = isCurrent ? [draft, ...entries] : entries
   const base = options.find((v) => v.id === left) || entries[0] || current
   const target =
@@ -419,7 +419,7 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
     const select = async (id) => {
       if (isCurrent && id === activeId) return doc
       const snapshot = await loadCanvas(entry.projectId, id)
-      if (!snapshot) throw Error('工作草稿不存在')
+      if (!snapshot) throw Error('Working draft not found')
       return snapshot
     }
     Promise.all([select(base.id), select(target.id)])
@@ -460,22 +460,22 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
           <form className="vh-create" onSubmit={submit}>
             <input
               className="field"
-              aria-label="版本名称"
+              aria-label="Version name"
               value={name}
-              placeholder="版本名称（可选）"
+              placeholder="Version name"
               maxLength={128}
               disabled={busy}
               onChange={(e) => setName(e.target.value)}
             />
             <button disabled={busy} className="primary">
               <Plus size={16} />
-              保存版本
+              Save version
             </button>
           </form>
         ) : (
           <div className="vh-create">
             <button className="outline-btn" onClick={back}>
-              返回当前项目
+              Back to current project
             </button>
           </div>
         )}
@@ -498,13 +498,13 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
             {base !== target && (
               <div className="vh-sides">
                 <VersionSelect
-                  label="基准版本"
+                  label="Base version"
                   value={base}
                   options={options}
                   change={(id) => select(id, true)}
                 />
                 <IconButton
-                  label="交换对比方向"
+                  label="Swap versions"
                   icon={ArrowRightLeft}
                   onClick={() => {
                     setRight(base.id)
@@ -513,7 +513,7 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
                   disabled={base === target}
                 />
                 <VersionSelect
-                  label="对比版本"
+                  label="Compare with"
                   value={target}
                   options={options}
                   change={(id) => select(id, false)}
@@ -521,7 +521,7 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
               </div>
             )}
             {!displayed ? (
-              <p className="vh-message">正在读取版本…</p>
+              <p className="vh-message">Loading version…</p>
             ) : displayed.error ? (
               <p role="alert" className="vh-message">
                 {displayed.error}
@@ -543,14 +543,16 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
           </>
         ) : (
           <div className="vh-first">
-            <h2>当前编辑</h2>
+            <h2>Current canvas</h2>
             <p>
-              {doc.states.length} 个状态　{doc.transitions.length} 条转移　{doc.signals.length} 个输出信号
+              {doc.states.length} {doc.states.length === 1 ? 'state' : 'states'} · {doc.transitions.length}{' '}
+              {doc.transitions.length === 1 ? 'transition' : 'transitions'} · {doc.signals.length}{' '}
+              {doc.signals.length === 1 ? 'output' : 'outputs'}
             </p>
             <div className="vh-graph">
               <VersionGraph before={doc} beforeName={doc.name} />
             </div>
-            <p>保存第一个版本后，可以对比后续改动，或恢复到这个版本。</p>
+            <p>Save a version to compare changes or restore it later.</p>
           </div>
         )}
       </section>
@@ -625,7 +627,7 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
       }
       if (type === 'restore') {
         const [snapshot] = await loadVersions([entry.id])
-        await saveVersions([{ doc, name: '恢复前 · ' + clock.format(new Date()) }])
+        await saveVersions([{ doc, name: 'Before restore · ' + clock.format(new Date()) }])
         restore(snapshot)
       }
       cancel()
@@ -635,7 +637,7 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
     <dialog
       ref={ref}
       className="vh-dialog"
-      aria-label="版本历史"
+      aria-label="Version history"
       onCancel={(e) => {
         e.preventDefault()
         if (!busy) close()
@@ -647,12 +649,12 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
       <div className="vh-shell">
         <header className="vh-header">
           <History size={20} />
-          <h2>版本历史</h2>
+          <h2>Version history</h2>
           <i className="split" />
           {projects.size > 1 ? (
             <select
               className="vh-project"
-              aria-label="本机项目"
+              aria-label="Local projects"
               disabled={busy}
               value={projectId}
               onChange={(e) => {
@@ -663,7 +665,7 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
               {Array.from(projects, ([id, title]) => (
                 <option key={id} value={id}>
                   {title}
-                  {id === doc.projectId ? '（当前项目）' : ''}
+                  {id === doc.projectId ? ' (current project)' : ''}
                 </option>
               ))}
             </select>
@@ -674,18 +676,18 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
           {entries.length > 0 && (
             <button
               className="vh-backup"
-              aria-label="备份历史"
+              aria-label="Back up history"
               disabled={busy}
-              title="下载包含项目和所有版本的 JSON，使用项目菜单中的「导入项目」打开"
+              title="Download the project and all versions as JSON. Open it with Import project."
               onClick={() =>
                 run(() => exportHistory(isCurrent ? doc : null, entries, isCurrent ? activeId : 0))
               }
             >
               <Download size={16} />
-              <span>备份历史</span>
+              <span>Back up history</span>
             </button>
           )}
-          <IconButton label="关闭" icon={X} onClick={close} disabled={busy} />
+          <IconButton label="Close" icon={X} onClick={close} disabled={busy} />
         </header>
         {error && !action && (
           <p role="alert" className="vh-error">
@@ -707,11 +709,11 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
             back={() => setProject(doc.projectId)}
           />
         ) : (
-          !error && <p className="vh-message">正在读取本机版本…</p>
+          !error && <p className="vh-message">Loading local versions…</p>
         )}
         <footer className="vh-footer">
           <GitCompareArrows size={15} />
-          <span>版本保存在当前浏览器。使用「备份历史」可迁移全部版本。</span>
+          <span>Versions are stored in this browser. Use “Back up history” to take them with you.</span>
         </footer>
       </div>
       {action && <VersionAction action={action} busy={busy} cancel={cancel} submit={submit} error={error} />}

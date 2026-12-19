@@ -28,7 +28,7 @@ export function useVersionTabs({ doc, activeId, popup, modal, close, notify, act
         if (activeId && !all.some((v) => v.projectId === projectId && v.id === activeId)) {
           // An entry can be removed in another window while this editor is closed.
           activate(0, doc)
-          notify('该版本已移除，当前内容已保留在工作草稿中')
+          notify('Version removed. Your changes are in the working draft.')
         }
       })
       .catch(() => {
@@ -58,7 +58,7 @@ export function useVersionTabs({ doc, activeId, popup, modal, close, notify, act
     task.catch((err) => {
       if (pending.current === task) {
         setWriteFailed(true)
-        notify('版本未同步，' + err.message)
+        notify('Could not sync the version. ' + err.message)
       }
     })
   }, [doc, activeId])
@@ -84,7 +84,7 @@ export function useVersionTabs({ doc, activeId, popup, modal, close, notify, act
   }
   async function read(id) {
     const next = await loadCanvas(projectId, id)
-    if (!next) throw Error('无法读取工作草稿，当前版本已保留')
+    if (!next) throw Error('Could not open the working draft. Your current version is safe.')
     return next
   }
   function select(id) {

@@ -8,21 +8,21 @@ const stateName = (state) => state.code + ' ' + state.name
 const number = (n) => Number(n.toFixed(3))
 const point = ({ x, y }) => '(' + number(x) + ', ' + number(y) + ')'
 const px = (value) => value + ' px'
-const onOff = (on) => (on ? '开启' : '关闭')
+const onOff = (on) => (on ? 'On' : 'Off')
 const color = (hex = neutralColor) => (hex.length === 4 ? hex.replace(/[\da-f]/gi, '$&$&') : hex).toLowerCase()
-const styles = { auto: '自动', straight: '直线', polyline: '折线', curve: '曲线' }
+const styles = { auto: 'Auto', straight: 'Straight', polyline: 'Polyline', curve: 'Curve' }
 const routes = {
-  auto: '自动',
-  horizontal: '左右连接',
-  vertical: '上下连接',
-  above: '上方绕行',
-  below: '下方绕行',
-  left: '左侧绕行',
-  right: '右侧绕行',
+  auto: 'Auto',
+  horizontal: 'Horizontal',
+  vertical: 'Vertical',
+  above: 'Route above',
+  below: 'Route below',
+  left: 'Route left',
+  right: 'Route right',
 }
 function port(side, ratio = 0.5) {
-  const name = { top: '上侧', bottom: '下侧', left: '左侧', right: '右侧' }[side]
-  return name ? name + ' ' + number(ratio * 100) + '%' : '自动'
+  const name = { top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right' }[side]
+  return name ? name + ' ' + number(ratio * 100) + '%' : 'Auto'
 }
 
 // Compare references by ID. Renaming a state must not look like a change
@@ -35,7 +35,7 @@ function context(doc) {
   let global = 0,
     note = 0
   for (const box of texts.values()) {
-    const title = box.role === 'note' ? '文本框 ' + ++note : '全局条件 ' + ++global
+    const title = box.role === 'note' ? 'Text box ' + ++note : 'Global condition ' + ++global
     names.set(box.id, title + (box.text ? ' · ' + box.text.split('\n')[0] : ''))
   }
   const hidden = new Map()
@@ -45,7 +45,7 @@ function context(doc) {
       hidden.get(id).push(state.id)
     }
   }
-  const ref = (id) => ({ key: id, text: names.get(id) || '无' })
+  const ref = (id) => ({ key: id, text: names.get(id) || 'None' })
   const refs = (ids) => ({ key: [...ids].sort().join(','), text: ids.map((id) => names.get(id)).join('\n') })
   return {
     doc,
@@ -81,36 +81,36 @@ function order(items, other) {
 
 function settings({ doc, ref }) {
   return {
-    项目名称: doc.name,
-    初始状态: ref(doc.initial),
-    纵向间距: px(doc.verticalGap ?? defaultVerticalGap),
-    纵向布局顺序: doc.useStateOrder ? '状态列表' : '转移路径',
-    状态备注: onOff(doc.showNotes !== false),
-    转移条件: onOff(doc.showLabels !== false),
-    转移优先级: onOff(doc.showPriorities !== false),
-    分块参考线: onOff(doc.showBlocks !== false),
+    'Project name': doc.name,
+    'Initial state': ref(doc.initial),
+    'Vertical gap': px(doc.verticalGap ?? defaultVerticalGap),
+    'Layout order': doc.useStateOrder ? 'State list' : 'Transition paths',
+    'State notes': onOff(doc.showNotes !== false),
+    'Transition condition': onOff(doc.showLabels !== false),
+    'Transition priority': onOff(doc.showPriorities !== false),
+    'Block guides': onOff(doc.showBlocks !== false),
   }
 }
 
 function stateFields(s, ctx, other, extra) {
   const fields = {
-    状态编号: s.code,
-    状态名称: s.name,
-    状态顺序: ctx.stateOrder.get(s.id),
-    编号方式: extra(isAutoCode(s) ? '自动' : '自定义', '自动'),
-    备注: extra(s.note, ''),
-    备注显示: extra(ctx.hiddenNotes.has(s.id) ? '隐藏' : '显示', '显示'),
-    形状: shapeNames[s.shape ?? 'rounded'],
-    着色: extra(s.tint ? color(s.tint) : '默认', '默认'),
-    颜色: extra(color(s.color), neutralColor),
-    位置: point(s),
+    'State ID': s.code,
+    'State name': s.name,
+    'State order': ctx.stateOrder.get(s.id),
+    Numbering: extra(isAutoCode(s) ? 'Auto' : 'Custom', 'Auto'),
+    Note: extra(s.note, ''),
+    'Note visibility': extra(ctx.hiddenNotes.has(s.id) ? 'Hidden' : 'Visible', 'Visible'),
+    Shape: shapeNames[s.shape ?? 'rounded'],
+    Fill: extra(s.tint ? color(s.tint) : 'Default', 'Default'),
+    Color: extra(color(s.color), neutralColor),
+    Position: point(s),
   }
   // Keep non-default values on the added/removed object itself instead of
   // emitting a second change record for every row of the output matrix.
   if (!other.states.has(s.id)) {
     for (const signal of ctx.signals.values()) {
       const value = s.values[signal.id] ?? signal.defaultValue
-      if (value !== signal.defaultValue) fields['输出 · ' + signal.name] = value
+      if (value !== signal.defaultValue) fields['Output · ' + signal.name] = value
     }
   }
   return fields
@@ -120,20 +120,20 @@ function signalFields(signal, ctx, other, extra) {
   const visible = ctx.visible.has(signal.id)
   const hidden = ctx.hidden.get(signal.id)
   const fields = {
-    信号名称: signal.name,
-    信号顺序: ctx.signalOrder.get(signal.id),
-    位宽: signal.width,
-    默认值: signal.defaultValue,
-    描述: extra(signal.description, ''),
-    颜色: extra(color(signal.color), neutralColor),
-    画布显示: visible ? '显示' : '隐藏',
-    隐藏此信号的状态: visible && hidden ? ctx.refs(hidden) : undefined,
+    'Signal name': signal.name,
+    'Signal order': ctx.signalOrder.get(signal.id),
+    'Bit width': signal.width,
+    'Default value': signal.defaultValue,
+    Description: extra(signal.description, ''),
+    Color: extra(color(signal.color), neutralColor),
+    'Canvas visibility': visible ? 'Visible' : 'Hidden',
+    'Hidden in states': visible && hidden ? ctx.refs(hidden) : undefined,
   }
   if (!other.signals.has(signal.id)) {
     for (const s of ctx.states.values()) {
       if (!other.states.has(s.id)) continue
       const value = s.values[signal.id] ?? signal.defaultValue
-      if (value !== signal.defaultValue) fields['输出 · ' + stateName(s)] = value
+      if (value !== signal.defaultValue) fields['Output · ' + stateName(s)] = value
     }
   }
   return fields
@@ -143,43 +143,48 @@ function transitionFields(edge, ctx, other, extra) {
   const route = edge.route || 'auto'
   const tracks = edge.tracks
   return {
-    起点: ctx.ref(edge.from),
-    终点: ctx.ref(edge.to),
-    转移条件: edge.label,
-    转移优先级: ctx.priorities.get(edge.id).label,
-    连线风格: styles[edge.style ?? 'auto'],
-    连线路径: extra(Object.hasOwn(routes, route) ? routes[route] : route, '自动'),
-    起点位置: extra(port(edge.fromPort, edge.fromRatio), '自动'),
-    终点位置: extra(port(edge.toPort, edge.toRatio), '自动'),
-    折线路径:
+    From: ctx.ref(edge.from),
+    To: ctx.ref(edge.to),
+    'Transition condition': edge.label,
+    'Transition priority': ctx.priorities.get(edge.id).label,
+    'Line style': styles[edge.style ?? 'auto'],
+    Routing: extra(Object.hasOwn(routes, route) ? routes[route] : route, 'Auto'),
+    'Start point': extra(port(edge.fromPort, edge.fromRatio), 'Auto'),
+    'End point': extra(port(edge.toPort, edge.toRatio), 'Auto'),
+    'Polyline path':
       tracks &&
-      (tracks.first === 'h' ? '水平起始' : '垂直起始') + ' · ' + tracks.offsets.map(number).join(', '),
-    折点偏移: edge.bends?.map(point).join(' → '),
-    曲率: extra(edge.curvature ?? 50, 50),
-    曲线控制点: edge.controls?.map(point).join(' → '),
+      (tracks.first === 'h' ? 'Horizontal first' : 'Vertical first') +
+        ' · ' +
+        tracks.offsets.map(number).join(', '),
+    'Bend offsets': edge.bends?.map(point).join(' → '),
+    Curvature: extra(edge.curvature ?? 50, 50),
+    'Control points': edge.controls?.map(point).join(' → '),
   }
 }
 
 function textFields(box, ctx, other, extra) {
   const { anchor } = box
   const fields = {
-    类型: box.role === 'note' ? (box.noteFor ? '状态备注' : '文本框') : '全局条件',
-    备注来源: box.noteFor && ctx.ref(box.noteFor),
+    Type: box.role === 'note' ? (box.noteFor ? 'State note' : 'Text box') : 'Global condition',
+    'Note owner': box.noteFor && ctx.ref(box.noteFor),
     // An external remark is the same text as its owner's note.
-    内容: box.noteFor ? undefined : box.text,
-    锚定状态: anchor ? ctx.ref(anchor.id) : anchor === null ? '自由模式' : '自动锚定',
-    位置: anchor ? undefined : point(box),
-    锚点: anchor && ['左', '中', '右'][anchor.ax + 1] + ' / ' + ['上', '中', '下'][anchor.ay + 1],
-    相对偏移: anchor && point({ x: anchor.dx, y: anchor.dy }),
+    Text: box.noteFor ? undefined : box.text,
+    'Anchored to': anchor ? ctx.ref(anchor.id) : anchor === null ? 'Free' : 'Auto',
+    Position: anchor ? undefined : point(box),
+    Anchor:
+      anchor && ['Left', 'Center', 'Right'][anchor.ax + 1] + ' / ' + ['Top', 'Center', 'Bottom'][anchor.ay + 1],
+    Offset: anchor && point({ x: anchor.dx, y: anchor.dy }),
   }
   if (box.role === 'note')
     Object.assign(fields, {
-      字号: extra(px(box.fontSize ?? 16), '16 px'),
-      宽度: extra(px(box.width ?? 224), '224 px'),
-      加粗: extra(onOff(box.bold), '关闭'),
-      对齐: extra({ left: '左对齐', center: '居中', right: '右对齐' }[box.align ?? 'left'], '左对齐'),
-      边框: extra({ none: '无边框', solid: '实线', dashed: '虚线' }[box.border ?? 'none'], '无边框'),
+      'Font size': extra(px(box.fontSize ?? 16), '16 px'),
+      Width: extra(px(box.width ?? 224), '224 px'),
+      Bold: extra(onOff(box.bold), 'Off'),
+      Alignment: extra({ left: 'Left', center: 'Center', right: 'Right' }[box.align ?? 'left'], 'Left'),
+      Border: extra({ none: 'None', solid: 'Solid', dashed: 'Dashed' }[box.border ?? 'none'], 'None'),
     })
+  else if (box.sourceIds === undefined) fields.Sources = { key: '*', text: 'All states' }
+  else fields.Sources = box.sourceIds.length ? ctx.refs(box.sourceIds) : { key: '', text: 'No sources' }
   return fields
 }
 
@@ -206,7 +211,8 @@ export function diffProjects(before, after) {
   const b = context(after)
   const changes = []
   const project = compareFields(settings(a), settings(b))
-  if (project.length) changes.push({ section: '项目', title: '项目设置', kind: 'changed', fields: project })
+  if (project.length)
+    changes.push({ section: 'Project', title: 'Project settings', kind: 'changed', fields: project })
 
   function visit(type, section, title, describe) {
     for (const id of new Set([...b[type].keys(), ...a[type].keys()])) {
@@ -231,14 +237,14 @@ export function diffProjects(before, after) {
   b.stateOrder = order(b.states, a.states)
   a.signalOrder = order(a.signals, b.signals)
   b.signalOrder = order(b.signals, a.signals)
-  visit('states', '状态', stateName, stateFields)
+  visit('states', 'State', stateName, stateFields)
   visit(
     'transitions',
-    '转移',
+    'Transition',
     (e, ctx) => ctx.ref(e.from).text + ' → ' + ctx.ref(e.to).text + ' · ' + ctx.priorities.get(e.id).label,
     transitionFields,
   )
-  visit('signals', '输出信号', (s) => s.name, signalFields)
+  visit('signals', 'Output signal', (s) => s.name, signalFields)
 
   const shared = after.signals.filter((s) => a.signals.has(s.id))
   for (const state of after.states) {
@@ -250,20 +256,21 @@ export function diffProjects(before, after) {
       const y = state.values[signal.id] ?? signal.defaultValue
       if (x !== y) fields.push({ label: signal.name, before: x, after: y })
     }
-    if (fields.length) changes.push({ section: '输出值', title: stateName(state), kind: 'changed', fields })
+    if (fields.length)
+      changes.push({ section: 'Output value', title: stateName(state), kind: 'changed', fields })
   }
 
   visit(
     'texts',
-    (t) => (t.role === 'note' ? '文本框' : '全局条件'),
-    (t, ctx) => (t.noteFor ? ctx.ref(t.noteFor).text + ' · 框外备注' : ctx.ref(t.id).text),
+    (t) => (t.role === 'note' ? 'Text box' : 'Global condition'),
+    (t, ctx) => (t.noteFor ? ctx.ref(t.noteFor).text + ' · External note' : ctx.ref(t.id).text),
     textFields,
   )
   visit(
     'groups',
-    '状态组',
+    'State group',
     (g) => g.name,
-    (g, ctx) => ({ 组名: g.name, 成员: ctx.refs(g.ids) }),
+    (g, ctx) => ({ 'Group name': g.name, Members: ctx.refs(g.ids) }),
   )
   return changes
 }

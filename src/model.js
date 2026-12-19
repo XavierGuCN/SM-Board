@@ -3,7 +3,7 @@ export const defaultVerticalGap = 70
 export const maxVerticalGap = 9999
 export const neutralColor = '#888888'
 
-export const blank = (name = '未命名状态机') => ({
+export const blank = (name = 'Untitled project') => ({
   verticalGap: defaultVerticalGap,
   showPriorities: true,
   showNotes: true,
@@ -24,11 +24,11 @@ export const toggled = (arr, key) => (arr.includes(key) ? arr.filter((it) => it 
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi))
 
 export function stateCodeError(states, id, rawCode) {
-  if (typeof rawCode !== 'string' || !rawCode.trim()) return '状态编号不能为空'
+  if (typeof rawCode !== 'string' || !rawCode.trim()) return 'Enter a state ID.'
   const code = rawCode.trim()
-  if (code.length > 64) return '状态编号不能超过 64 个字符'
-  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(code)) return '状态编号必须是单行文本'
-  if (states.some((s) => s.id !== id && s.code === code)) return '该状态编号已被使用'
+  if (code.length > 64) return 'State IDs can have up to 64 characters.'
+  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(code)) return 'Enter the state ID on one line.'
+  if (states.some((s) => s.id !== id && s.code === code)) return 'This state ID is already in use.'
   return ''
 }
 

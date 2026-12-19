@@ -26,8 +26,8 @@ export function groupSelection(doc, ids, ungroup = false) {
   if (ungroup) return changed ? { ...doc, groups: remaining } : doc
   const names = new Set(groups.map((g) => g.name))
   let i = 1
-  while (names.has('分组 ' + i)) i++
-  return { ...doc, groups: [...remaining, { id: uid(), name: '分组 ' + i, ids: [...selected] }] }
+  while (names.has('Group ' + i)) i++
+  return { ...doc, groups: [...remaining, { id: uid(), name: 'Group ' + i, ids: [...selected] }] }
 }
 
 const x = { at: 'x', size: 'w', gap: 120 }

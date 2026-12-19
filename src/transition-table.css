@@ -161,3 +161,22 @@
     width: 100%;
   }
 }
+@media (max-width: 430px) {
+  .tt-dialog .sm-header {
+    flex-wrap: wrap;
+  }
+  .tt-global {
+    order: 3;
+    width: 100%;
+  }
+  .tt-legend {
+    gap: 8px 10px;
+  }
+  .tt-legend span {
+    gap: 4px;
+  }
+  .tt-legend b {
+    width: 18px;
+    height: 18px;
+  }
+}

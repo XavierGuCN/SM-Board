@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test'
 
-const title = '状态机转移表'
+const title = 'Transition table'
 const dialog = (page) => page.getByRole('dialog', { name: title })
 const cell = (page, from, to) => dialog(page).locator(`[data-from="s${from}"] [data-to="s${to}"]`)
-const checkbox = (page) => dialog(page).getByRole('checkbox', { name: '计入全局条件' })
+const checkbox = (page) => dialog(page).getByRole('checkbox', { name: 'Include global conditions' })
 
 function project(size = 3) {
   return {
@@ -41,9 +41,9 @@ async function open(page, doc) {
 
 test('状态机转移表显示空画布提示，关闭后可继续编辑', async ({ page }) => {
   await open(page)
-  await expect(dialog(page)).toContainText('还没有状态')
+  await expect(dialog(page)).toContainText('No states yet')
   await expect(checkbox(page)).toHaveCount(0)
-  await dialog(page).getByRole('button', { name: '关闭' }).click()
+  await dialog(page).getByRole('button', { name: 'Close' }).click()
   await expect(dialog(page)).toHaveCount(0)
   await page.locator('.empty-board button').click()
   await page.getByRole('button', { name: title, exact: true }).click()
@@ -58,33 +58,32 @@ test('行是起点，列是终点，只有显式转移显示绿底勾，忽略�
   await expect(table.locator('thead th b')).toHaveText(['S3', 'S2', 'S1'])
   await expect(table.locator('tbody th span')).toHaveText(['STATE_3', 'STATE_2', 'STATE_1'])
   await expect(table.locator('td')).toHaveText(['—', '', '', '✓', '—', '', '', '✓', '—'])
-  await expect(dialog(page)).toContainText('3 条直接转移')
+  await expect(dialog(page)).toContainText('2 transitions')
   await expect(cell(page, 3, 3)).toHaveCSS('background-color', 'rgb(237, 237, 237)')
-  await expect(cell(page, 1, 1)).toHaveAccessibleName('自环，不计入统计')
+  await expect(cell(page, 1, 1)).toHaveAccessibleName('Self-loop, excluded')
   await expect(cell(page, 1, 2)).toHaveAttribute('title', /P1.*cond_1\nP2.*cond_2\n&& cond_3/)
-  await expect(cell(page, 2, 1)).toHaveAccessibleName('无转移')
+  await expect(cell(page, 2, 1)).toHaveAccessibleName('No transition')
   await expect(cell(page, 2, 1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(cell(page, 1, 2)).toHaveCSS('background-color', 'rgb(225, 238, 229)')
   await expect(checkbox(page)).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await page.getByRole('button', { name: '夜间主题' }).click()
+  await page.getByRole('button', { name: 'Dark theme' }).click()
   await page.getByRole('button', { name: title, exact: true }).click()
   await expect(cell(page, 3, 3)).toHaveCSS('background-color', 'rgb(68, 68, 68)')
   await expect(cell(page, 1, 2)).toHaveCSS('background-color', 'rgb(54, 72, 61)')
   await expect(cell(page, 1, 3)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
-test('可选择计入全局条件，目标可从其他状态进入，保留局部和全局优先级，不改画布', async ({ page }) => {
+test('旧项目默认计入所有来源，保留局部和全局优先级，取消计入不改画布', async ({ page }) => {
   const doc = project()
   doc.texts = [{ id: 'g', role: 'global', x: 360, y: 0, text: 'global_1' }]
   doc.transitions.push({ id: 'gt', from: 'g', to: 's2', label: 'cond_5' })
   await open(page, doc)
   const stored = () => page.evaluate(() => localStorage.getItem('stateflow.editor.project.v1'))
   const before = await stored()
-  await expect(checkbox(page)).not.toBeChecked()
-  await expect(cell(page, 3, 2)).toHaveText('')
-  await checkbox(page).check()
+  await expect(checkbox(page)).toBeChecked()
+  await expect(dialog(page)).toContainText('3 transitions')
   await expect(dialog(page).locator('td[data-to="s2"]')).toHaveText(['✓', '—', '✓'])
   await expect(cell(page, 1, 2)).toHaveAttribute(
     'title',
@@ -94,7 +93,44 @@ test('可选择计入全局条件，目标可从其他状态进入，保留局�
   await checkbox(page).uncheck()
   await expect(cell(page, 1, 2)).toHaveText('✓')
   await expect(cell(page, 3, 2)).toHaveText('')
+  await expect(dialog(page)).toContainText('2 transitions')
   expect(await stored()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: title, exact: true }).click()
+  await expect(checkbox(page)).toBeChecked()
+  await expect(cell(page, 3, 2)).toHaveText('✓')
+})
+
+test('同一目标的全局条件按来源独立生效，空范围不生效，状态顺序和自环不影响结果', async ({ page }) => {
+  const doc = project(5)
+  doc.states.reverse()
+  doc.texts = [
+    { id: 'a', role: 'global', x: 360, y: 0, text: 'first', sourceIds: ['s1', 's2', 's3'] },
+    { id: 'b', role: 'global', x: 360, y: 180, text: 'second', sourceIds: ['s3', 's4'] },
+    { id: 'c', role: 'global', x: 360, y: 360, text: 'unused', sourceIds: [] },
+  ]
+  doc.transitions.push(
+    { id: 'ga', from: 'a', to: 's2', label: '' },
+    { id: 'gb', from: 'b', to: 's2', label: '' },
+    { id: 'gc', from: 'c', to: 's5', label: '' },
+    { id: 'gd', from: 'b', to: 's3', label: 'extra' },
+  )
+  await open(page, doc)
+  await expect(checkbox(page)).toBeChecked()
+  await expect(dialog(page)).toContainText('5 transitions')
+  await expect(dialog(page).locator('td[data-to="s2"]')).toHaveText(['', '✓', '✓', '—', '✓'])
+  await expect(dialog(page).locator('td[data-to="s5"]')).toHaveText(['—', '', '', '', ''])
+  await expect(cell(page, 1, 2)).toHaveAttribute('title', /P1.*cond_1[\s\S]*G1.*first$/)
+  await expect(cell(page, 3, 2)).toHaveAccessibleName(/G1.*first.*G2.*second/)
+  await expect(cell(page, 4, 2)).not.toHaveAccessibleName(/G1/)
+  await expect(cell(page, 4, 3)).toHaveAttribute('title', /G4.*second.*extra/)
+  await expect(cell(page, 3, 3)).toHaveText('—')
+  await checkbox(page).uncheck()
+  await expect(cell(page, 4, 3)).toHaveText('')
+  await expect(cell(page, 1, 2)).toHaveText('✓')
+  await expect(cell(page, 1, 2)).not.toHaveAccessibleName(/G1/)
+  await checkbox(page).check()
+  await expect(cell(page, 4, 3)).toHaveText('✓')
 })
 
 test('窄屏大表可滚动到末行末列，行列标题固定，返回开头仍显示原始关系', async ({ page }) => {

@@ -58,9 +58,9 @@ test('空白画布上普通滚轮上下滚动，Shift 横向滚动，Ctrl 以鼠
 
 test('选择工具直接框选，Shift 点击追加，双击空白处仍可新建状态', async ({ page }) => {
   await openCanvas(page)
-  await expect(page.getByRole('button', { name: /多选/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /multi-select/i })).toHaveCount(0)
   await page.keyboard.press('m')
-  await expect(button(page, '选择 (V)')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, 'Select (V)')).toHaveAttribute('aria-pressed', 'true')
   const start = await view(page)
   const first = await state(page, 'n0').boundingBox()
   const second = await state(page, 'n1').boundingBox()
@@ -73,14 +73,14 @@ test('选择工具直接框选，Shift 点击追加，双击空白处仍可新�
   expect(await view(page)).toEqual(start)
   await state(page, 'n2').click({ modifiers: ['Shift'] })
   await expect(selected).toHaveText(['S0', 'S1', 'S2'])
-  await expect(button(page, '完成')).toHaveCount(0)
-  await expect(button(page, '分组')).toBeEnabled()
+  await expect(button(page, 'Done')).toHaveCount(0)
+  await expect(button(page, 'Group')).toBeEnabled()
 
   for (let i = 0; i < 3; i++) await page.keyboard.press('-')
   const { width, height } = await drawing(page).boundingBox()
   await drawing(page).dblclick({ position: { x: width * 0.7, y: height * 0.9 } })
   await expect(drawing(page).locator('.node')).toHaveCount(9)
-  await expect(page.getByLabel('状态编号', { exact: true })).toHaveValue('S8')
+  await expect(page.getByLabel('State ID', { exact: true })).toHaveValue('S8')
 })
 
 test('空格拖动、中键拖动和手形工具都平移画布，不改变状态位置', async ({ page }) => {
@@ -107,6 +107,6 @@ test('空格拖动、中键拖动和手形工具都平移画布，不改变状�
   await pan('left', 44, -26)
   await page.keyboard.up('Space')
   await pan('middle', -50, 32)
-  await button(page, '平移 (H)').click()
+  await button(page, 'Pan (H)').click()
   await pan('left', 19, 27)
 })
