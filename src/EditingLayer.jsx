@@ -148,18 +148,20 @@ export function SegmentTargets({ edge, zoom, active }) {
 
 // Guide endpoints coincide with the two facing edges, regardless of zoom.
 export function AlignmentGuides({ guides, zoom }) {
-  const { top, bottom } = guides
-  return (
-    <g
-      data-snap-reference={guides.reference}
-      data-snap-moving={guides.moving}
-      pointerEvents="none"
-      aria-hidden="true"
-    >
-      {guides.lines.map(({ key, x, active }) => {
-        const r = 4 / zoom
-        const inset = 0.75 / zoom
-        return (
+  const r = 4 / zoom
+  const inset = 0.75 / zoom
+  return guides.map(({ orientation, reference, moving, from, to, lines }) => {
+    const horizontal = orientation === 'horizontal'
+    return (
+      <g
+        key={orientation}
+        data-snap-orientation={orientation}
+        data-snap-reference={reference}
+        data-snap-moving={moving}
+        pointerEvents="none"
+        aria-hidden="true"
+      >
+        {lines.map(({ key, at, active }) => (
           <g
             key={key}
             stroke={active ? 'var(--ink)' : 'var(--soft)'}
@@ -169,29 +171,40 @@ export function AlignmentGuides({ guides, zoom }) {
             <line
               data-guide={key}
               data-active={active}
-              x1={x}
-              x2={x}
-              y1={top}
-              y2={bottom}
+              x1={horizontal ? from : at}
+              x2={horizontal ? to : at}
+              y1={horizontal ? at : from}
+              y2={horizontal ? at : to}
               strokeDasharray={active ? undefined : `${5 / zoom} ${4 / zoom}`}
             />
-            {active && bottom - top > 4 * inset && (
-              <path d={`M${x - r},${top + inset}h${2 * r} M${x - r},${bottom - inset}h${2 * r}`} />
+            {active && to - from > 4 * inset && (
+              <path
+                d={
+                  horizontal
+                    ? `M${from + inset},${at - r}v${2 * r} M${to - inset},${at - r}v${2 * r}`
+                    : `M${at - r},${from + inset}h${2 * r} M${at - r},${to - inset}h${2 * r}`
+                }
+              />
             )}
           </g>
-        )
-      })}
-    </g>
-  )
+        ))}
+      </g>
+    )
+  })
 }
 
 export function GapLabel({ measurement }) {
-  const { x, y, width, height, gap, label, scale } = measurement
-  return (
-    <g transform={`translate(${x} ${y}) scale(${scale})`} pointerEvents="none" aria-hidden="true">
+  return measurement.map(({ orientation, x, y, width, height, gap, label, scale }) => (
+    <g
+      key={orientation}
+      transform={`translate(${x} ${y}) scale(${scale})`}
+      pointerEvents="none"
+      aria-hidden="true"
+    >
       <rect x={-width / 2} y={-height / 2} width={width} height={height} rx="4" fill="var(--accent)" />
       <text
         data-snap-distance={gap}
+        data-snap-orientation={orientation}
         textAnchor="middle"
         y="3.8"
         fontFamily={mono}
@@ -202,5 +215,5 @@ export function GapLabel({ measurement }) {
         {label}
       </text>
     </g>
-  )
+  ))
 }

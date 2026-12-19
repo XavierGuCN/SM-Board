@@ -15,6 +15,7 @@ import {
 import { arrangeSelection, groupSelection, selectedGroup } from './arrange.js'
 import './arrange.css'
 import { defaultShape } from './model'
+import { idsOf } from './editing'
 import { ShapePicker } from './Shape'
 
 const align = [
@@ -25,7 +26,7 @@ const align = [
   ['middle', 'Middle', AlignCenterHorizontal],
   ['bottom', 'Bottom', AlignEndHorizontal],
 ]
-const spacing = [
+export const spacing = [
   ['horizontal', 'Horizontally', AlignHorizontalSpaceBetween],
   ['vertical', 'Vertically', AlignVerticalSpaceBetween],
 ]
@@ -72,19 +73,20 @@ function GroupName({ doc, group, commit }) {
   )
 }
 
-export function Arrange({ doc, selection, commit, choose, notify }) {
-  const ids = selection.ids
+export function selectionActions({ doc, selection, commit, notify }) {
+  const ids = idsOf(selection)
   const selected = new Set(ids)
   const states = doc.states.filter((s) => selected.has(s.id))
   const shapes = new Set(states.map((s) => s.shape || defaultShape))
   function setShape(shape) {
+    if (shapes.size === 1 && shapes.has(shape)) return
     commit({ ...doc, states: doc.states.map((s) => (selected.has(s.id) ? { ...s, shape } : s)) })
   }
   const groups = doc.groups || []
   const group = selectedGroup(groups, selected)
   const grouped = groups.some((g) => g.ids.some((id) => selected.has(id)))
   function arrange(action) {
-    const next = arrangeSelection(doc, ids, action)
+    const next = arrangeSelection(doc, ids, action, selection.referenceId)
     if (next !== doc) commit(next)
     else notify?.('The selected states already match this layout.')
   }
@@ -94,26 +96,59 @@ export function Arrange({ doc, selection, commit, choose, notify }) {
     commit(next)
     notify?.(ungroup ? 'States ungrouped' : 'Created ' + next.groups.at(-1).name)
   }
+  const reference = states.find((state) => state.id === selection.referenceId)
+  return {
+    states,
+    reference,
+    shape: shapes.size === 1 ? [...shapes][0] : null,
+    setShape,
+    group,
+    grouped,
+    arrange,
+    regroup,
+  }
+}
+
+export function AlignmentGrid({ reference, arrange, menu }) {
+  return (
+    <>
+      <div className="section-heading">
+        <h3>Align</h3>
+        {reference && (
+          <span className="align-reference truncate" title={reference.name}>
+            to {reference.code}
+          </span>
+        )}
+      </div>
+      <div className="arrange-grid" role="group" aria-label="Align">
+        {align.map(([key, label, Icon]) => (
+          <button
+            className="arrange-action"
+            role={menu ? 'menuitem' : undefined}
+            key={key}
+            aria-label={'Align ' + label.toLowerCase()}
+            onClick={() => arrange(key)}
+          >
+            <Icon size={17} />
+            {label}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+export function Arrange({ doc, selection, commit, choose, notify }) {
+  const { states, reference, shape, setShape, group, grouped, arrange, regroup } = selectionActions({
+    doc,
+    selection,
+    commit,
+    notify,
+  })
   return (
     <>
       <section className="form-group arrange">
-        <div className="section-heading">
-          <h3>Align</h3>
-        </div>
-        <div className="arrange-grid" role="group" aria-label="Align">
-          {align.map(([key, label, Icon]) => (
-            <button
-              className="arrange-action"
-              key={key}
-              aria-label={'Align ' + label.toLowerCase()}
-              disabled={states.length < 2}
-              onClick={() => arrange(key)}
-            >
-              <Icon size={17} />
-              {label}
-            </button>
-          ))}
-        </div>
+        <AlignmentGrid reference={reference} arrange={arrange} />
         <div className="section-heading arrange-spacing">
           <h3>Distribute evenly</h3>
         </div>
@@ -132,7 +167,7 @@ export function Arrange({ doc, selection, commit, choose, notify }) {
           ))}
         </div>
         {states.length < 3 && <p className="arrange-hint">Select at least 3 states to space them evenly.</p>}
-        <ShapePicker value={shapes.size === 1 ? [...shapes][0] : null} onChange={setShape} />
+        <ShapePicker value={shape} onChange={setShape} />
       </section>
       <section className="form-group arrange">
         {group && <GroupName key={group.id} doc={doc} group={group} commit={commit} />}

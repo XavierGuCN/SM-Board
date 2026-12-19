@@ -37,6 +37,7 @@
   background: var(--hover);
 }
 .shape-strip button[aria-pressed='true'],
+.shape-strip button[aria-checked='true'],
 .note-typeset button[aria-pressed='true'],
 .note-border button[aria-pressed='true'] {
   color: var(--on-accent);

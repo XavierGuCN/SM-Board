@@ -5,10 +5,13 @@ import { clamp } from './model'
 
 export const idsOf = (selection) =>
   selection?.kind === 'multi' ? selection.ids : selection?.kind === 'state' ? [selection.id] : []
-export function selectIds(ids) {
+export function selectIds(ids, useReference = false) {
   const unique = [...new Set(ids)]
   if (!unique.length) return null
-  return unique.length === 1 ? { kind: 'state', id: unique[0] } : { kind: 'multi', ids: unique }
+  const selection = unique.length === 1 ? { kind: 'state', id: unique[0] } : { kind: 'multi', ids: unique }
+  // Insertion order also determines the next reference if the first state is removed.
+  if (useReference) selection.referenceId = unique[0]
+  return selection
 }
 export function inRect(a, b, n) {
   return (

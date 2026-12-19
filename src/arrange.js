@@ -1,4 +1,4 @@
-import { graphOf } from './geometry'
+import { placedNodes } from './geometry'
 import { defaultVerticalGap, uid } from './model'
 import { recordPositions } from './reflow'
 
@@ -44,8 +44,10 @@ const actions = {
 }
 
 // Resolve intersections created when a row becomes a column or vice versa.
-// Averaging the two sweeps expands a tight stack around its original centre.
-function separate(nodes, { at, size, gap }) {
+// With a reference, sweep outwards from it on either side. Otherwise average
+// the sweeps to expand a tight stack around its original centre.
+function separate(nodes, { at, size, gap }, reference) {
+  const pivot = nodes.indexOf(reference)
   const forward = [nodes[0][at]]
   const backward = []
   const steps = []
@@ -55,15 +57,16 @@ function separate(nodes, { at, size, gap }) {
     const extent = (a[size] + b[size]) / 2
     const space = b[at] - a[at] - extent
     steps[i] = extent + (space < 0 ? gap : Math.min(space, gap))
-    forward[i] = Math.max(b[at], forward[i - 1] + steps[i])
+    forward[i] = i === pivot ? b[at] : Math.max(b[at], forward[i - 1] + steps[i])
   }
   const last = nodes.length - 1
   backward[last] = nodes[last][at]
   for (let i = last - 1; i >= 0; i--) {
-    backward[i] = Math.min(nodes[i][at], backward[i + 1] - steps[i + 1])
+    backward[i] = i === pivot ? nodes[i][at] : Math.min(nodes[i][at], backward[i + 1] - steps[i + 1])
   }
   nodes.forEach((n, i) => {
-    n[at] = (forward[i] + backward[i]) / 2
+    if (pivot < 0) n[at] = (forward[i] + backward[i]) / 2
+    else n[at] = i < pivot ? backward[i] : forward[i]
   })
 }
 
@@ -93,13 +96,13 @@ function avoidObstacles(node, fixed, axis, cross) {
   node[cross.at] = point - start < end - point ? start : end
 }
 
-export function arrangeSelection(doc, ids, action) {
+export function arrangeSelection(doc, ids, action, referenceId) {
   const [axis, mode] = actions[action]
   const verticalGap = doc.verticalGap ?? defaultVerticalGap
   const cross = axis === x ? { ...y, gap: verticalGap } : x
   const { at, size, gap = verticalGap } = axis
   const selected = new Set(ids)
-  const { nodes } = graphOf(doc)
+  const nodes = placedNodes(doc).filter((n) => !n.hidden)
   const moving = [],
     fixed = []
   for (const n of nodes) {
@@ -108,8 +111,10 @@ export function arrangeSelection(doc, ids, action) {
     else fixed.push(n)
   }
   if (moving.length < (mode === 'space' ? 3 : 2)) return doc
-  const low = Math.min(...moving.map((n) => n[at] - n[size] / 2))
-  const high = Math.max(...moving.map((n) => n[at] + n[size] / 2))
+  const reference = mode === 'space' ? undefined : moving.find((n) => n.id === referenceId)
+  const bounds = reference ? [reference] : moving
+  const low = Math.min(...bounds.map((n) => n[at] - n[size] / 2))
+  const high = Math.max(...bounds.map((n) => n[at] + n[size] / 2))
   const originals = moving.map((node) => ({ node, x: node.x, y: node.y }))
   if (mode === 'space') {
     moving.sort((a, b) => a[at] - b[at] || a[cross.at] - b[cross.at])
@@ -124,14 +129,26 @@ export function arrangeSelection(doc, ids, action) {
   } else {
     moving.sort((a, b) => a[cross.at] - b[cross.at] || a[at] - b[at])
     for (const n of moving) {
+      if (n === reference) continue
       n[at] = mode === 'start' ? low + n[size] / 2 : mode === 'end' ? high - n[size] / 2 : (low + high) / 2
     }
-    separate(moving, cross)
+    separate(moving, cross, reference)
+    if (reference) fixed.push(reference)
   }
   for (const n of moving) {
+    if (n === reference) continue
     avoidObstacles(n, fixed, axis, cross)
     fixed.push(n)
   }
   const changed = originals.some(({ node, x, y }) => Math.abs(node.x - x) > 1e-7 || Math.abs(node.y - y) > 1e-7)
-  return changed ? recordPositions(doc, nodes) : doc
+  if (!changed) return doc
+  const next = recordPositions(doc, nodes)
+  if (!reference || doc.transitions.length < 2) return next
+  // A new row can create a shared port. Let the automatic junction reserve
+  // its space, expanding rows above the reference upwards instead of moving it.
+  const placed = placedNodes(next).filter((n) => !n.hidden)
+  const shift = placed.find((n) => n.id === reference.id).y - reference.y
+  if (Math.abs(shift) < 1e-7) return next
+  for (const n of placed) if (n.kind !== 'text') n.y -= shift
+  return recordPositions(next, placed)
 }

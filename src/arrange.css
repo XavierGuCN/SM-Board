@@ -55,3 +55,68 @@
 .arrange .nav-state svg {
   color: var(--muted);
 }
+.align-reference {
+  font-size: 13px;
+  color: var(--soft);
+}
+.state-menu {
+  position: fixed;
+  z-index: 36;
+  width: min(248px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+.state-menu > button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 7px 10px;
+  gap: 10px;
+}
+.state-menu > button:enabled:hover,
+.state-menu > button:focus-visible {
+  background: var(--hover);
+}
+.state-menu > button[aria-expanded='true'] .push {
+  transform: rotate(180deg);
+}
+.state-menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 5px 6px;
+}
+.state-menu .section-heading {
+  margin: 2px 10px 5px;
+  gap: 4px;
+}
+.state-menu .arrange-grid {
+  margin: 0 5px 9px;
+  gap: 4px;
+}
+.state-menu .arrange-action {
+  height: 47px;
+  gap: 1px;
+}
+.state-menu .shape-heading {
+  display: none;
+}
+.state-menu .shape-strip {
+  margin: 3px 2px 5px;
+}
+.state-menu .shape-strip button {
+  font-size: 10.5px;
+  height: 48px;
+}
+.state-menu .delete-states {
+  color: #bc2727;
+}
+:root[data-theme='dark'] .state-menu .delete-states {
+  color: #ff8888;
+}

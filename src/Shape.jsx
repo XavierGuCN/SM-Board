@@ -45,7 +45,7 @@ export function Outline({ node, expand = 0, preview = false, ...attrs }) {
 
 const shortNames = { rect: 'Rect', rounded: 'Rounded', doubleCircle: 'Double' }
 
-export function ShapePicker({ value = defaultShape, onChange }) {
+export function ShapePicker({ value = defaultShape, onChange, menu }) {
   return (
     <div className="shape-picker">
       <div className="shape-heading">
@@ -59,9 +59,11 @@ export function ShapePicker({ value = defaultShape, onChange }) {
             key={shape}
             aria-label={name}
             title={name}
-            aria-pressed={value === shape}
+            role={menu ? 'menuitemradio' : undefined}
+            aria-checked={menu ? value === shape : undefined}
+            aria-pressed={menu ? undefined : value === shape}
             onClick={() => {
-              if (shape !== value) onChange(shape)
+              if (menu || shape !== value) onChange(shape)
             }}
           >
             <svg

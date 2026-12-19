@@ -145,9 +145,14 @@ function Shortcuts({ close }) {
           Ctrl Z undoes both changes at once.
         </p>
         <p>
-          Drag on empty space to select multiple states. Hold Shift to add to the selection. Align or group two
-          or more states, or distribute three or more evenly. Drag a group by its title. Double-click a state in
-          a group to edit it separately.
+          Ctrl-click states (⌘-click on Mac) to align them to the first one you select. Its double outline marks
+          the reference. Ctrl-click it again to make the next state the reference. Drag on empty space to select
+          an area, or Shift-click to add to a selection.
+        </p>
+        <p>
+          Right-click a state to change its shape or delete it. With multiple states selected, right-click any
+          of them to align, group or ungroup them. Select at least three to distribute them evenly. Drag a group
+          by its title. Double-click a state in a group to edit it separately.
         </p>
         <h3>Transitions</h3>
         <p>
@@ -210,8 +215,8 @@ function Shortcuts({ close }) {
         </p>
         <h3>Layout and spacing</h3>
         <p>
-          Drag a state near another to snap their left edges, centers or right edges together. Guides show the
-          gap between them in pixels. Hold Alt to disable snapping.
+          Drag a state near another to line up their edges or centers horizontally or vertically. Guides show
+          the gap in pixels. Hold Alt to disable snapping.
         </p>
         <p>
           Horizontal gaps divide the canvas into blocks. When you show or hide signals and notes, the lowest
@@ -248,6 +253,7 @@ function Shortcuts({ close }) {
           ['Select / Pan', 'V / H'],
           ['Add state / transition', 'S / T'],
           ['Text box / global condition', 'B / G'],
+          ['Select with a reference', 'Ctrl + click'],
           ['Select an area', 'Drag on empty space'],
           ['Select all states', 'Ctrl A'],
           ['Group / Ungroup', 'Ctrl G / Ctrl Shift G'],
@@ -443,7 +449,8 @@ function App({ initial }) {
     const next = previous.doc
     if (next.projectId !== doc.projectId) tabHistory.current.clear()
     if (selection?.kind === 'multi') {
-      choose(selectIds(selection.ids.filter((id) => next.states.some((n) => n.id === id))), false, true)
+      const retained = selection.ids.filter((id) => next.states.some((n) => n.id === id))
+      choose(selectIds(retained, !!selection.referenceId), false, true)
     } else if (
       selection &&
       !(

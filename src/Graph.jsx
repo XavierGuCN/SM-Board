@@ -50,7 +50,7 @@ function Lines({ lines, x, y, ...attrs }) {
   )
 }
 
-function NodeBox({ n, selected, inScope, interactive, connecting, source, tones, index }) {
+function NodeBox({ n, selected, reference, inScope, interactive, connecting, source, tones, index }) {
   const { contentW: w, contentH: h, notes, tint } = n
   const insetX = (n.w - w) / 2,
     insetY = (n.h - h) / 2
@@ -64,6 +64,7 @@ function NodeBox({ n, selected, inScope, interactive, connecting, source, tones,
       transform={`translate(${n.left} ${n.top})`}
       className={'node' + (strong ? ' active' : '') + (connecting ? ' target' : '')}
       data-state={n.id}
+      data-reference={reference || undefined}
       data-scope-source={inScope || undefined}
       data-shape={n.shape}
       data-initial={n.initial || undefined}
@@ -92,8 +93,8 @@ function NodeBox({ n, selected, inScope, interactive, connecting, source, tones,
           expand={4.5}
           stroke={color}
           fill="none"
-          strokeWidth="3"
-          strokeOpacity={tint ? 0.4 : 0.18}
+          strokeWidth={reference ? 1.5 : 3}
+          strokeOpacity={reference ? 1 : tint ? 0.4 : 0.18}
         />
       )}
       <Outline
@@ -367,28 +368,35 @@ function labelPoint(edge, nodes, zoom) {
 }
 // Keep the measurement on its guide. Shift a conflicting condition only
 // during the drag, leaving the actual path and its stored label untouched.
-function besideMeasurement(point, width, height, measurement, nodes, zoom) {
-  const { x, y, scale } = measurement
-  const dx = (measurement.width * scale + width) / 2 + 5 / zoom
-  if (
-    !width ||
-    Math.abs(point.x - x) >= dx ||
-    Math.abs(point.y - y) >= height / 2 + (measurement.height * scale) / 2 + 2 / zoom
+function besideMeasurement(point, width, height, measurements, nodes, zoom) {
+  if (!width) return point
+  const badges = measurements.map(({ x, y, width: w, height: h, orientation, scale }) => ({
+    x,
+    y,
+    horizontal: orientation === 'horizontal',
+    dx: (w * scale + width) / 2 + 5 / zoom,
+    dy: (h * scale + height) / 2 + 5 / zoom,
+  }))
+  const touches = ({ x, y }, badge) => Math.abs(x - badge.x) < badge.dx && Math.abs(y - badge.y) < badge.dy
+  const badge = badges.find((b) => touches(point, b))
+  if (!badge) return point
+  const { x, y, dx, dy, horizontal } = badge
+  const direction = (horizontal ? point.y < y : point.x < x) ? -1 : 1
+  const positions = [direction, -direction].map((sign) =>
+    horizontal ? { x: point.x, y: y + dy * sign } : { x: x + dx * sign, y: point.y },
   )
-    return point
-  const direction = point.x < x ? -1 : 1
-  const positions = [x + dx * direction, x - dx * direction]
   const free = positions.find(
-    (cx) =>
+    (p) =>
+      !badges.some((b) => b !== badge && touches(p, b)) &&
       !nodes.some(
         (n) =>
-          n.left < cx + width / 2 &&
-          n.right > cx - width / 2 &&
-          n.top < point.y + height / 2 &&
-          n.bottom > point.y - height / 2,
+          n.left < p.x + width / 2 &&
+          n.right > p.x - width / 2 &&
+          n.top < p.y + height / 2 &&
+          n.bottom > p.y - height / 2,
       ),
   )
-  return { x: free ?? positions[0], y: point.y }
+  return free ?? positions[0]
 }
 // Round, zero-length dashes are dots. Animate a single copy of the actual
 // route so bends, Béziers and loops need no per-frame JS or hit targets.
@@ -665,6 +673,7 @@ export function Drawing({
             n={n}
             tones={tones}
             selected={selectedStates.has(n.id)}
+            reference={selection?.kind === 'multi' && selection.referenceId === n.id}
             inScope={activeCondition && includesSource(activeSources, n.id)}
             source={from === n.id || branchTarget === n.id}
             connecting={connecting}

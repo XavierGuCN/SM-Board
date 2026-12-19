@@ -1,6 +1,7 @@
 import React, {
   forwardRef,
   useRef,
+  useCallback,
   useState,
   useLayoutEffect,
   useMemo,
@@ -36,6 +37,7 @@ import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
 import { LayoutGuides } from './LayoutGuides'
 import { Drawing } from './Graph'
 import { Outline } from './Shape'
+import { StateMenu } from './StateMenu'
 import { segmentAt, segmentPatch } from './segments'
 import { AlignmentGuides, GapLabel, EdgeEditor } from './EditingLayer'
 import { dragLayout, measureGap } from './snapping'
@@ -148,7 +150,7 @@ function calculateView(b, size, auto = false) {
   return { x: size.w / 2 - b.x * z, y: (size.h + top - bottom) / 2 - b.y * z, z }
 }
 const Canvas = forwardRef(function Canvas(
-  { doc, commit, selection, choose, sidebar, openSidebar, help, notify, compact, openOrder, showFlow },
+  { doc, commit, selection, choose, remove, sidebar, openSidebar, help, notify, compact, openOrder, showFlow },
   ref,
 ) {
   const host = useRef(null),
@@ -166,6 +168,8 @@ const Canvas = forwardRef(function Canvas(
     [moving, setMoving] = useState(false)
   const [full, setFull] = useState(false)
   const [hoverId, setHoverId] = useState(null)
+  const [stateMenu, setStateMenu] = useState(null)
+  const closeMenu = useCallback(() => setStateMenu(null), [])
   const fitted = useRef(true)
   const sourcePort = useRef({})
   const [pendingSources, setPendingSources] = useState([])
@@ -180,6 +184,7 @@ const Canvas = forwardRef(function Canvas(
     return graphOf(draft, drag)
   }, [doc, drag, preview])
   const hoverNode =
+    !stateMenu &&
     mode === 'select' &&
     !space &&
     !drag &&
@@ -223,6 +228,7 @@ const Canvas = forwardRef(function Canvas(
     move({ x: px - ((px - v.x) * z) / v.z, y: py - ((py - v.y) * z) / v.z, z })
   }
   function changeMode(m) {
+    closeMenu()
     if (m === 'global' && mode !== 'global') setPendingSources(idsOf(selection))
     setHoverId(null)
     sourcePort.current = {}
@@ -563,6 +569,22 @@ const Canvas = forwardRef(function Canvas(
       incoming: junction.incoming,
     }
   }
+  function openStateMenu(e) {
+    const state = e.target.closest('[data-state]')?.dataset.state
+    const groupId = e.target.closest('[data-group]')?.dataset.group
+    if (!state && !groupId) return
+    e.preventDefault()
+    if (gesture.current) return
+    const group = graph.groups.find((g) => (groupId ? g.id === groupId : g.ids.includes(state)))
+    const current = idsOf(selection)
+    const keep = state ? !e.altKey && current.includes(state) : group?.ids.every((id) => current.includes(id))
+    const target = keep ? selection : selectIds(group && (groupId || !e.altKey) ? group.ids : [state])
+    if (!target) return
+    changeMode('select')
+    lastHit.current = null
+    if (!keep) choose(target, false, true)
+    setStateMenu({ x: e.clientX, y: e.clientY, selection: target })
+  }
   function pointerDown(e) {
     if (e.button > 1) return
     const p = local(e)
@@ -660,6 +682,8 @@ const Canvas = forwardRef(function Canvas(
       ids,
       members,
       modifier,
+      useReference: e.ctrlKey || e.metaKey || !!selection?.referenceId,
+      shift: e.shiftKey,
       grip: grip?.grip,
       index: Number(grip?.index),
       endpoint: grip?.grip === 'from' || grip?.grip === 'to',
@@ -763,7 +787,7 @@ const Canvas = forwardRef(function Canvas(
     }
     if (g.type === 'toggle' || g.type === 'rect') {
       const condition =
-        g.modifier &&
+        g.shift &&
         selection?.kind === 'text' &&
         doc.texts.find((t) => t.id === selection.id && t.role !== 'note')
       if (condition) {
@@ -780,15 +804,20 @@ const Canvas = forwardRef(function Canvas(
       let next
       if (g.moved) {
         const hits = graph.nodes.filter((n) => inRect(g.p, p, n)).map((n) => n.id)
-        next = selectIds(g.modifier ? [...g.previous, ...hits] : hits)
+        next = selectIds(
+          g.modifier ? [...g.previous, ...hits] : hits,
+          g.modifier && g.previous.length > 0 && g.useReference,
+        )
       } else if (g.type === 'toggle') {
         next = selectIds(
           g.chosen.every((id) => g.previous.includes(id))
             ? g.previous.filter((id) => !g.chosen.includes(id))
             : [...g.previous, ...g.chosen],
+          g.useReference,
         )
       } else next = null
-      choose(next)
+      // On narrow screens the inspector would cover the next Ctrl-click.
+      choose(next, false, compact && g.modifier && g.useReference)
     }
     if (g.type === 'drag') {
       if (g.moved) {
@@ -805,7 +834,7 @@ const Canvas = forwardRef(function Canvas(
             ),
           )
         }
-        if (g.ids.length > 1) choose(selectIds(g.ids), false, true)
+        if (g.ids.length > 1 && g.ids !== g.previous) choose(selectIds(g.ids), false, true)
         fitted.current = false
       } else if (g.kind === 'text') choose({ kind: g.kind, id: g.node })
       else choose(selectIds(g.members))
@@ -928,6 +957,7 @@ const Canvas = forwardRef(function Canvas(
         ref={host}
         className={'canvas mode-' + activeMode + (moving ? ' panning' : '') + (drag ? ' dragging' : '')}
         data-moving-segment={segmentAxis || undefined}
+        onContextMenu={openStateMenu}
         onPointerDown={pointerDown}
         onPointerMove={pointerMove}
         onPointerLeave={() => setHoverId(null)}
@@ -1073,6 +1103,17 @@ const Canvas = forwardRef(function Canvas(
         >
           <PanelRightOpen size={18} />
         </button>
+      )}
+      {stateMenu && stateMenu.selection === selection && (
+        <StateMenu
+          at={stateMenu}
+          close={closeMenu}
+          remove={remove}
+          doc={doc}
+          selection={selection}
+          commit={commit}
+          notify={notify}
+        />
       )}
       {hint && (
         <div className="mode-tip">
