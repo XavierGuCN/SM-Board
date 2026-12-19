@@ -29,6 +29,8 @@ Signals appear in columns and states in rows by default. Swap the axes, filter s
 
 Global conditions appear first, followed by each state’s notes and outgoing transitions. Click a destination ID to jump to that state, or a label such as `G1` to review the global condition.
 
+Add states and global conditions directly in the table. Under any state, add a transition condition and choose an existing destination or create a new state.
+
 Edit state IDs, names, conditions, and rich-text notes in place. Changes sync both ways between the table and the diagram. Search for specific entries, print the full table, or save it as a PDF.
 
 <picture>

@@ -1,0 +1,201 @@
+import { expect, test } from '@playwright/test'
+import { blank } from '../src/model.js'
+
+test.use({ viewport: { width: 1440, height: 900 } })
+
+const button = (scope, name) => scope.getByRole('button', { name, exact: true })
+const dialog = (page, name) => page.getByRole('dialog', { name, exact: true })
+const target = (form) => form.getByRole('combobox', { name: 'Target state' })
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('stateflow.editor.project.v1')))
+const globalAction = 'Add global condition'
+const outgoingAction = 'Add outgoing condition'
+
+function project() {
+  return {
+    ...blank(),
+    initial: 'b',
+    states: ['a', 'b', 'c'].map((id, i) => ({
+      id,
+      code: 'S' + (i + 1),
+      name: id.toUpperCase(),
+      x: 0,
+      y: i * 160,
+      note: '',
+      values: {},
+    })),
+  }
+}
+
+async function open(page, doc = blank()) {
+  await page.addInitScript((doc) => {
+    const key = 'stateflow.editor.project.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
+  }, doc)
+  await page.goto('/')
+  await button(page, 'Transition table').click()
+  return dialog(page, 'Transition table')
+}
+
+async function add(form, condition, note) {
+  await form.getByRole('textbox', { name: 'Condition', exact: true }).fill(condition)
+  if (note) await form.getByRole('textbox', { name: 'Transition note', exact: true }).fill(note)
+  await button(form, 'Add').click()
+  await expect(form).toHaveCount(0)
+}
+
+test('Create states from scratch, then add a transition to the next state while editing its name', async ({
+  page,
+}) => {
+  const table = await open(page)
+  const states = table.locator('.td-state')
+  const name = table.getByRole('textbox', { name: 'State name' })
+  await button(table, 'Add state').click()
+  await expect(name).toBeFocused()
+  await page.keyboard.insertText('WAIT')
+  await button(table, 'Add state').click()
+  await expect(name).toBeFocused()
+  await page.keyboard.insertText('RUN')
+  await button(states.first(), outgoingAction).click()
+  const form = dialog(page, outgoingAction)
+  const [from, to] = (await saved(page)).states
+  await expect(target(form)).toHaveValue(to.id)
+  await expect(target(form).locator('option:checked')).toContainText('RUN')
+  await add(form, 'valid\n&& ready', 'Start\non clock')
+  await expect(states.locator('[data-field=name]')).toHaveText(['WAIT', 'RUN'])
+  await expect(states.first().locator('.td-transition')).toContainText('P1')
+  await button(table, 'Close').click()
+  await page.reload()
+  await expect(page.locator('.state-name')).toHaveText(['WAIT', 'RUN'])
+  await expect(page.locator('.edge-condition')).toHaveCount(1)
+  await page.locator('[data-comment-edge]').hover()
+  await expect(page.getByRole('tooltip')).toContainText('on clock')
+  expect(await saved(page)).toMatchObject({
+    initial: from.id,
+    transitions: [{ from: from.id, to: to.id, label: 'valid\n&& ready', note: 'Start\non clock' }],
+  })
+})
+
+test('A new outgoing target and its edge undo together, without losing the filtered source note', async ({
+  page,
+}) => {
+  const table = await open(page, project())
+  await table.getByRole('searchbox').fill('S2')
+  const source = table.locator('[data-state-id=b]')
+  await source.locator('[data-field=note]').click()
+  await page.keyboard.insertText('Keep this note')
+  const form = dialog(page, outgoingAction)
+  await button(source, outgoingAction).click()
+  await expect(target(form)).toHaveValue('c')
+  await target(form).selectOption('__new__')
+  await button(form, 'Cancel').click()
+  expect((await saved(page)).states).toHaveLength(3)
+  await button(source, outgoingAction).click()
+  await target(form).selectOption('__new__')
+  await add(form, 'start')
+  await expect(table.locator('.td-state')).toHaveCount(4)
+  await button(table, 'Close').click()
+  const doc = await saved(page)
+  expect(doc.transitions).toMatchObject([{ from: 'b', to: doc.states[3].id, label: 'start' }])
+  await button(page, 'Undo').click()
+  await expect(page.locator('.node')).toHaveCount(3)
+  const undone = await saved(page)
+  expect(undone.transitions).toHaveLength(0)
+  expect(undone.states[1].note).toBe('Keep this note')
+})
+
+test('Global conditions default to the initial target and following sources track newly added states', async ({
+  page,
+}) => {
+  const table = await open(page, project())
+  await button(table, globalAction).click()
+  const form = dialog(page, globalAction)
+  await expect(target(form)).toHaveValue('b')
+  await form.getByRole('checkbox', { name: 'From all following states' }).check()
+  await add(form, '!rst_n', 'Return to B')
+  const row = table.locator('.td-globals .td-transition')
+  await expect(row).toContainText('From all following states')
+  await expect(row).toContainText('Return to B')
+  await button(table, 'Add state').click()
+  await page.keyboard.press('Enter')
+  await expect(table.locator('.td-applicable button')).toHaveText(['G1', 'G1'])
+  await button(table, 'Close').click()
+  await expect(page.locator('[data-text] [data-field=text]')).toHaveText('!rst_n')
+  const doc = await saved(page)
+  expect(doc.texts).toMatchObject([{ role: 'global', sourceMode: 'following', text: '!rst_n' }])
+  expect(doc.transitions).toMatchObject([{ from: doc.texts[0].id, to: 'b', note: 'Return to B' }])
+  await button(page, 'Transition coverage').click()
+  const rows = page.locator('tr[data-from]:has([data-to=b].tt-connected)')
+  await expect(rows).toHaveCount(2)
+  expect(await rows.evaluateAll((rows) => rows.map((row) => row.dataset.from))).toEqual(['c', doc.states[3].id])
+})
+
+test('Creating a global condition on a blank board can be canceled or undone with its new target', async ({
+  page,
+}) => {
+  const table = await open(page)
+  const form = dialog(page, globalAction)
+  await button(table, globalAction).click()
+  await expect(target(form)).toHaveValue('__new__')
+  await button(form, 'Add').click()
+  await expect(form.getByRole('alert')).toContainText('global condition')
+  await page.keyboard.press('Escape')
+  await expect(table).toBeVisible()
+  await expect(form).toHaveCount(0)
+  expect(await saved(page)).toMatchObject({ states: [], texts: [], transitions: [] })
+  await button(table, globalAction).click()
+  await add(form, 'fault')
+  await expect(table.locator('.td-state')).toHaveCount(1)
+  await button(table, 'Close').click()
+  const doc = await saved(page)
+  expect(doc.transitions).toMatchObject([{ from: doc.texts[0].id, to: doc.initial }])
+  expect(doc.initial).toBe(doc.states[0].id)
+  await button(page, 'Undo').click()
+  await expect(page.locator('.empty-board')).toBeVisible()
+  expect(await saved(page)).toMatchObject({ states: [], texts: [], transitions: [] })
+})
+
+test('A chosen global source and a self-loop keep their own priorities and targets', async ({ page }) => {
+  const table = await open(page, project())
+  await button(table, globalAction).click()
+  const global = dialog(page, globalAction)
+  await target(global).selectOption('c')
+  const sources = global.getByRole('group', { name: 'Source states' })
+  await expect(sources.getByRole('checkbox', { name: 'S2 B' })).toBeChecked()
+  await button(sources, 'Clear').click()
+  await global.getByRole('textbox', { name: 'Condition', exact: true }).fill('fault')
+  await button(global, 'Add').click()
+  await expect(global.getByRole('alert')).toContainText('source state')
+  await sources.getByRole('checkbox', { name: 'S1 A' }).check()
+  await add(global, 'fault')
+  await expect(table.locator('[data-state-id=a] .td-applicable button')).toHaveText('G1')
+  const state = table.locator('[data-state-id=c]')
+  await button(state, outgoingAction).click()
+  const form = dialog(page, outgoingAction)
+  await target(form).selectOption('c')
+  await add(form, 'hold')
+  await button(state, outgoingAction).click()
+  await target(form).selectOption('c')
+  await page.keyboard.press('Control+Enter')
+  await expect(state.locator('th[scope=row]')).toHaveText(['P1', 'P2'])
+  await button(table, 'Close').click()
+  const doc = await saved(page)
+  expect(doc.texts).toMatchObject([{ sourceIds: ['a'], anchor: { id: 'c' } }])
+  expect(doc.transitions).toMatchObject([
+    { from: doc.texts[0].id, to: 'c' },
+    { from: 'c', to: 'c', label: 'hold' },
+    { from: 'c', to: 'c', label: '' },
+  ])
+})
+
+test('Undoing a keyboard-created state preserves the preceding inline rename', async ({ page }) => {
+  const table = await open(page)
+  const create = button(table, 'Add state')
+  await create.click()
+  await page.keyboard.insertText('WAIT')
+  await create.focus()
+  await page.keyboard.press('Enter')
+  await expect(table.locator('.td-state')).toHaveCount(2)
+  await button(table, 'Close').click()
+  await button(page, 'Undo').click()
+  await expect(page.locator('svg .state-name')).toHaveText(['WAIT'])
+})

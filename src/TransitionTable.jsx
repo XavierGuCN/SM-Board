@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { Globe, ListTree, Printer, Search, X } from 'lucide-react'
+import { Globe, ListTree, Plus, Printer, Search, X } from 'lucide-react'
 import { applyInlineEdit, describeField } from './inlineText'
 import { createEditor, renderFormattedNote } from './richEditor'
 import { matchRows, transitionRows } from './transitionRows'
+import { appendTableState } from './tableCreation'
+import TableCondition from './TableCondition'
 import TextInspector from './TextInspector'
 import './transition-table.css'
 
@@ -14,6 +16,7 @@ const labels = {
   text: 'Global condition',
   label: 'Transition condition',
 }
+const fieldKey = (kind, id, field, occurrence = '') => [kind, id, field, occurrence].join('/')
 const anchor = (id) => 'state/' + id
 
 function Formatted({ rich }) {
@@ -28,7 +31,7 @@ function Formatted({ rich }) {
 function Field({ kind, item, field, occurrence = '', placeholder }) {
   const ui = useContext(Table)
   const name = labels[field] ?? (kind === 'state' ? 'State note' : 'Transition note')
-  const key = [kind, item.id, field, occurrence].join('/')
+  const key = fieldKey(kind, item.id, field, occurrence)
   const active = key === ui.active
   const value = item[field]
   const display = item.rich?.[field] ? <Formatted rich={item.rich[field]} /> : value
@@ -148,7 +151,7 @@ function Transitions({ rows, global = false, state }) {
 }
 
 function Sections({ rows, filter = false }) {
-  const { jump } = useContext(Table)
+  const { jump, addCondition, print } = useContext(Table)
   const { globals, sections } = rows
   if (filter && !globals.length && !sections.length)
     return <p className="td-empty">No matching states or transitions</p>
@@ -159,6 +162,12 @@ function Sections({ rows, filter = false }) {
           <h3>
             <Globe size={16} />
             Global transitions
+            {!print && (
+              <button type="button" className="td-action" onClick={() => addCondition()}>
+                <Plus size={14} />
+                Add global condition
+              </button>
+            )}
           </h3>
           <Transitions rows={globals} global />
         </section>
@@ -186,7 +195,13 @@ function Sections({ rows, filter = false }) {
           <div className="td-state-note">
             <Field item={state} field="note" kind="state" placeholder="Add state note" />
           </div>
-          <Transitions state={state} rows={outgoing} />
+          {(outgoing.length > 0 || print) && <Transitions state={state} rows={outgoing} />}
+          {!print && (
+            <button className="td-action td-add-outgoing" type="button" onClick={() => addCondition(state.id)}>
+              <Plus size={14} />
+              Add outgoing condition
+            </button>
+          )}
         </section>
       ))}
     </>
@@ -229,7 +244,7 @@ function Contents({ rows, current, jump, filter }) {
   )
 }
 
-export default function TransitionTable({ doc, commit, close, compact }) {
+export default function TransitionTable({ doc, commit, onCreate, close, compact }) {
   const dialog = useRef()
   const content = useRef()
   const host = useRef()
@@ -238,6 +253,7 @@ export default function TransitionTable({ doc, commit, close, compact }) {
   const [edit, setEdit] = useState(null)
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
+  const [creating, setCreating] = useState(null)
   const [print, setPrint] = useState(false)
   const index = useMemo(() => transitionRows(doc), [doc])
   const rows = useMemo(() => matchRows(index, search, edit?.info), [index, search, edit])
@@ -250,10 +266,15 @@ export default function TransitionTable({ doc, commit, close, compact }) {
     return () => el.close()
   }, [])
   useLayoutEffect(() => {
+    content.current?.scrollTo(0, 0)
+    if (content.current) track()
+  }, [search])
+  useLayoutEffect(() => {
     if (!edit) return
     const instance = createEditor(host.current, edit.info)
     setEditor(instance)
-    host.current.scrollIntoView({ block: 'nearest' })
+    const target = edit.newState ? host.current.closest('.td-state') : host.current
+    target.scrollIntoView({ block: 'nearest' })
     return () => instance.destroy()
   }, [edit])
 
@@ -280,6 +301,24 @@ export default function TransitionTable({ doc, commit, close, compact }) {
     if (!next) return
     setEdit({ key, info: describeField(next, target) })
   }
+  function addState() {
+    const base = finish()
+    if (!base) return
+    const { next, id } = appendTableState(base)
+    onCreate(next, id)
+    setSearch('')
+    setCurrent(anchor(id))
+    const info = describeField(next, { kind: 'state', field: 'name', id })
+    setEdit({ key: fieldKey('state', id, 'name'), info, newState: true })
+  }
+  function addCondition(from) {
+    if (finish()) setCreating({ from })
+  }
+  function saveCondition(next, nodeId, edgeId) {
+    onCreate(next, nodeId)
+    setCreating(null)
+    jump(creating.from ? anchor(creating.from) : 'global', edgeId, 'nearest')
+  }
   function track() {
     const list = content.current
     const top = list.getBoundingClientRect().top
@@ -297,11 +336,7 @@ export default function TransitionTable({ doc, commit, close, compact }) {
     }
     if (place && place !== current) setCurrent(place)
   }
-  useLayoutEffect(() => {
-    content.current?.scrollTo(0, 0)
-    if (content.current) track()
-  }, [search])
-  function jump(place, edge) {
+  function jump(place, edge, block = 'start') {
     if (!finish()) return
     if (filter) setSearch('')
     requestAnimationFrame(() => {
@@ -310,7 +345,7 @@ export default function TransitionTable({ doc, commit, close, compact }) {
         : '[data-place="' + CSS.escape(place) + '"]'
       const target = content.current?.querySelector(selector)
       if (!target) return
-      target.scrollIntoView({ block: 'start' })
+      target.scrollIntoView({ block })
       setCurrent(place)
       target.animate([{ backgroundColor: 'var(--hover)' }, { backgroundColor: 'transparent' }], {
         duration: 700,
@@ -336,7 +371,13 @@ export default function TransitionTable({ doc, commit, close, compact }) {
     if (!finish()) return
     requestAnimationFrame(() => window.print())
   }
-  const context = { active: edit?.key, host, error, open, jump }
+  const context = { active: edit?.key, host, error, open, jump, addCondition }
+  const stateAction = (
+    <button type="button" className="primary td-add-state" onFocus={finish} onClick={addState}>
+      <Plus size={16} />
+      Add state
+    </button>
+  )
   const contents = { rows, current, jump, filter }
   return (
     <dialog
@@ -349,13 +390,19 @@ export default function TransitionTable({ doc, commit, close, compact }) {
         else close()
       }}
       onPointerDownCapture={(e) => {
-        if (edit && !e.target.closest('.td-field,.text-inspector,button') && !finish()) {
+        // Commit a name before the header action so that adding another
+        // state and undoing it preserves the previous state's edit.
+        if (
+          edit &&
+          (!e.target.closest('.td-field,.text-inspector,button') || e.target.closest('.td-add-state')) &&
+          !finish()
+        ) {
           e.preventDefault()
           e.stopPropagation()
         }
       }}
       onKeyDownCapture={(e) => {
-        if (e.nativeEvent.isComposing) return
+        if (creating || e.nativeEvent.isComposing) return
         const mod = e.metaKey || e.ctrlKey
         if (edit && e.key === 'Escape') {
           e.preventDefault()
@@ -397,8 +444,9 @@ export default function TransitionTable({ doc, commit, close, compact }) {
                 }}
               />
             </label>
+            {stateAction}
             <button
-              className="outline-btn"
+              className="outline-btn td-print-action"
               aria-label="Print"
               title="Print full table or save as PDF"
               onClick={printTable}
@@ -415,7 +463,14 @@ export default function TransitionTable({ doc, commit, close, compact }) {
       {empty ? (
         <div className="td-empty">
           <strong>No states yet</strong>
-          <p>Add a state or global condition on the canvas to start the table.</p>
+          <p>Create the first state here, or start with a global condition.</p>
+          <div className="td-start">
+            {stateAction}
+            <button className="outline-btn" type="button" onClick={() => addCondition()}>
+              <Plus size={16} />
+              Add global condition
+            </button>
+          </div>
         </div>
       ) : (
         <div className="td-layout">
@@ -447,6 +502,9 @@ export default function TransitionTable({ doc, commit, close, compact }) {
           </span>
           <span>Synced with diagram</span>
         </footer>
+      )}
+      {creating && (
+        <TableCondition doc={doc} from={creating.from} save={saveCondition} cancel={() => setCreating(null)} />
       )}
       {print &&
         createPortal(

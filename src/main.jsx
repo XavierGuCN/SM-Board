@@ -215,9 +215,10 @@ function Shortcuts({ close }) {
         </p>
         <h3>Transition table</h3>
         <p>
-          Review global rules first, then each state and its outgoing transitions. Click a name, ID, condition
-          or note to edit it. Changes apply to the diagram when you leave the field or choose Done. Click a
-          target ID to find that state. Print the complete table to paper or PDF.
+          Add states and global conditions here. Under each state, add an outgoing condition and choose a target
+          or create a new state. Click a name, ID, condition or note to edit it. Changes apply to the diagram
+          when you leave the field or choose Done. Click a target ID to find that state. Print the complete
+          table to paper or PDF.
         </p>
         <h3>Transition coverage</h3>
         <p>
@@ -941,7 +942,20 @@ function App({ initial }) {
         />
       )}
       {modal?.type === 'transitions' && (
-        <TransitionTable doc={doc} commit={commit} close={close} compact={compact} />
+        <TransitionTable
+          doc={doc}
+          commit={commit}
+          close={close}
+          compact={compact}
+          onCreate={(next, id) => {
+            commit(next)
+            if (id)
+              requestAnimationFrame(() => {
+                if (!doc.states.length) canvas.current.fit(true)
+                else canvas.current.focus(id)
+              })
+          }}
+        />
       )}
       {modal?.type === 'coverage' && <TransitionCoverage doc={doc} close={close} />}
       {modal?.type === 'signals' && (
