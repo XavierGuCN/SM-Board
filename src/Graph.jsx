@@ -2,7 +2,7 @@ import React from 'react'
 import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
-import { appliesTo } from './conditionSources.js'
+import { includesSource, sourceSet } from './conditionSources.js'
 import { mono, sans, fitText } from './geometry'
 import { download } from './files'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -442,10 +442,14 @@ export function Drawing({
   const selectedStates = new Set(selectedIds)
   const conditions = new Map(nodes.filter((n) => n.kind === 'text' && n.role !== 'note').map((n) => [n.id, n]))
   const activeCondition = selection?.kind === 'text' && conditions.get(selection.id)
+  const scopeDoc = { states: nodes.filter((n) => n.kind !== 'text'), transitions: edges }
+  const activeSources = activeCondition && sourceSet(scopeDoc, activeCondition)
   function showOutgoing(edge) {
     if (selectedStates.has(edge.from)) return true
     const condition = conditions.get(edge.from)
-    return condition && selectedIds.some((id) => id !== edge.to && appliesTo(condition, id))
+    if (!condition || !selectedIds.length) return false
+    const sources = sourceSet(scopeDoc, condition, edge.to)
+    return selectedIds.some((id) => id !== edge.to && includesSource(sources, id))
   }
   return (
     <g fontFamily={sans}>
@@ -588,7 +592,7 @@ export function Drawing({
             n={n}
             tones={tones}
             selected={selectedStates.has(n.id)}
-            inScope={activeCondition && appliesTo(activeCondition, n.id)}
+            inScope={activeCondition && includesSource(activeSources, n.id)}
             source={from === n.id}
             connecting={connecting}
             interactive={interactive}

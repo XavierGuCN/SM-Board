@@ -37,7 +37,7 @@ import { ShapePicker } from './Shape'
 import { NoteForm } from './NoteForm'
 import { AnchorFields } from './AnchorFields'
 import { ConditionFields } from './ConditionFields'
-import { appliesTo } from './conditionSources.js'
+import { includesSource, sourceSet } from './conditionSources.js'
 import { editRemark } from './annotations'
 import { moveState, moveWithKeys, useOrderDrag, moveSignal, useSignalOrder } from './order'
 import { PositionField } from './StateOrder'
@@ -400,10 +400,12 @@ function Outgoing({ doc, item, choose }) {
   const shared = new Map()
   if (item.code) {
     for (const box of doc.texts) {
-      if (box.role !== 'note' && appliesTo(box, item.id)) shared.set(box.id, box.text)
+      if (box.role !== 'note') shared.set(box.id, box)
     }
     for (const edge of doc.transitions) {
-      if (shared.has(edge.from) && edge.to !== item.id) outgoing.push(edge)
+      const box = shared.get(edge.from)
+      if (box && edge.to !== item.id && includesSource(sourceSet(doc, box, edge.to), item.id))
+        outgoing.push(edge)
     }
   }
   if (!outgoing.length) return null
@@ -418,7 +420,7 @@ function Outgoing({ doc, item, choose }) {
       {outgoing.map((edge) => {
         const target = targets.get(edge.to)
         const condition =
-          [shared.get(edge.from) ?? item.text, edge.label].filter(Boolean).join(' · ') || 'Unconditional'
+          [shared.get(edge.from)?.text ?? item.text, edge.label].filter(Boolean).join(' · ') || 'Unconditional'
         const priority = priorities.get(edge.id).label
         return (
           <button

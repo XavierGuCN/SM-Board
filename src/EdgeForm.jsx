@@ -145,11 +145,13 @@ export default function EdgeForm({ doc, item, commit, remove, choose }) {
           >
             Edit sources
             <span className="truncate">
-              {fromText.sourceIds === undefined
-                ? 'All states'
-                : fromText.sourceIds.length
-                  ? fromText.sourceIds.length + ' selected'
-                  : 'No sources'}
+              {fromText.sourceMode === 'following'
+                ? 'All following states'
+                : fromText.sourceIds === undefined
+                  ? 'All states'
+                  : fromText.sourceIds.length
+                    ? fromText.sourceIds.length + ' selected'
+                    : 'No sources'}
             </span>
           </button>
         </section>

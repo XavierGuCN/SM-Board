@@ -4,7 +4,7 @@
 
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
-- **Shared transitions**  Select the source states, press `G` to place a condition, then enter the condition and choose a destination. Click the condition to edit its sources. Consecutive IDs appear as a range like `S2~S5`.
+- **Shared transitions**  Select the source states, press `G` to place a condition, then enter the condition and choose a destination. Check `From all following states` to use every state after the target. The sources update as you add or reorder states.
 - **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram.
 - **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below it move together across columns to preserve spacing.
 

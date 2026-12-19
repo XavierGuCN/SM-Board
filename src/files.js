@@ -296,8 +296,14 @@ export function parseProject(rawString) {
   const texts = items(textItems, 'Text box', (box, field) => {
     check(!stateIds.has(box.id), field + ' uses the same internal ID as a state.')
     const item = textBox(box, field)
-    // Missing means all states, including future ones. An empty selection means none.
-    if (box.sourceIds !== undefined) {
+    // Keep dynamic rules independent of the state order in this snapshot.
+    // Legacy conditions without a rule or a list apply to all states.
+    if (box.sourceMode !== undefined) {
+      check(item.role !== 'note', field + ' cannot have a source mode.')
+      check(box.sourceMode === 'following', field + ' has an invalid source mode.')
+      check(box.sourceIds === undefined, field + ' cannot combine a source mode with fixed source states.')
+      item.sourceMode = box.sourceMode
+    } else if (box.sourceIds !== undefined) {
       check(item.role !== 'note', field + ' cannot have source states.')
       item.sourceIds = references(box.sourceIds, stateIds, field + ' source states')
     }

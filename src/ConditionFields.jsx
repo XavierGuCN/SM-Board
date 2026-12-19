@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Search } from 'lucide-react'
-import { setSources, updateSources } from './conditionSources.js'
+import { followingLabel, setFollowing, setSources, sourceSet, updateSources } from './conditionSources.js'
 import { uid } from './model.js'
 import { changedEdge } from './editing.js'
 import './condition-fields.css'
@@ -8,7 +8,8 @@ import './condition-fields.css'
 export function ConditionFields({ doc, item, commit }) {
   const [query, setQuery] = useState('')
   const { states } = doc
-  const selected = item.sourceIds === undefined ? null : new Set(item.sourceIds)
+  const following = item.sourceMode === 'following'
+  const selected = sourceSet(doc, item)
   const count = selected?.size ?? states.length
   const term = query.trim().toLowerCase()
   const matches = term ? states.filter((s) => (s.code + ' ' + s.name).toLowerCase().includes(term)) : states
@@ -62,20 +63,41 @@ export function ConditionFields({ doc, item, commit }) {
           <span className="count">
             {count}/{states.length}
           </span>
-          <div className="source-actions">
-            <button
-              className="text-btn"
-              type="button"
-              disabled={matchedCount === matches.length}
-              onClick={() => bulk(true)}
-            >
-              {term ? 'Select matches' : 'Select all'}
-            </button>
-            <button className="text-btn" type="button" disabled={!matchedCount} onClick={() => bulk(false)}>
-              {term ? 'Clear matches' : 'Clear'}
-            </button>
-          </div>
+          {!following && (
+            <div className="source-actions">
+              <button
+                className="text-btn"
+                type="button"
+                disabled={matchedCount === matches.length}
+                onClick={() => bulk(true)}
+              >
+                {term ? 'Select matches' : 'Select all'}
+              </button>
+              <button className="text-btn" type="button" disabled={!matchedCount} onClick={() => bulk(false)}>
+                {term ? 'Clear matches' : 'Clear'}
+              </button>
+            </div>
+          )}
         </div>
+        <label className="scope-following">
+          <input
+            type="checkbox"
+            checked={following}
+            onChange={(e) => commit(setFollowing(doc, item, e.target.checked))}
+          />
+          {followingLabel}
+        </label>
+        {following && (
+          <p className="helper following-help" aria-live="polite">
+            {!outgoing.length
+              ? 'Choose a target to activate this rule.'
+              : !count
+                ? 'No states follow the target yet.'
+                : outgoing.length > 1
+                  ? 'Each target uses the states listed after it. Uncheck to use the combined list for every target.'
+                  : 'Automatically includes all states listed after the target.'}
+          </p>
+        )}
         {states.length > 0 && (
           <div className="source-picker">
             {(states.length > 5 || query) && (
@@ -95,6 +117,7 @@ export function ConditionFields({ doc, item, commit }) {
                 <label key={s.id} title={s.code + ' · ' + s.name} className="source-choice">
                   <input
                     type="checkbox"
+                    disabled={following}
                     checked={!selected || selected.has(s.id)}
                     aria-label={s.code + ' ' + s.name}
                     onChange={(e) => commit(updateSources(doc, item, [s.id], e.target.checked))}
@@ -107,7 +130,7 @@ export function ConditionFields({ doc, item, commit }) {
             </div>
           </div>
         )}
-        {count === states.length && (
+        {!following && count === states.length && (
           <label className="scope-future">
             <input
               type="checkbox"
@@ -119,13 +142,15 @@ export function ConditionFields({ doc, item, commit }) {
             Include new states automatically
           </label>
         )}
-        <p className="helper" aria-live="polite">
-          {!states.length
-            ? 'Add a state to choose sources and a target.'
-            : !count
-              ? 'Select a source to activate this condition.'
-              : 'Shift-click a state on the canvas to add or remove it.'}
-        </p>
+        {!following && (
+          <p className="helper" aria-live="polite">
+            {!states.length
+              ? 'Add a state to choose sources and a target.'
+              : !count
+                ? 'Select a source to activate this condition.'
+                : 'Shift-click a state on the canvas to add or remove it.'}
+          </p>
+        )}
       </div>
     </>
   )

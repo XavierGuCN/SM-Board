@@ -29,7 +29,7 @@ import { clamp, makeState, uid } from './model'
 import { graphOf, layoutStates } from './geometry'
 import { recordPositions } from './reflow'
 import { moveText } from './annotations'
-import { appliesTo, updateSources } from './conditionSources.js'
+import { followingLabel, includesSource, sourceSet, updateSources } from './conditionSources.js'
 import { addSuccessor } from './quickAdd.js'
 import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
 import { LayoutGuides } from './LayoutGuides'
@@ -657,7 +657,13 @@ const Canvas = forwardRef(function Canvas(
         doc.texts.find((t) => t.id === selection.id && t.role !== 'note')
       if (condition) {
         const ids = g.moved ? graph.nodes.filter((n) => inRect(g.p, p, n)).map((n) => n.id) : g.chosen
-        if (ids.length) commit(updateSources(doc, condition, ids, !ids.every((id) => appliesTo(condition, id))))
+        if (!ids.length) return
+        if (condition.sourceMode === 'following') {
+          notify('Uncheck “' + followingLabel + '” to edit individual sources.')
+          return
+        }
+        const sources = sourceSet(doc, condition)
+        commit(updateSources(doc, condition, ids, !ids.every((id) => includesSource(sources, id))))
         return
       }
       let next

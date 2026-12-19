@@ -12,6 +12,64 @@ function withSources(sourceIds) {
 
 const roundTrip = (doc) => parseProject(JSON.stringify(doc))
 
+function conditionChanges(a, b) {
+  return diffProjects(a, b)
+    .filter((row) => row.section === 'Global condition')
+    .flatMap((row) => row.fields)
+}
+
+function following() {
+  const doc = structuredClone(fixture)
+  doc.texts[0].sourceMode = 'following'
+  return doc
+}
+
+test('Following rules survive project and history imports without freezing the sources', async () => {
+  const project = following()
+  const snapshot = following()
+  snapshot.states.reverse()
+  const backup = {
+    format: 'StateFlow.history.v1',
+    project,
+    versions: [{ doc: snapshot, name: 'V01', time: 1, starred: false }],
+  }
+  const { next, versions } = await readProjectFile(new Blob([JSON.stringify(backup)]))
+  for (const doc of [roundTrip(project), next, versions[0].doc]) {
+    expect(doc.texts[0].sourceMode).toBe('following')
+    expect(doc.texts[0]).not.toHaveProperty('sourceIds')
+  }
+})
+
+test('Reject unknown source modes, conflicting fixed lists and rules on notes', () => {
+  for (const patch of [
+    { sourceMode: null },
+    { sourceMode: 'unknown' },
+    { sourceIds: [] },
+    { sourceIds: ['n1'] },
+    { role: 'note' },
+  ]) {
+    const doc = following()
+    Object.assign(doc.texts[0], patch)
+    expect(() => roundTrip(doc)).toThrow(/source mode/)
+  }
+})
+
+test('Version diff compares following rules by mode independently of state order', () => {
+  const dynamic = following()
+  const reordered = following()
+  reordered.states.reverse()
+  expect(conditionChanges(dynamic, reordered)).toEqual([])
+  for (const [before, label] of [
+    [fixture, 'All states'],
+    [withSources([]), 'No sources'],
+    [withSources(['n2']), 'S2 STATE_2'],
+  ]) {
+    expect(conditionChanges(before, dynamic)).toEqual([
+      { label: 'Sources', before: label, after: 'From all following states' },
+    ])
+  }
+})
+
 test('条件来源在项目与版本备份中区分全部、指定集合和空集合，兼容无类型的旧条件', async () => {
   const old = structuredClone(fixture)
   delete old.texts[0].role
@@ -39,19 +97,15 @@ test('拒绝格式错误、重复或引用不存在状态的条件来源', () =>
 })
 
 test('版本对比列出来源编号与名称，改名和顺序变更不影响来源集合', () => {
-  const fields = (a, b) =>
-    diffProjects(a, b)
-      .filter((row) => row.section === 'Global condition')
-      .flatMap((row) => row.fields)
   const before = withSources(['n1', 'n3'])
   const after = withSources(['n3', 'n1'])
   after.states.reverse()
   after.states[4].name = 'NEW_NAME'
-  expect(fields(before, after)).toEqual([])
-  expect(fields(fixture, before)).toEqual([
+  expect(conditionChanges(before, after)).toEqual([])
+  expect(conditionChanges(fixture, before)).toEqual([
     { label: 'Sources', before: 'All states', after: 'S1 STATE_1\nS3 STATE_3' },
   ])
-  expect(fields(before, withSources([]))).toEqual([
+  expect(conditionChanges(before, withSources([]))).toEqual([
     { label: 'Sources', before: 'S1 STATE_1\nS3 STATE_3', after: 'No sources' },
   ])
 })

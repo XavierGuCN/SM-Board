@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { transitionPriorities } from './priorities.js'
+import { includesSource, sourceSet } from './conditionSources.js'
 import './transition-table.css'
 
 // Count each ordered pair once, including overlaps between ordinary and global
@@ -21,9 +22,7 @@ function indexEdges(doc) {
   const sources = new Map()
   for (const box of doc.texts) {
     if (box.role === 'note') continue
-    // Legacy conditions apply to all states. An explicit empty set applies to none.
-    const ids = box.sourceIds === undefined ? null : new Set(box.sourceIds)
-    sources.set(box.id, { text: box.text, ids })
+    sources.set(box.id, box)
   }
   const priorities = transitionPriorities(doc)
   let hasGlobal = false
@@ -34,7 +33,7 @@ function indexEdges(doc) {
     const text = [source?.text, edge.label].filter(Boolean).join(' · ')
     const label = priorities.get(edge.id).label + '  ' + (text || 'No condition')
     if (source) {
-      column.rules.push({ ids: source.ids, label })
+      column.rules.push({ ids: sourceSet(doc, source, edge.to), label })
       hasGlobal = true
     } else {
       if (!column.direct.has(edge.from)) column.direct.set(edge.from, [])
@@ -54,7 +53,7 @@ function indexEdges(doc) {
 function conditionsFor({ direct, rules }, from, includeGlobal) {
   const local = direct.get(from)
   if (!includeGlobal || !rules.length) return local
-  const applicable = rules.filter((rule) => !rule.ids || rule.ids.has(from))
+  const applicable = rules.filter((rule) => includesSource(rule.ids, from))
   if (!applicable.length) return local
   return (local || []).concat(applicable.map((rule) => rule.label))
 }

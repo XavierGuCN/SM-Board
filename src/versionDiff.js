@@ -1,4 +1,5 @@
 import { defaultVerticalGap, neutralColor } from './model.js'
+import { followingLabel } from './conditionSources.js'
 import { isAutoCode } from './numbering.js'
 import { transitionPriorities } from './priorities.js'
 import { shapeNames } from './shapes.js'
@@ -183,6 +184,7 @@ function textFields(box, ctx, other, extra) {
       Alignment: extra({ left: 'Left', center: 'Center', right: 'Right' }[box.align ?? 'left'], 'Left'),
       Border: extra({ none: 'None', solid: 'Solid', dashed: 'Dashed' }[box.border ?? 'none'], 'None'),
     })
+  else if (box.sourceMode === 'following') fields.Sources = { key: '*following', text: followingLabel }
   else if (box.sourceIds === undefined) fields.Sources = { key: '*', text: 'All states' }
   else fields.Sources = box.sourceIds.length ? ctx.refs(box.sourceIds) : { key: '', text: 'No sources' }
   return fields

@@ -133,6 +133,24 @@ test('同一目标的全局条件按来源独立生效，空范围不生效，�
   await expect(cell(page, 4, 3)).toHaveText('✓')
 })
 
+test('A shared dynamic condition resolves each target against its own position', async ({ page }) => {
+  const doc = project(5)
+  doc.texts = [{ id: 'g', role: 'global', x: 340, y: 0, text: 'fault', sourceMode: 'following' }]
+  doc.transitions = [
+    { id: 'a', from: 'g', to: 's2', label: '' },
+    { id: 'b', from: 'g', to: 's4', label: '' },
+    { id: 'c', from: 'g', to: 's5', label: '' },
+  ]
+  await open(page, doc)
+  await expect(checkbox(page)).toBeChecked()
+  await expect(dialog(page)).toContainText('4 transitions')
+  await expect(dialog(page).locator('td[data-to=s2]')).toHaveText(['', '—', '✓', '✓', '✓'])
+  await expect(dialog(page).locator('td[data-to=s4]')).toHaveText(['', '', '', '—', '✓'])
+  await expect(dialog(page).locator('td[data-to=s5]')).toHaveText(['', '', '', '', '—'])
+  await checkbox(page).uncheck()
+  await expect(dialog(page)).toContainText('0 transitions')
+})
+
 test('窄屏大表可滚动到末行末列，行列标题固定，返回开头仍显示原始关系', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 680 })
   const doc = project(96)

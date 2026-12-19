@@ -171,9 +171,9 @@ function Shortcuts({ close }) {
           Shift-click them on the canvas. A condition without sources is inactive.
         </p>
         <p>
-          “From S2~S5、S8” means S2 through S5 plus S8. “From following all states” means every state after the
-          target is selected. These labels update as you edit the diagram. To include new states automatically,
-          select all sources and enable that option.
+          “From S2~S5、S8” means S2 through S5 plus S8. Check “From all following states” to include every state
+          after the target in State order. Adding, removing or reordering states updates the selection. Uncheck
+          it to keep the current sources as a fixed selection.
         </p>
         <p>
           Global conditions share one priority order, starting at G1. Marking a state as initial does not add an
