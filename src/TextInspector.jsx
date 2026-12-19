@@ -9,8 +9,6 @@ import {
   Check,
   ChevronDown,
   Code,
-  Eye,
-  FileCode2,
   Highlighter,
   IndentDecrease,
   IndentIncrease,
@@ -344,16 +342,7 @@ function Formats({ editor, compact, advanced, baseSize }) {
   )
 }
 
-export default function TextInspector({
-  editor,
-  advanced,
-  baseSize,
-  markdown,
-  onMarkdown,
-  onDone,
-  onCancel,
-  compact,
-}) {
+export default function TextInspector({ editor, advanced, baseSize, onDone, onCancel, compact }) {
   // A selection move or a change to stored marks need not modify the document.
   const [, refresh] = useReducer((n) => n + 1, 0)
   useEffect(() => {
@@ -385,31 +374,7 @@ export default function TextInspector({
         <Tool title="Cancel" icon={X} action={onCancel} />
       </div>
       <div className="format-body">
-        {markdown
-          ? !compact && (
-              <div className="format-syntax">
-                <h3>Markdown</h3>
-                <code># Heading</code>
-                <code>**Bold**</code>
-                <code>*Italic*</code>
-                <code>~~Strikethrough~~</code>
-                <code>1. Numbered list</code>
-                <code>- Bulleted list</code>
-                <code>&gt; Quote</code>
-                <code>`Code`</code>
-              </div>
-            )
-          : editor && !editor.isDestroyed && <Formats {...{ editor, advanced, baseSize, compact }} />}
-        {advanced && (
-          <Tool
-            title={markdown ? 'Preview' : 'Markdown'}
-            icon={markdown ? Eye : FileCode2}
-            action={onMarkdown}
-            className="format-markdown"
-          >
-            {markdown ? 'Preview' : 'Markdown'}
-          </Tool>
-        )}
+        {editor && !editor.isDestroyed && <Formats {...{ editor, advanced, baseSize, compact }} />}
       </div>
     </aside>
   )

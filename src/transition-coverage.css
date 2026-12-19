@@ -1,0 +1,218 @@
+.sm-dialog.tt-dialog {
+  --tt-column: 46px;
+  --tt-targets: calc(var(--tt-columns) * var(--tt-column));
+  --tt-from: clamp(214px, 396px - var(--tt-targets), 282px);
+  --tt-table: calc(var(--tt-from) + var(--tt-targets));
+  --tt-space: 24px;
+  width: min(95vw, clamp(448px, var(--tt-table) + 2 * var(--tt-space) + 4px, 1120px));
+  --tt-ignored: #ededed;
+  --tt-fill: #e1eee5;
+  --tt-check: #386148;
+  --tt-rule: #cfddd2;
+}
+:root[data-theme='dark'] .tt-dialog {
+  --tt-ignored: #444444;
+  --tt-fill: #36483d;
+  --tt-check: #b7d9bf;
+  --tt-rule: #495c4e;
+}
+.tt-global,
+.tt-legend,
+.tt-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tt-global {
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tt-global input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.tt-dialog .tt-scroll {
+  min-height: 74px;
+  max-height: 900px;
+  width: min(var(--tt-table) + 2px, 100% - 2 * var(--tt-space));
+  margin: 18px auto 14px;
+  border-radius: 7px;
+}
+.tt-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.tt-matrix {
+  width: var(--tt-table);
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: center;
+}
+.tt-matrix th,
+.tt-matrix td {
+  height: var(--tt-height);
+  padding: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.tt-matrix tr > :last-child {
+  border-right: none;
+}
+.tt-matrix tbody tr:last-child > * {
+  border-bottom: none;
+}
+.tt-matrix th {
+  padding: 2px 4px;
+  position: sticky;
+  font: 12px/1.45 var(--code);
+  color: var(--soft);
+  background: var(--raised);
+}
+.tt-matrix th:first-child {
+  text-align: left;
+  width: var(--tt-from);
+  padding-left: 14px;
+  left: 0;
+  z-index: 1;
+}
+.tt-matrix thead th {
+  height: 42px;
+  top: 0;
+  z-index: 2;
+}
+.tt-matrix .tt-corner:first-child {
+  z-index: 3;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0;
+}
+.tt-corner svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: var(--border);
+}
+.tt-corner span {
+  position: absolute;
+  left: 14px;
+  bottom: 4px;
+}
+.tt-corner span:last-child {
+  inset: 4px 14px auto auto;
+}
+.tt-matrix th b {
+  display: block;
+  color: var(--ink);
+  font-size: 12px;
+}
+.tt-matrix th[scope='row'] {
+  white-space: nowrap;
+  padding-right: 12px;
+}
+.tt-matrix th[scope='row'] b,
+.tt-matrix th[scope='row'] span {
+  display: inline-block;
+  vertical-align: middle;
+}
+.tt-matrix th[scope='row'] b {
+  width: var(--tt-column);
+  max-width: 35%;
+  padding-right: 6px;
+}
+.tt-matrix th[scope='row'] span {
+  max-width: calc(100% - var(--tt-column));
+}
+.tt-matrix th[data-active],
+.tt-matrix tbody tr:hover th {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.tt-matrix th[data-active] b,
+.tt-matrix tbody tr:hover th b {
+  color: inherit;
+}
+.tt-matrix td,
+.tt-legend b {
+  font:
+    600 16px/1 system-ui,
+    sans-serif;
+  color: var(--ink);
+}
+.tt-dialog .tt-connected {
+  color: var(--tt-check);
+  background: var(--tt-fill);
+  border-color: var(--tt-rule);
+}
+.tt-dialog .tt-ignored {
+  background: var(--tt-ignored);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.tt-matrix td:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.tt-legend {
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  color: var(--soft);
+  font-size: 12px;
+  padding: 0 var(--tt-space) 18px;
+}
+.tt-legend b {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 17px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 15px;
+}
+@media (max-width: 700px) {
+  .sm-dialog.tt-dialog {
+    --tt-space: 14px;
+  }
+}
+@media (max-width: 485px) {
+  .sm-dialog.tt-dialog {
+    --tt-column: 42px;
+    --tt-from: clamp(124px, 41vw, 174px);
+  }
+  .tt-matrix th:first-child {
+    padding-left: 8px;
+  }
+  .tt-matrix th[scope='row'] {
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+  .tt-matrix th[scope='row'] b {
+    width: 35px;
+  }
+  .tt-matrix th[scope='row'] span {
+    max-width: calc(100% - 35px);
+  }
+  .tt-dialog .sm-header {
+    flex-wrap: wrap;
+  }
+  .tt-global {
+    order: 3;
+    width: 100%;
+    font-size: 12px;
+  }
+  .tt-legend {
+    padding: 0 14px 14px;
+    gap: 8px 10px;
+  }
+  .tt-legend span {
+    gap: 4px;
+  }
+  .tt-legend b {
+    width: 18px;
+    height: 18px;
+  }
+}

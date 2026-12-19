@@ -13,7 +13,7 @@ const names = [
   'README.md',
   'README.en.md',
   'docs/development.md',
-  ...['board', 'signals', 'transitions', 'versions'].flatMap((view) =>
+  ...['board', 'signals', 'transitions', 'coverage', 'versions'].flatMap((view) =>
     ['light', 'dark'].map((theme) => `docs/images/${view}-${theme}.png`),
   ),
   ...folders.flatMap((dir) =>

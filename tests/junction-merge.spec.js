@@ -111,7 +111,7 @@ test('Three arrivals share one arrow into S1 with separate conditions at the sou
 }) => {
   await openMerge(page)
   await checkMerge(page)
-  await click(page, 'Transition table')
+  await click(page, 'Transition coverage')
   await expect(page.locator('td[data-to=s1]')).toHaveText(['—', '✓', '✓', '✓'])
   await page.keyboard.press('Escape')
   await click(page, 'Export')

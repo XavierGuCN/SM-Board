@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Check, FileText, Trash2, X } from 'lucide-react'
 import { clamp } from './model.js'
 import { applyInlineEdit, describeField, inlineTarget } from './inlineText.js'
-import { createEditor, parseMarkdown, renderFormattedNote } from './richEditor.js'
+import { createEditor, renderFormattedNote } from './richEditor.js'
 import TextInspector from './TextInspector'
 import './inline-editor.css'
 
@@ -16,12 +16,12 @@ export function renderNote(item) {
   return item.rich?.note && <NoteContents content={item.rich.note} />
 }
 
-function positionEditor(panel, canvas, info, view, source) {
+function positionEditor(panel, canvas, info, view) {
   const { scope, text } = inlineTarget(canvas, info)
   const rect = canvas.getBoundingClientRect()
   const { width: w, height: h } = rect
   const { comment, point, advanced, item, baseSize } = info
-  const z = comment || source ? 1 : clamp(view.z, Math.min(1, 12 / baseSize), 2)
+  const z = comment ? 1 : clamp(view.z, Math.min(1, 12 / baseSize), 2)
   let x, y, width
   const bounds = (el) => {
     if (!el) return { x: w / 2, y: h / 2, width: 0, height: 0 }
@@ -54,7 +54,6 @@ function positionEditor(panel, canvas, info, view, source) {
       y = (box.width ? box.y + box.height / 2 : (info.point?.y ?? h / 2)) - 14
     }
   }
-  if (source && !comment) width = Math.max(310, width)
   const maxW = (w - 16) / z
   const maxH = Math.max(74, (h - 24) / z)
   const size = Math.min(maxW, width)
@@ -63,7 +62,7 @@ function positionEditor(panel, canvas, info, view, source) {
     minWidth: size + 'px',
     maxWidth: maxW + 'px',
     maxHeight: maxH + 'px',
-    width: comment || advanced || info.kind === 'text' || source ? size + 'px' : 'max-content',
+    width: comment || advanced || info.kind === 'text' ? size + 'px' : 'max-content',
     '--inline-max': Math.min(520, maxH - (comment ? 90 : 12)) + 'px',
   })
   panel.style.left = clamp(x, 8, w - panel.offsetWidth * z - 8) + 'px'
@@ -74,10 +73,7 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
   const info = useMemo(() => describeField(doc, target), [doc, target])
   const panel = useRef(null)
   const body = useRef(null)
-  const source = useRef(null)
-  const original = useRef('')
   const [editor, setEditor] = useState(null)
-  const [markdown, setMarkdown] = useState(false)
   const [error, setError] = useState('')
   const { comment, item, advanced, title, baseSize } = info
 
@@ -97,44 +93,20 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
   }, [info, canvas])
 
   useLayoutEffect(() => {
-    const place = () => positionEditor(panel.current, canvas, info, view, markdown)
+    const place = () => positionEditor(panel.current, canvas, info, view)
     place()
     const observer = new ResizeObserver(place)
     observer.observe(panel.current)
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [canvas, view, info, markdown, editor])
-
-  useLayoutEffect(() => {
-    if (markdown) {
-      source.current.focus()
-      source.current.select()
-    }
-  }, [markdown])
-
-  function content() {
-    if (!markdown || source.current.value === original.current) return editor.getJSON()
-    return parseMarkdown(editor, source.current.value)
-  }
-  function toggleMarkdown() {
-    try {
-      if (markdown) {
-        if (source.current.value !== original.current) editor.commands.setContent(content())
-        editor.commands.focus('all')
-      } else original.current = editor.getMarkdown()
-      setError('')
-      setMarkdown(!markdown)
-    } catch (err) {
-      setError(err.message)
-    }
-  }
+  }, [canvas, view, info, editor])
 
   function done(exportFile = false, clear = false) {
     try {
       const next = applyInlineEdit(
         doc,
         info,
-        clear ? { type: 'doc', content: [{ type: 'paragraph' }] } : content(),
+        clear ? { type: 'doc', content: [{ type: 'paragraph' }] } : editor.getJSON(),
       )
       if (next !== doc) commit(next)
       close()
@@ -178,7 +150,6 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
     'inline-editor',
     comment ? 'comment-editor' : 'field-editor',
     !advanced && info.kind !== 'group' ? 'code-field' : '',
-    markdown ? 'editing-source' : '',
   ].join(' ')
   return (
     <>
@@ -198,20 +169,7 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
             </button>
           </header>
         )}
-        <div
-          className="inline-body formatted-text"
-          hidden={markdown}
-          ref={body}
-          style={{ textAlign: item.align }}
-        />
-        {markdown && (
-          <textarea
-            aria-label="Markdown source"
-            ref={source}
-            spellCheck={false}
-            defaultValue={original.current}
-          />
-        )}
+        <div className="inline-body formatted-text" ref={body} style={{ textAlign: item.align }} />
         {error && (
           <div className="inline-error" role="alert">
             {error}
@@ -243,8 +201,6 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
           advanced={advanced}
           compact={compact}
           baseSize={baseSize}
-          markdown={markdown}
-          onMarkdown={toggleMarkdown}
           onDone={() => done()}
           onCancel={close}
         />,

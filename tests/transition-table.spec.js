@@ -1,171 +1,239 @@
-import { test, expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { blank } from '../src/model.js'
 
-const title = 'Transition table'
-const dialog = (page) => page.getByRole('dialog', { name: title })
-const cell = (page, from, to) => dialog(page).locator(`[data-from="s${from}"] [data-to="s${to}"]`)
-const checkbox = (page) => dialog(page).getByRole('checkbox', { name: 'Include global conditions' })
+test.use({ viewport: { width: 1440, height: 900 } })
 
-function project(size = 3) {
+const button = (scope, name) => scope.getByRole('button', { name, exact: true })
+const table = (page) => page.getByRole('dialog', { name: 'Transition table', exact: true })
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('stateflow.editor.project.v1')))
+const field = (page, kind, id, key) =>
+  table(page).locator(`.td-field[data-kind="${kind}"][data-id="${id}"][data-field="${key}"]`)
+const editor = (page) => table(page).locator('[contenteditable=true]')
+const open = (page) => button(page, 'Transition table').click()
+const close = (page) => button(table(page), 'Close').click()
+
+function project() {
   return {
-    name: '测试画布',
-    initial: 's1',
-    signals: [],
-    states: Array.from({ length: size }, (_, i) => ({
-      id: 's' + (i + 1),
-      code: 'S' + (i + 1),
-      name: 'STATE_' + (i + 1),
+    ...blank('Documentation'),
+    initial: 's2',
+    states: [2, 1, 3].map((n, i) => ({
+      id: 's' + n,
+      code: 'S' + n,
+      name: 'STATE_' + n,
+      note: 'Remark ' + n,
       x: 0,
       y: i * 180,
-      note: '',
       values: {},
     })),
+    texts: [{ id: 'reset', role: 'global', x: 360, y: 0, text: '!rst_n', sourceMode: 'following' }],
     transitions: [
-      { id: 't1', from: 's1', to: 's2', label: 'cond_1' },
-      { id: 't2', from: 's2', to: 's3', label: '' },
-      { id: 't3', from: 's1', to: 's2', label: 'cond_2\n&& cond_3' },
-      { id: 't4', from: 's3', to: 's3', label: 'cond_4' },
+      { id: 'depart', from: 's1', to: 's3', label: 'done' },
+      { id: 'global', from: 'reset', to: 's2', label: 'sync', note: 'Reset everything' },
+      { id: 'start', from: 's2', to: 's1', label: 'valid', note: 'Begin' },
     ],
   }
 }
 
-async function open(page, doc) {
-  if (doc)
-    await page.addInitScript((doc) => {
-      const key = 'stateflow.editor.project.v1'
-      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
-    }, doc)
+async function load(page, doc = project()) {
+  await page.addInitScript((doc) => {
+    const key = 'stateflow.editor.project.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
+  }, doc)
   await page.goto('/')
-  await page.getByRole('button', { name: title, exact: true }).click()
-  await expect(dialog(page)).toBeVisible()
+  await expect(page.locator('.node')).toHaveCount(doc.states.length)
+  await open(page)
+  await expect(table(page)).toBeVisible()
 }
 
-test('状态机转移表显示空画布提示，关闭后可继续编辑', async ({ page }) => {
-  await open(page)
-  await expect(dialog(page)).toContainText('No states yet')
-  await expect(checkbox(page)).toHaveCount(0)
-  await dialog(page).getByRole('button', { name: 'Close' }).click()
-  await expect(dialog(page)).toHaveCount(0)
-  await page.locator('.empty-board button').click()
-  await page.getByRole('button', { name: title, exact: true }).click()
-  await expect(dialog(page).locator('td')).toHaveText(['—'])
-})
+async function typeInto(page, target, text) {
+  await target.click()
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.insertText(text)
+}
 
-test('行是起点，列是终点，只有显式转移显示绿底勾，忽略自环并合并同一对状态的多条转移', async ({ page }) => {
-  const doc = project()
-  doc.states.reverse()
-  await open(page, doc)
-  const table = dialog(page).getByRole('table')
-  await expect(table.locator('thead th b')).toHaveText(['S3', 'S2', 'S1'])
-  await expect(table.locator('tbody th span')).toHaveText(['STATE_3', 'STATE_2', 'STATE_1'])
-  await expect(table.locator('td')).toHaveText(['—', '', '', '✓', '—', '', '', '✓', '—'])
-  await expect(dialog(page)).toContainText('2 transitions')
-  await expect(cell(page, 3, 3)).toHaveCSS('background-color', 'rgb(237, 237, 237)')
-  await expect(cell(page, 1, 1)).toHaveAccessibleName('Self-loop, excluded')
-  await expect(cell(page, 1, 2)).toHaveAttribute('title', /P1.*cond_1\nP2.*cond_2\n&& cond_3/)
-  await expect(cell(page, 2, 1)).toHaveAccessibleName('No transition')
-  await expect(cell(page, 2, 1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(cell(page, 1, 2)).toHaveCSS('background-color', 'rgb(225, 238, 229)')
-  await expect(checkbox(page)).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expect(dialog(page)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Dark theme' }).click()
-  await page.getByRole('button', { name: title, exact: true }).click()
-  await expect(cell(page, 3, 3)).toHaveCSS('background-color', 'rgb(68, 68, 68)')
-  await expect(cell(page, 1, 2)).toHaveCSS('background-color', 'rgb(54, 72, 61)')
-  await expect(cell(page, 1, 3)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-})
-
-test('旧项目默认计入所有来源，保留局部和全局优先级，取消计入不改画布', async ({ page }) => {
-  const doc = project()
-  doc.texts = [{ id: 'g', role: 'global', x: 360, y: 0, text: 'global_1' }]
-  doc.transitions.push({ id: 'gt', from: 'g', to: 's2', label: 'cond_5' })
-  await open(page, doc)
-  const stored = () => page.evaluate(() => localStorage.getItem('stateflow.editor.project.v1'))
-  const before = await stored()
-  await expect(checkbox(page)).toBeChecked()
-  await expect(dialog(page)).toContainText('3 transitions')
-  await expect(dialog(page).locator('td[data-to="s2"]')).toHaveText(['✓', '—', '✓'])
-  await expect(cell(page, 1, 2)).toHaveAttribute(
+test('Global rules precede all states in document order and local rows retain every condition', async ({
+  page,
+}) => {
+  const board = project()
+  board.showNotes = board.showLabels = false
+  board.priorityMode = 'off'
+  board.texts.push(
+    { id: 'pending', role: 'global', x: 360, y: 180, text: 'pending', sourceIds: ['s2'] },
+    { id: 'caption', role: 'note', x: 360, y: 360, text: 'Free caption' },
+  )
+  board.transitions.push(
+    { id: 'retry', from: 's2', to: 's1', label: 'retry' },
+    { id: 'loop', from: 's2', to: 's2', label: '', note: 'Keep waiting' },
+    { id: 'other', from: 'reset', to: 's1', label: 'async', note: 'Local reset' },
+  )
+  await load(page, board)
+  const rows = table(page).locator('.td-transition[data-edge-id]')
+  const states = table(page).locator('.td-state')
+  await expect(states.locator('[data-field=code]')).toHaveText(['S2', 'S1', 'S3'])
+  await expect(states.last()).toContainText('Remark 3')
+  expect(await rows.evaluateAll((list) => list.map((r) => r.dataset.edgeId))).toEqual([
+    'global',
+    'other',
+    'start',
+    'retry',
+    'loop',
+    'depart',
+  ])
+  await expect(rows.first()).toContainText('From all following states')
+  await expect(rows.nth(1)).toContainText('G2')
+  await expect(table(page).locator('.td-transition:not([data-edge-id])')).toContainText('pending')
+  await expect(table(page)).not.toContainText('Free caption')
+  await expect(states.nth(1).locator('.td-applicable button')).toHaveText(['G1'])
+  await expect(states.last().locator('.td-applicable button')).toHaveText(['G1', 'G2'])
+  await expect(states.first().locator('.td-transition')).toHaveCount(3)
+  await expect(states.first()).toContainText('P3')
+  await expect(states.first()).toContainText('Keep waiting')
+  await expect(states.last().locator('.td-transition')).toHaveCount(0)
+  await typeInto(page, field(page, 'text', 'reset', 'text').first(), '!rst_n || fault')
+  await page.keyboard.press('Control+Enter')
+  await expect(rows.nth(1)).toContainText('!rst_n || fault')
+  await typeInto(page, field(page, 'edge', 'global', 'label'), 'gate')
+  await typeInto(page, field(page, 'edge', 'global', 'note'), 'Reset explanation')
+  await page.keyboard.press('Control+Enter')
+  await close(page)
+  await expect(page.locator('[data-text=reset] [data-field=text]')).toHaveText('!rst_n || fault')
+  const doc = await saved(page)
+  expect(doc.transitions[1]).toMatchObject({ label: 'gate', note: 'Reset explanation' })
+  expect(doc.transitions.at(-1)).toMatchObject({ label: 'async', note: 'Local reset' })
+  expect(doc.texts[0].sourceMode).toBe('following')
+  await button(page, 'Transition coverage').click()
+  await expect(page.locator('[data-from=s3] [data-to=s2]')).toHaveAttribute(
     'title',
-    /P1.*cond_1[\s\S]*P2.*cond_2[\s\S]*G1.*global_1.*cond_5/,
+    /G1.*!rst_n \|\| fault.*gate/,
   )
-  await expect(cell(page, 3, 1)).toHaveText('')
-  await checkbox(page).uncheck()
-  await expect(cell(page, 1, 2)).toHaveText('✓')
-  await expect(cell(page, 3, 2)).toHaveText('')
-  await expect(dialog(page)).toContainText('2 transitions')
-  expect(await stored()).toEqual(before)
+})
+
+test('State and transition edits use the same rich notes and conditions as the diagram', async ({ page }) => {
+  await load(page)
+  await typeInto(page, field(page, 'state', 's2', 'name'), 'WAIT')
+  await typeInto(page, field(page, 'state', 's2', 'note'), '等待使能')
+  await page.keyboard.press('Control+a')
+  await button(table(page), 'Bold').click()
+  await button(table(page), 'Done').click()
+  await typeInto(page, field(page, 'edge', 'start', 'label'), "enable == 1'b1")
+  await typeInto(page, field(page, 'edge', 'start', 'note'), 'Proceed')
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('on rising edge')
+  await page.keyboard.press('Control+Enter')
+  await close(page)
+  await expect(page.locator('[data-state=s2] .state-name')).toHaveText('WAIT')
+  await expect(page.locator('[data-edge=start] .edge-condition')).toHaveText("enable == 1'b1")
+  await page.locator('[data-comment-state=s2]').hover()
+  await expect(page.getByRole('tooltip').locator('strong')).toHaveText('等待使能')
+  await page.locator('[data-comment-edge=start]').hover()
+  await expect(page.getByRole('tooltip')).toContainText('on rising edge')
+  await page.locator('[data-comment-edge=start]').click()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.insertText('After clock')
+  await button(page, 'Save note').click()
+  await page.locator('[data-edge=start] .edge-condition').dblclick()
+  await expect(page.locator('.inline-editor [contenteditable=true]')).toBeFocused()
+  await page.keyboard.insertText('enabled')
+  await page.keyboard.press('Control+Enter')
+  await page.reload()
+  await open(page)
+  await expect(field(page, 'state', 's2', 'note').locator('strong')).toHaveText('等待使能')
+  await expect(field(page, 'edge', 'start', 'note')).toHaveText('After clock')
+  await expect(field(page, 'edge', 'start', 'label')).toHaveText('enabled')
+})
+
+test('Anchored state notes update together and can be undone in one step', async ({ page }) => {
+  const board = project()
+  const anchor = { id: 's1', ax: 1, ay: 0, dx: 150, dy: 0 }
+  board.texts.push({ id: 'external', role: 'note', noteFor: 's1', x: 340, y: 180, text: 'Remark 1', anchor })
+  await load(page, board)
+  await typeInto(page, field(page, 'state', 's1', 'note'), 'Revised note')
+  await page.keyboard.press('Control+Enter')
+  await close(page)
+  const note = page.locator('svg [data-text=external]')
+  await expect(note).toContainText('Revised note')
+  expect((await saved(page)).texts[1]).toMatchObject({ text: 'Revised note', anchor })
+  await button(page, 'Undo').click()
+  await expect(note).toContainText('Remark 1')
+  await note.locator('[data-field=text]').dblclick()
+  await expect(page.locator('.inline-editor [contenteditable=true]')).toBeFocused()
+  await page.keyboard.insertText('Changed on canvas')
+  await page.keyboard.press('Control+Enter')
+  await open(page)
+  await expect(field(page, 'state', 's1', 'note')).toHaveText('Changed on canvas')
+})
+
+test('Invalid state IDs are not applied, Escape cancels one field and valid changes persist', async ({
+  page,
+}) => {
+  await load(page)
+  const code = field(page, 'state', 's2', 'code')
+  await typeInto(page, code, 'S1')
+  await page.keyboard.press('Enter')
+  await expect(table(page)).toContainText('already in use')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: title, exact: true }).click()
-  await expect(checkbox(page)).toBeChecked()
-  await expect(cell(page, 3, 2)).toHaveText('✓')
+  await expect(editor(page)).toHaveCount(0)
+  await expect(code).toHaveText('S2')
+  await typeInto(page, code, 'IDLE')
+  await page.keyboard.press('Enter')
+  await close(page)
+  await expect(page.locator('[data-state=s2] .state-code')).toHaveText('IDLE')
+  expect((await saved(page)).states[0].manualCode).toBe(true)
 })
 
-test('同一目标的全局条件按来源独立生效，空范围不生效，状态顺序和自环不影响结果', async ({ page }) => {
-  const doc = project(5)
-  doc.states.reverse()
-  doc.texts = [
-    { id: 'a', role: 'global', x: 360, y: 0, text: 'first', sourceIds: ['s1', 's2', 's3'] },
-    { id: 'b', role: 'global', x: 360, y: 180, text: 'second', sourceIds: ['s3', 's4'] },
-    { id: 'c', role: 'global', x: 360, y: 360, text: 'unused', sourceIds: [] },
-  ]
-  doc.transitions.push(
-    { id: 'ga', from: 'a', to: 's2', label: '' },
-    { id: 'gb', from: 'b', to: 's2', label: '' },
-    { id: 'gc', from: 'c', to: 's5', label: '' },
-    { id: 'gd', from: 'b', to: 's3', label: 'extra' },
-  )
-  await open(page, doc)
-  await expect(checkbox(page)).toBeChecked()
-  await expect(dialog(page)).toContainText('5 transitions')
-  await expect(dialog(page).locator('td[data-to="s2"]')).toHaveText(['', '✓', '✓', '—', '✓'])
-  await expect(dialog(page).locator('td[data-to="s5"]')).toHaveText(['—', '', '', '', ''])
-  await expect(cell(page, 1, 2)).toHaveAttribute('title', /P1.*cond_1[\s\S]*G1.*first$/)
-  await expect(cell(page, 3, 2)).toHaveAccessibleName(/G1.*first.*G2.*second/)
-  await expect(cell(page, 4, 2)).not.toHaveAccessibleName(/G1/)
-  await expect(cell(page, 4, 3)).toHaveAttribute('title', /G4.*second.*extra/)
-  await expect(cell(page, 3, 3)).toHaveText('—')
-  await checkbox(page).uncheck()
-  await expect(cell(page, 4, 3)).toHaveText('')
-  await expect(cell(page, 1, 2)).toHaveText('✓')
-  await expect(cell(page, 1, 2)).not.toHaveAccessibleName(/G1/)
-  await checkbox(page).check()
-  await expect(cell(page, 4, 3)).toHaveText('✓')
+test('Search matches notes, target links reveal hidden states and editing can change a match', async ({
+  page,
+}) => {
+  await load(page)
+  const search = table(page).getByRole('searchbox', { name: 'Search transition table' })
+  const states = table(page).locator('.td-state')
+  await search.fill('begin')
+  await expect(states).toHaveCount(1)
+  await expect(states).toHaveAttribute('data-state-id', 's2')
+  await button(states, 'Go to S1 · STATE_1').click()
+  await expect(search).toHaveValue('')
+  await expect(states.nth(1)).toBeInViewport()
+
+  // Saving the first edit makes its entire section stop matching the query.
+  // The next field still has to exist when the editor moves to it.
+  await search.fill('begin')
+  await typeInto(page, field(page, 'edge', 'start', 'note'), 'Proceed')
+  await typeInto(page, field(page, 'edge', 'start', 'label'), 'run')
+  await close(page)
+  expect((await saved(page)).transitions[2]).toMatchObject({ label: 'run', note: 'Proceed' })
 })
 
-test('A shared dynamic condition resolves each target against its own position', async ({ page }) => {
-  const doc = project(5)
-  doc.texts = [{ id: 'g', role: 'global', x: 340, y: 0, text: 'fault', sourceMode: 'following' }]
-  doc.transitions = [
-    { id: 'a', from: 'g', to: 's2', label: '' },
-    { id: 'b', from: 'g', to: 's4', label: '' },
-    { id: 'c', from: 'g', to: 's5', label: '' },
-  ]
-  await open(page, doc)
-  await expect(checkbox(page)).toBeChecked()
-  await expect(dialog(page)).toContainText('4 transitions')
-  await expect(dialog(page).locator('td[data-to=s2]')).toHaveText(['', '—', '✓', '✓', '✓'])
-  await expect(dialog(page).locator('td[data-to=s4]')).toHaveText(['', '', '', '—', '✓'])
-  await expect(dialog(page).locator('td[data-to=s5]')).toHaveText(['', '', '', '', '—'])
-  await checkbox(page).uncheck()
-  await expect(dialog(page)).toContainText('0 transitions')
+test('Print includes the whole project and the current field even when the table is filtered', async ({
+  page,
+}) => {
+  await load(page)
+  await table(page).getByRole('searchbox').fill('Remark 2')
+  await expect(table(page).locator('.td-state')).toHaveCount(1)
+  await typeInto(page, field(page, 'state', 's2', 'note'), 'Print me')
+  // Simulate the native print dialog lifecycle without opening a system window.
+  await page.evaluate(() => {
+    window.print = () => window.dispatchEvent(new Event('beforeprint'))
+  })
+  await button(table(page), 'Print').click()
+  await page.emulateMedia({ media: 'print' })
+  const copy = page.locator('.td-print')
+  await expect(copy).toBeVisible()
+  await expect(copy.locator('.td-state')).toHaveCount(3)
+  await expect(copy.locator('.td-transition')).toHaveCount(3)
+  await expect(copy).toContainText('Print me')
+  await expect(copy).toContainText('Reset everything')
+  await expect(copy).not.toContainText('Add transition note')
+  await page.emulateMedia({ media: 'screen' })
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+  await expect(copy).toHaveCount(0)
+  await expect(table(page)).toBeVisible()
 })
 
-test('窄屏大表可滚动到末行末列，行列标题固定，返回开头仍显示原始关系', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 680 })
-  const doc = project(96)
-  doc.transitions.push({ id: 't5', from: 's96', to: 's96', label: 'last' })
-  await open(page, doc)
-  const scroll = dialog(page).locator('.tt-scroll')
-  const corner = dialog(page).locator('thead th').first()
-  const before = await corner.boundingBox()
-  await scroll.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight))
-  await expect(cell(page, 96, 96)).toBeInViewport()
-  await expect(cell(page, 96, 96)).toHaveText('—')
-  await expect(dialog(page).locator('tbody th').last()).toBeInViewport()
-  await expect(dialog(page).locator('thead th').last()).toBeInViewport()
-  expect(await corner.boundingBox()).toEqual(before)
-  await scroll.evaluate((el) => el.scrollTo(0, 0))
-  await expect(cell(page, 1, 2)).toBeInViewport()
-  await expect(cell(page, 1, 2)).toHaveText('✓')
+test('Empty projects open without creating states or transitions', async ({ page }) => {
+  await load(page, blank())
+  await expect(table(page).locator('.td-state,.td-transition')).toHaveCount(0)
+  await close(page)
+  await expect(page.locator('.empty-board')).toBeVisible()
+  expect(await saved(page)).toMatchObject({ states: [], transitions: [], texts: [] })
 })

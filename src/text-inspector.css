@@ -168,21 +168,11 @@
   outline: 1px solid var(--ink);
   outline-offset: 2px;
 }
-.format-colors > .format-clear,
-.format-markdown {
+.format-colors > .format-clear {
   width: 100%;
   margin-top: 12px;
   border: 1px solid var(--border);
 }
-.format-syntax {
-  display: grid;
-  gap: 7px;
-  color: var(--soft);
-}
-.format-syntax code {
-  font-family: var(--code);
-}
-
 /* A scrolling toolbar leaves the canvas and its active text visible on narrow screens. */
 .main:has(> .text-inspector.is-compact) {
   flex-direction: column;
@@ -241,8 +231,4 @@
   box-sizing: content-box;
   border-bottom: 3px solid;
   padding-bottom: 2px;
-}
-.is-compact .format-markdown {
-  width: auto;
-  padding-inline: 8px;
 }

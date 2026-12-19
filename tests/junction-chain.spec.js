@@ -189,7 +189,7 @@ test('Drawing from the second dot to S5 extends the chain through S4 and preserv
   await page.locator('[data-edge]').filter({ hasText: 'P4' }).locator('.edge-priority').click()
   await page.getByLabel('Transition condition', { exact: true }).fill('to_S5')
   await checkChain(page, [2, 3, 4, 5])
-  await click(page, 'Transition table')
+  await click(page, 'Transition coverage')
   await expect(page.locator('tr[data-from=s1] td')).toHaveText(['—', '✓', '✓', '✓', '✓'])
   await expect(page.locator('td[data-to=s5]')).toHaveText(['✓', '', '', '', '—'])
 })

@@ -16,8 +16,6 @@
 }
 .field-editor {
   padding: 4px 5px;
-}
-.field-editor:not(.editing-source) {
   color: var(--field-color, var(--ink));
   background: transparent;
   box-shadow: none;
@@ -106,19 +104,6 @@
   font-size: 0.75em;
   line-height: 0;
 }
-.inline-editor textarea {
-  width: 100%;
-  min-height: 100px;
-  height: min(var(--inline-max), 220px);
-  display: block;
-  padding: 6px;
-  border: 0;
-  resize: vertical;
-  border-radius: 4px;
-  outline: 0;
-  font: 13px/1.55 var(--code);
-  background: var(--input);
-}
 .inline-error {
   background: var(--panel);
   font:
@@ -161,14 +146,13 @@
 .comment-editor footer {
   margin-top: 10px;
 }
-.comment-editor .inline-body,
-.comment-editor textarea {
+.comment-editor .inline-body {
   padding: 9px 10px;
   background: var(--input);
   border: 1px solid var(--border);
   border-radius: 6px;
 }
-.comment-editor :is(.inline-body, textarea):focus-within {
+.comment-editor .inline-body:focus-within {
   border-color: var(--focus);
 }
 .comment-editor .tiptap {

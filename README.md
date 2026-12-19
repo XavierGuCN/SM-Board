@@ -25,13 +25,24 @@
   <img src="docs/images/signals-light.png" alt="输出信号表按列显示信号，按行显示各状态的输出值" width="100%">
 </picture>
 
-## 状态机转移表
+## 状态转移表
 
-行是起点，列是终点。绿底 ✓ 表示有转移，空白表示没有。灰底 — 表示忽略自环。默认计入全局条件，按各条件选定的来源标记转移。
+顶部列出全局条件及其适用范围，下方按状态列出状态备注和每条跳转的条件、目标与备注。点击目标编号可跳到对应状态，点击 `G1` 等标记可回看全局条件。
+
+状态编号、名称、条件和备注都可直接编辑，表格与画布双向同步。支持富文本备注、全文搜索和整表打印，也可通过打印对话框保存为 PDF。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/transitions-dark.png">
-  <img src="docs/images/transitions-light.png" alt="状态机转移表用低饱和度绿底对勾标明有转移关系的状态对" width="100%">
+  <img src="docs/images/transitions-light.png" alt="状态转移表集中展示全局条件、状态备注和每条跳转的说明" width="100%">
+</picture>
+
+## 转移覆盖矩阵
+
+按行查起点，按列查终点。绿底 ✓ 表示有转移，悬停可查看条件。空白表示没有转移，灰底 — 表示忽略自环。默认计入全局条件，仅标记其适用的来源状态。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.png">
+  <img src="docs/images/coverage-light.png" alt="转移覆盖矩阵左侧列出来源状态编号和名称，顶部列出目标状态编号" width="100%">
 </picture>
 
 ## 版本对比

@@ -1,14 +1,11 @@
 import { Editor, Extension, getSchema } from '@tiptap/core'
-import { Transform } from '@tiptap/pm/transform'
 import { DOMSerializer } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyleKit } from '@tiptap/extension-text-style'
 import TextAlign from '@tiptap/extension-text-align'
 import Superscript from '@tiptap/extension-superscript'
 import Subscript from '@tiptap/extension-subscript'
-import { Markdown } from '@tiptap/markdown'
 import { plainDocument } from './inlineText.js'
-import { validateRich } from './richData.js'
 
 function changeIndent(delta) {
   return () =>
@@ -88,75 +85,14 @@ export function renderFormattedNote(element, doc) {
   element.replaceChildren(DOMSerializer.fromSchema(schema).serializeFragment(node.content))
 }
 
-// Markdown does not encode font, color, alignment or scripts. Preserve
-// these on unchanged text even if the surrounding Markdown was edited.
-function retainPresentation(previous, next) {
-  function blocks(doc) {
-    const rows = []
-    doc.descendants((node, pos) => {
-      if (node.isTextblock) rows.push({ node, pos, text: node.textBetween(0, node.content.size, '', '\n') })
-    })
-    return rows
-  }
-  const before = blocks(previous)
-  const after = blocks(next)
-  const tr = new Transform(next)
-  const byText = new Map(before.map((row) => [row.text, row]))
-  after.forEach(({ node, pos, text }, i) => {
-    if (node.type.name === 'codeBlock') return
-    const old = before[i]?.text === text ? before[i] : (byText.get(text) ?? before[i])
-    if (!old || old.node.type.name === 'codeBlock') return
-    let first = 0,
-      end = old.text.length,
-      tail = text.length
-    while (first < end && old.text[first] === text[first]) first++
-    while (end > first && tail > first && old.text[end - 1] === text[tail - 1]) {
-      end--
-      tail--
-    }
-    if (!first && end === old.text.length) return
-    const { indent, textAlign } = old.node.attrs
-    if (indent || textAlign) tr.setNodeMarkup(pos, null, { ...node.attrs, indent, textAlign })
-    old.node.forEach((part, offset) => {
-      for (const mark of part.marks) {
-        if (!['textStyle', 'superscript', 'subscript'].includes(mark.type.name)) continue
-        const start = offset < first ? offset : Math.max(offset, end) + tail - end
-        const finish = offset + part.nodeSize
-        const stop = finish > end ? finish + tail - end : Math.min(finish, first)
-        if (stop > start) tr.addMark(pos + 1 + start, pos + 1 + stop, mark)
-      }
-    })
-  })
-  return tr.doc.toJSON()
-}
-
-export function parseMarkdown(editor, source) {
-  if (!source.trim()) return plainDocument('')
-  if (source.length > 131072) throw Error('Markdown source is too long.')
-  const data = editor.markdown.parse(source)
-  if (!data.content.length) return plainDocument(source)
-  // Normalize optional markdown attributes before inserting into the editor.
-  function normalize(node) {
-    if (node.type === 'heading' && node.attrs?.level > 3) node.attrs.level = 3
-    if (node.type === 'codeBlock' && node.attrs?.language) {
-      const lang = node.attrs.language.split(/\s/)[0]
-      node.attrs.language = /^[\w.+#-]{1,64}$/.test(lang) ? lang : null
-    }
-    if (node.marks?.some((m) => m.type === 'code')) node.marks = [{ type: 'code' }]
-    node.content?.forEach(normalize)
-  }
-  normalize(data)
-  const next = editor.schema.nodeFromJSON(validateRich(data, 'Markdown'))
-  return retainPresentation(editor.state.doc, next)
-}
-
 export function createEditor(element, info) {
   const { rich, value, advanced: full, single, title } = info
   const editor = new Editor({
     element,
-    extensions: full ? [...advanced, Markdown.configure({ markedOptions: { breaks: true } })] : basic,
+    extensions: full ? advanced : basic,
     content: rich ?? plainDocument(value),
-    enableInputRules: full,
+    // Keep operators and punctuation literal, including in notes.
+    enableInputRules: false,
     enablePasteRules: false,
     editorProps: {
       attributes: {
@@ -197,21 +133,6 @@ export function createEditor(element, info) {
       handleDrop: () => true,
     },
   })
-  if (full) {
-    // Markdown supports inline HTML by default. Keep raw tags literal here,
-    // including those copied out of HDL and technical documentation.
-    editor.markdown.instance.use({
-      tokenizer: {
-        html: () => undefined,
-        tag: () => undefined,
-        link: () => undefined,
-        reflink: () => undefined,
-        def: () => undefined,
-        hr: () => undefined,
-        table: () => undefined,
-      },
-    })
-  }
   if (single) editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 })
   else editor.commands.selectAll()
   editor.view.focus()

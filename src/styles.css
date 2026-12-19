@@ -1218,9 +1218,6 @@ kbd {
   .brand {
     font-size: 19px;
   }
-  .top .manage {
-    padding-inline: 12px;
-  }
   .toolbar {
     gap: 2px;
   }
@@ -1238,12 +1235,12 @@ kbd {
     padding-inline: 0;
   }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1235px) {
   .save-status {
     display: none;
   }
 }
-@media (max-width: 960px) {
+@media (max-width: 1090px) {
   .brand span,
   .top .brand-split {
     display: none;
@@ -1280,7 +1277,23 @@ kbd {
     right: 0;
   }
 }
-@media (max-width: 835px) {
+/* Keep the project name and all three diagram views reachable. */
+@media (min-width: 891px) and (max-width: 1350px) {
+  .top .manage {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+}
+@media (min-width: 891px) and (max-width: 1090px) {
+  .top .manage {
+    padding-inline: 9px;
+    font-size: 12.5px;
+  }
+  .top .manage svg {
+    display: none;
+  }
+}
+@media (max-width: 890px) {
   .top .manage {
     width: 34px;
     padding: 0;
@@ -1450,7 +1463,7 @@ kbd {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-@media (max-width: 1150px) {
+@media (max-width: 1350px) {
   .themes button span {
     display: none;
   }
@@ -1478,10 +1491,25 @@ kbd {
     height: 17px;
   }
 }
+@media (max-width: 440px) {
+  .top {
+    gap: 3px;
+    padding-inline: 7px;
+  }
+  .top .manage,
+  .top .export {
+    width: 31px;
+    min-width: 27px;
+  }
+}
+@media (max-width: 373px) {
+  .top .brand {
+    display: none;
+  }
+}
 @media (max-width: 355px) {
   .top {
     gap: 2px;
-    padding-inline: 7px;
   }
   .history .square-btn {
     width: 26px;

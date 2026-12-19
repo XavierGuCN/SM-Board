@@ -65,9 +65,7 @@ test('Formatting a substring preserves the selection, plain state name, undo and
   expect((await saved(page)).states[0].rich?.name).toBeUndefined()
 })
 
-test('Condition expressions retain literal Markdown characters through formatting and cancel', async ({
-  page,
-}) => {
+test('Condition expressions retain literal operators through formatting and cancel', async ({ page }) => {
   const condition = page.locator('[data-edge=e0] .edge-condition')
   const expression = 'a ** b && **valid**'
   await condition.dblclick()
@@ -114,12 +112,52 @@ test('Text boxes support styled runs, paragraph settings, indentation and lists'
   await expect(caption(page).locator('tspan[text-anchor=end]')).toHaveText('1.')
 })
 
-test('Markdown preview and saved SVG show headings, lists, emphasis and literal code', async ({ page }) => {
+test('Text boxes and notes retain punctuation without automatic formatting', async ({ page }) => {
+  const literal = '# Waiting **en** ~~~ `valid`'
+  for (const target of [caption(page), page.locator('[data-comment-state=n0]')]) {
+    if (await target.getAttribute('data-field')) await target.dblclick()
+    else await target.click()
+    await expect(editor(page)).toBeFocused()
+    await expect(button(panel(page), 'Markdown')).toHaveCount(0)
+    await page.keyboard.type(literal)
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('- **ready**')
+    await expect(editor(page).locator('p')).toHaveText([literal, '- **ready**'])
+    await expect(editor(page).locator('h1,ul,strong,code')).toHaveCount(0)
+    await tool(page, 'Done')
+  }
+  await page.reload()
+  const doc = await saved(page)
+  expect(doc.texts[0].text).toBe(literal + '\n- **ready**')
+  expect(doc.states[0].note).toBe(doc.texts[0].text)
+  expect(doc.texts[0].rich).toBeUndefined()
+  expect(doc.states[0].rich).toBeUndefined()
+})
+
+test('Previously formatted headings, lists and code stay editable and export to SVG', async ({ page }) => {
+  // Legacy projects already store formatted text as a validated document tree.
+  const doc = await saved(page)
+  const text = (text, mark) => ({ type: 'text', text, ...(mark && { marks: [{ type: mark }] }) })
+  const item = (leaf) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [leaf] }] })
+  doc.texts[0].text = 'Protocol\nReady\nvalid\nq <= d;'
+  doc.texts[0].rich = {
+    text: {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [text('Protocol')] },
+        { type: 'bulletList', content: [item(text('Ready', 'bold')), item(text('valid', 'code'))] },
+        { type: 'codeBlock', attrs: { language: 'verilog' }, content: [text('q <= d;')] },
+      ],
+    },
+  }
+  await page.evaluate(
+    (project) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(project)),
+    doc,
+  )
+  await page.reload()
   await caption(page).dblclick()
-  await tool(page, 'Markdown')
-  const source = page.getByLabel('Markdown source')
-  await source.fill('## Protocol\n\n- **Ready**\n- `valid`\n\n```verilog\nq <= d;\n```')
-  await tool(page, 'Preview')
+  await editor(page).locator('h1').click()
+  await panel(page).getByLabel('Paragraph style').selectOption('h2')
   await expect(editor(page).locator('h2')).toHaveText('Protocol')
   await expect(editor(page).locator('li strong')).toHaveText('Ready')
   await expect(editor(page).locator('li code')).toHaveText('valid')
@@ -158,18 +196,22 @@ test('Double-click selects just the text without adding a frame or shifting a co
   await expect(button(page, 'Show sidebar')).toBeVisible()
 })
 
-test('Hover note keeps text styling when editing Markdown and remains editable after reload', async ({
-  page,
-}) => {
+test('Hover notes preserve styled text, lists and inline code after reload', async ({ page }) => {
   await page.locator('[data-edge=e0] .edge-label').hover()
   await button(page, 'Add transition note').click()
   await page.keyboard.insertText('Ready')
   await page.keyboard.press('Control+a')
   await tool(page, 'Text color palette')
   await tool(page, 'Text color #4371c7')
-  await tool(page, 'Markdown')
-  await page.getByLabel('Markdown source').fill('Ready\n\n- **Wait**\n- `en`')
-  await tool(page, 'Preview')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await tool(page, 'Clear formatting')
+  await tool(page, 'Bulleted list')
+  await tool(page, 'Bold')
+  await page.keyboard.insertText('Wait')
+  await page.keyboard.press('Enter')
+  await tool(page, 'Inline code')
+  await page.keyboard.insertText('en')
   await button(page, 'Save note').click()
   await page.reload()
   const pin = page.locator('[data-comment-edge=e0]')

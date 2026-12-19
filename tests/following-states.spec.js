@@ -34,7 +34,7 @@ test('From all following states tracks list order and new states until the selec
     .getByRole('group', { name: 'Source states' })
     .getByRole('checkbox', { name: 'From all following states', exact: true })
   async function expectSources(ids) {
-    await click('Transition table')
+    await click('Transition coverage')
     const rows = page.locator('dialog tr[data-from]:has([data-to=b].tt-connected)')
     await expect(rows).toHaveCount(ids.length)
     expect(await rows.evaluateAll((list) => list.map((row) => row.dataset.from))).toEqual(ids)

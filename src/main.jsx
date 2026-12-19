@@ -6,6 +6,7 @@ import {
   Save,
   Table2,
   Grid3X3,
+  ListTree,
   Undo2,
   Redo2,
   CheckCheck,
@@ -28,6 +29,7 @@ import Canvas from './Canvas'
 import Sidebar from './Sidebar'
 import SignalManager from './SignalManager'
 import TransitionTable from './TransitionTable'
+import TransitionCoverage from './TransitionCoverage'
 import VersionHistory, { VersionAction } from './VersionHistory'
 import VersionBar from './VersionBar'
 import { useVersionTabs } from './useVersionTabs'
@@ -213,8 +215,14 @@ function Shortcuts({ close }) {
         </p>
         <h3>Transition table</h3>
         <p>
+          Review global rules first, then each state and its outgoing transitions. Click a name, ID, condition
+          or note to edit it. Changes apply to the diagram when you leave the field or choose Done. Click a
+          target ID to find that state. Print the complete table to paper or PDF.
+        </p>
+        <h3>Transition coverage</h3>
+        <p>
           Read across each source row to find its targets. A green check marks a transition. A blank cell means
-          there is none. Gray dashes exclude self-loops. The table includes global conditions by default, only
+          there is none. Gray dashes exclude self-loops. Coverage includes global conditions by default, only
           for their selected sources.
         </p>
         <h3>Output signals</h3>
@@ -254,10 +262,10 @@ function Shortcuts({ close }) {
           to read or click the icon to edit. Show notes controls both state and transition notes.
         </p>
         <p>
-          Text boxes and notes also support Markdown. Use Markdown to edit the source, then Preview to return to
-          formatted text. For text you want to keep visible, use a text box or anchor a state note outside its
-          state. Text boxes and global conditions follow the nearest state by default. Drag to adjust the
-          offset, change the anchor in the sidebar or switch to free placement.
+          Use the Text panel to format a note with headings, lists or code. For text you want to keep visible,
+          use a text box or anchor a state note outside its state. Text boxes and global conditions follow the
+          nearest state by default. Drag to adjust the offset, change the anchor in the sidebar or switch to
+          free placement.
         </p>
         <h3>Versions and backups</h3>
         <p>
@@ -831,8 +839,17 @@ function App({ initial }) {
           title="Transition table"
           onClick={() => popup('transitions')}
         >
-          <Grid3X3 size={16} />
+          <ListTree size={16} />
           <span>Transition table</span>
+        </button>
+        <button
+          className="outline-btn manage coverage-action"
+          aria-label="Transition coverage"
+          title="Transition coverage"
+          onClick={() => popup('coverage')}
+        >
+          <Grid3X3 size={16} />
+          <span>Transition coverage</span>
         </button>
         <button
           className="outline-btn manage"
@@ -923,7 +940,10 @@ function App({ initial }) {
           }}
         />
       )}
-      {modal?.type === 'transitions' && <TransitionTable doc={doc} close={close} />}
+      {modal?.type === 'transitions' && (
+        <TransitionTable doc={doc} commit={commit} close={close} compact={compact} />
+      )}
+      {modal?.type === 'coverage' && <TransitionCoverage doc={doc} close={close} />}
       {modal?.type === 'signals' && (
         <SignalManager
           doc={doc}

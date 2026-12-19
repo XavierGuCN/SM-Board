@@ -131,7 +131,7 @@ test('A shared source has one stem and two independent conditions, including aft
   await field.fill('100')
   await field.press('Enter')
   await checkFork(page, 100)
-  await click(page, 'Transition table')
+  await click(page, 'Transition coverage')
   await expect(page.locator('dialog tbody td')).toHaveText(['—', '✓', '✓', '', '—', '', '', '', '—'])
   await page.keyboard.press('Escape')
   await click(page, 'Export')
@@ -327,7 +327,7 @@ test('Dragging a manually positioned junction onto S4 extends S1 with P3 in one 
     }),
   )
   expect(starts).toEqual([joint, joint, joint])
-  await click(page, 'Transition table')
+  await click(page, 'Transition coverage')
   await expect(page.locator('tr[data-from=s1] td')).toHaveText(['—', '✓', '✓', '✓'])
   await expect(page.locator('td[data-to=s4]')).toHaveText(['✓', '', '', '—'])
 })

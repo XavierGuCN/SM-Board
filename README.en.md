@@ -25,13 +25,24 @@ Signals appear in columns and states in rows by default. Swap the axes, filter s
   <img src="docs/images/signals-light.png" alt="The output matrix shows one row per state and one column per signal" width="100%">
 </picture>
 
-## State transition matrix
+## Transition table
 
-Rows are source states and columns are destinations. Green checks mark transitions. Blank cells mean no transition. Gray dashes exclude self-loops. The matrix includes global conditions by default, marking only their selected source states.
+Global conditions appear first, followed by each state’s notes and outgoing transitions. Click a destination ID to jump to that state, or a label such as `G1` to review the global condition.
+
+Edit state IDs, names, conditions, and rich-text notes in place. Changes sync both ways between the table and the diagram. Search for specific entries, print the full table, or save it as a PDF.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/transitions-dark.png">
-  <img src="docs/images/transitions-light.png" alt="Muted green cells with check marks indicate transitions between states" width="100%">
+  <img src="docs/images/transitions-light.png" alt="Global conditions followed by state notes and descriptions of outgoing transitions" width="100%">
+</picture>
+
+## Transition coverage
+
+Rows show sources and columns show destinations. Hover over a green check to see the transition conditions. Blank cells mean no transition. Gray dashes exclude self-loops. The matrix includes global conditions by default for their selected sources.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.png">
+  <img src="docs/images/coverage-light.png" alt="Coverage matrix with source IDs and names on the left and destination IDs across the top" width="100%">
 </picture>
 
 ## Version comparison
