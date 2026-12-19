@@ -6,7 +6,7 @@ await build({
   build: {
     target: 'es2022',
     outDir: '.edge',
-    lib: { entry: 'cloudflare/entry.mjs', formats: ['es'], fileName: () => '_worker.js' },
+    lib: { entry: 'cloudflare/entry.mjs', formats: ['es'], fileName: () => 'worker.js' },
     minify: true,
   },
 })

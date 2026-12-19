@@ -1,13 +1,13 @@
 # SM Board
 
-**[Open SM Board · sm-board.pages.dev](https://sm-board.pages.dev/)**  ·　[简体中文](README.md) / English
+**[Open SM Board · sm-board.xaviergu-cn.workers.dev](https://sm-board.xaviergu-cn.workers.dev/)**  ·　[简体中文](README.md) / English
 
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
 - **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram.
 - **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below it move together across columns to preserve spacing.
 
-<a href="https://sm-board.pages.dev/">
+<a href="https://sm-board.xaviergu-cn.workers.dev/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
     <img src="docs/images/board-light.png" alt="Local and global priorities alongside state outputs on the canvas" width="100%">

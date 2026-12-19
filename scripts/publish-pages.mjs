@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { origin as site } from '../cloudflare/site.mjs'
 
-const site = 'https://sm-board.pages.dev'
+const userAgent = 'SM-Board-Publisher/1.0 (+https://github.com/XavierGuCN/SM-Board)'
 const publishURL = site + '/__publish'
 const env = process.env
 const commit = env.GITHUB_SHA
@@ -66,7 +67,11 @@ async function publish(bundle) {
   if (typeof value !== 'string' || !value) throw new Error('GitHub returned no identity token.')
   const result = await requestJSON('Cloudflare publish', publishURL, {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + value, 'Content-Type': 'application/octet-stream' },
+    headers: {
+      Authorization: 'Bearer ' + value,
+      'Content-Type': 'application/octet-stream',
+      'User-Agent': userAgent,
+    },
     body: bundle,
   })
   if (result.commit !== commit) throw new Error('Cloudflare acknowledged a different commit.')
@@ -76,6 +81,7 @@ async function verify() {
   const deadline = Date.now() + 150000
   while (Date.now() < deadline) {
     const current = await fetch(site + '/version.json?verify=' + Date.now(), {
+      headers: { 'User-Agent': userAgent },
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(Math.max(1, Math.min(8000, deadline - Date.now()))),

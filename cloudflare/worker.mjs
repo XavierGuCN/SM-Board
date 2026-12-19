@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { origin } from './site.mjs'
 
 const issuer = 'https://token.actions.githubusercontent.com'
-const origin = 'https://sm-board.pages.dev'
 const endpoint = origin + '/__publish'
 const repository = 'XavierGuCN/SM-Board'
 const ref = 'refs/heads/main'

@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { strToU8, zipSync } from 'fflate'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { createHandler } from '../cloudflare/pages-worker.mjs'
+import { createHandler } from '../cloudflare/worker.mjs'
 
-const origin = 'https://sm-board.pages.dev'
+const origin = 'https://sm-board.xaviergu-cn.workers.dev'
 const endpoint = origin + '/__publish'
 const commit = 'a'.repeat(40)
 const nextCommit = 'b'.repeat(40)
@@ -116,7 +116,14 @@ test('无效发布请求不能覆盖正在使用的版本', async (t) => {
   const past = Math.floor(Date.now() / 1000) - 600
   const attempts = [
     ['没有身份令牌', null],
-    ['预览域名', valid, nextRelease, 'https://preview.sm-board.pages.dev/__publish'],
+    ['预览域名', valid, nextRelease, 'https://preview-sm-board.xaviergu-cn.workers.dev/__publish'],
+    ['旧站地址', valid, nextRelease, 'https://sm-board.pages.dev/__publish'],
+    [
+      '旧站发布令牌',
+      await sign(nextRelease, {
+        aud: 'https://sm-board.pages.dev/__publish#sha256=' + createHash('sha256').update(nextRelease).digest('hex'),
+      }),
+    ],
     ['其他密钥签名', await sign(nextRelease, {}, foreignKey)],
     ['其他仓库', await sign(nextRelease, { repository_id: '123' })],
     [

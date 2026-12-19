@@ -1,1 +1,1 @@
-export { default } from './pages-worker.mjs'
+export { default } from './worker.mjs'

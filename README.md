@@ -1,13 +1,13 @@
 # SM Board
 
-**[在线使用 · sm-board.pages.dev](https://sm-board.pages.dev/)**　·　简体中文 / [English](README.en.md)
+**[在线使用 · sm-board.xaviergu-cn.workers.dev](https://sm-board.xaviergu-cn.workers.dev/)**　·　简体中文 / [English](README.en.md)
 
 面向数字 IC 设计的状态机编辑器。在同一张图上查看跳转条件、优先级和各状态的输出值。
 
 - **局部与全局优先级**　`P1`、`P2` 在每个状态内独立排序，`G1`、`G2` 在全图范围内排序。
 - **自适应布局**　信号和备注可以单独显隐。状态框高度变化时，下方各列同步移动，保留原有间距。
 
-<a href="https://sm-board.pages.dev/">
+<a href="https://sm-board.xaviergu-cn.workers.dev/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
     <img src="docs/images/board-light.png" alt="状态图中的局部与全局优先级，以及每个状态的输出值" width="100%">
