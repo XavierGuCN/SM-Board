@@ -147,6 +147,8 @@ test('moving a selection and using the menu keyboard controls keep the same refe
   await page.keyboard.press('End')
   await expect(item(page, 'Delete')).toBeFocused()
   await page.keyboard.press('Home')
+  await expect(item(page, 'Auto layout')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(item(page, 'Align left')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(menu(page)).toBeHidden()

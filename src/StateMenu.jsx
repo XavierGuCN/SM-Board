@@ -6,7 +6,7 @@ import { CanvasMenu } from './CanvasMenu'
 
 export function StateMenu({ at, close, remove, ...props }) {
   const [expanded, setExpanded] = useState(false)
-  const { items, statesOnly, reference, shape, setShape, group, grouped, arrange, regroup } =
+  const { items, statesOnly, canAutoLayout, reference, shape, setShape, group, grouped, arrange, regroup } =
     selectionActions(props)
   const multi = items.length > 1
   const noun = statesOnly ? 'states' : 'items'
@@ -20,7 +20,7 @@ export function StateMenu({ at, close, remove, ...props }) {
     <CanvasMenu at={at} close={close} className="state-menu" label={multi ? 'Selected ' + noun : 'State'}>
       {multi && (
         <>
-          <AlignmentGrid menu reference={reference} arrange={run(arrange)} />
+          <AlignmentGrid menu canAutoLayout={canAutoLayout} reference={reference} arrange={run(arrange)} />
           <hr />
           {spacing.map(([key, label, Icon]) => (
             <button

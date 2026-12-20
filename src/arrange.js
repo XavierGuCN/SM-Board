@@ -100,12 +100,69 @@ function avoidObstacles(node, fixed, axis, cross) {
   node[cross.at] = point - start < end - point ? start : end
 }
 
+// Pack just the selected cards around the reference. Store the ordinary
+// gap, letting the same renderer that measures edited conditions reserve
+// temporary space for long labels, group frames and shared stems.
+function layoutColumn(doc, selected, referenceId) {
+  const nodes = placedNodes({ ...doc, showLabels: false })
+  const moving = nodes
+    .filter((n) => n.kind !== 'text' && selected.has(n.id))
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+  if (moving.length < 2) return doc
+  const ids = new Set(moving.map((n) => n.id))
+  const attached = nodes.filter((n) => ids.has(n.anchor?.id))
+  const fixed = nodes.filter((n) => !n.hidden && !ids.has(n.id) && !ids.has(n.anchor?.id))
+  const pivot = Math.max(
+    0,
+    moving.findIndex((n) => n.id === referenceId),
+  )
+  const reference = moving[pivot]
+  const original = placedNodes(doc).find((n) => n.id === reference.id)
+
+  for (const sign of [-1, 1]) {
+    // Sweep away from the pivot. If an unselected card blocks a slot,
+    // skip it without reversing neighbours or moving the obstacle.
+    fixed.sort((a, b) => sign * (a.y - b.y))
+    let edge = reference.y + (sign * reference.h) / 2
+    for (let i = pivot + sign; moving[i]; i += sign) {
+      const n = moving[i]
+      n.x = reference.x
+      n.y = edge + sign * (defaultVerticalGap + n.h / 2)
+      for (const other of fixed) {
+        if (Math.abs(other.x - n.x) >= (n.w + other.w) / 2) continue
+        const extent = (n.h + other.h) / 2
+        if (Math.abs(other.y - n.y) < extent) n.y = other.y + sign * (extent + defaultVerticalGap)
+      }
+      edge = n.y + (sign * n.h) / 2
+    }
+  }
+  const save = () => recordPositions(doc, [...moving, ...attached], ids)
+  let next = save()
+  // A newly aligned multiline transition above the pivot can expand the
+  // column. Compensate in the stored coordinates without freezing the gap.
+  const placed = placedNodes(next).find((n) => n.id === reference.id)
+  const dy = original.y - placed.y
+  if (Math.abs(dy) > 1e-7) {
+    for (const n of moving) n.y += dy
+    next = save()
+  }
+  const changed = next.states.some((s, i) => {
+    const old = doc.states[i]
+    return (
+      ids.has(s.id) &&
+      (s.x !== old.x || s.y !== old.y || s.frame.w !== old.frame?.w || s.frame.h !== old.frame?.h)
+    )
+  })
+  return changed ? next : doc
+}
+
 export function arrangeSelection(doc, ids, action, referenceId) {
+  const selected = new Set(ids)
+  if (action === 'auto') return layoutColumn(doc, selected, referenceId)
   const [axis, mode] = actions[action]
   const verticalGap = doc.verticalGap ?? defaultVerticalGap
   const cross = axis === x ? { ...y, gap: verticalGap } : x
   const { at, size, gap = verticalGap } = axis
-  const selected = new Set(ids)
   const nodes = placedNodes(doc).filter((n) => !n.hidden)
   const moving = [],
     fixed = []

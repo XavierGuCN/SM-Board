@@ -8,6 +8,7 @@ import {
   AlignEndHorizontal,
   AlignHorizontalSpaceBetween,
   AlignVerticalSpaceBetween,
+  LayoutArrowDown,
   Group,
   Ungroup,
   ChevronRight,
@@ -194,8 +195,9 @@ export function selectionActions({ doc, selection, commit, notify }) {
   const grouped = groups.some((g) => g.ids.some((id) => selected.has(id)))
   function arrange(action) {
     const next = arrangeSelection(doc, ids, action, selection.referenceId)
-    if (next !== doc) commit(next)
-    else notify?.('The selected ' + (statesOnly ? 'states' : 'items') + ' already match this layout.')
+    if (next !== doc) return commit(next)
+    const noun = statesOnly || action === 'auto' ? 'states' : 'items'
+    notify?.('The selected ' + noun + ' already match this layout.')
   }
   function regroup(ungroup) {
     const next = groupSelection(doc, ids, ungroup)
@@ -207,6 +209,7 @@ export function selectionActions({ doc, selection, commit, notify }) {
   return {
     items,
     statesOnly,
+    canAutoLayout: states.length >= 2,
     reference,
     shape: shapes.size === 1 ? [...shapes][0] : null,
     setShape,
@@ -217,9 +220,23 @@ export function selectionActions({ doc, selection, commit, notify }) {
   }
 }
 
-export function AlignmentGrid({ reference, arrange, menu }) {
+export function AlignmentGrid({ reference, arrange, canAutoLayout, menu }) {
   return (
     <>
+      {canAutoLayout && (
+        <>
+          <button
+            className={menu ? undefined : 'outline-btn auto-layout'}
+            role={menu ? 'menuitem' : undefined}
+            title="Arrange selected states vertically with space for transition conditions"
+            onClick={() => arrange('auto')}
+          >
+            <LayoutArrowDown size={16} />
+            Auto layout
+          </button>
+          {menu && <hr />}
+        </>
+      )}
       <div className="section-heading">
         <h3>Align</h3>
         {reference && (
@@ -247,12 +264,13 @@ export function AlignmentGrid({ reference, arrange, menu }) {
 }
 
 export function Arrange({ doc, selection, commit, choose, notify }) {
-  const { items, statesOnly, reference, shape, setShape, group, grouped, arrange, regroup } = selectionActions({
-    doc,
-    selection,
-    commit,
-    notify,
-  })
+  const { items, statesOnly, canAutoLayout, reference, shape, setShape, group, grouped, arrange, regroup } =
+    selectionActions({
+      doc,
+      selection,
+      commit,
+      notify,
+    })
   const ungroup = (
     <button
       className="outline-btn"
@@ -274,7 +292,7 @@ export function Arrange({ doc, selection, commit, choose, notify }) {
         </section>
       )}
       <section className="form-group arrange">
-        <AlignmentGrid reference={reference} arrange={arrange} />
+        <AlignmentGrid canAutoLayout={canAutoLayout} reference={reference} arrange={arrange} />
         <div className="section-heading arrange-spacing">
           <h3>Distribute evenly</h3>
         </div>

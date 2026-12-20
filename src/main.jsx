@@ -212,8 +212,8 @@ function Shortcuts({ close }) {
           Double-click the dot to restore automatic routing.
         </p>
         <p>
-          The default vertical gap is 70 px. Multiline conditions expand the gap to leave 20 px above and below
-          the text. Shortening or hiding the condition releases the extra space.
+          Multiline conditions expand the gap to leave 20 px above and below the text. Shortening or hiding the
+          condition releases the extra space.
         </p>
         <p>
           Select one or more states to see red dots follow their outgoing transitions. Click empty space to
@@ -268,6 +268,11 @@ function Shortcuts({ close }) {
           Press Enter to add line breaks in default values and state outputs. Long values wrap on the canvas.
         </p>
         <h3>Layout and spacing</h3>
+        <p>
+          Select two or more states and choose Auto layout above Align in the sidebar or right-click menu. This
+          centers the selected states in one column with a 70 px gap that grows for multiline conditions. The
+          first Ctrl-clicked state stays in place. For a group or box selection, the top state stays in place.
+        </p>
         <p>
           Drag a state or global condition alongside one box and above or below another. Both guides stay
           visible as you move away. Snap to the row and column together to see both gaps in pixels. Hold Alt to
