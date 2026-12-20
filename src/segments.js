@@ -106,7 +106,29 @@ function lead(a, b, key) {
   const length = b[along] - a[along]
   return { ...a, [along]: a[along] + Math.sign(length) * Math.min(18, Math.abs(length) / 3) }
 }
-export function segmentPatch(edge, i, dx, dy, zoom) {
+
+// The first or last jog can be too short to have a parallel neighbour.
+// Use the actual port (including its custom offset), independent of zoom.
+export function segmentSnap(edge, i, dx, dy, zoom) {
+  const segment = edge.segments[i]
+  const key = cross(segment.axis)
+  const target = segment[key] + (key === 'x' ? dx : dy)
+  let closest = null
+  function consider(value, radius, port) {
+    const distance = Math.abs(target - value) * zoom
+    if (distance <= radius && (!closest || distance < closest.distance)) closest = { value, distance, port }
+  }
+  if (edge.start && fromPort(edge.startPort) === segment.axis) consider(edge.start[key], 7, 'from')
+  if (edge.end && fromPort(edge.endPort) === segment.axis) consider(edge.end[key], 7, 'to')
+  for (const j of [i - 2, i + 2]) {
+    const other = edge.segments[j]
+    if (other?.axis === segment.axis && same(edge.points[j][key], edge.points[j + 1][key]))
+      consider(other[key], 4)
+  }
+  return closest
+}
+
+export function segmentPatch(edge, i, dx, dy, zoom, snap = segmentSnap(edge, i, dx, dy, zoom)) {
   const key = cross(edge.segments[i].axis)
   const delta = key === 'x' ? dx : dy
   if (Math.abs(delta) * zoom < 1) return null
@@ -117,15 +139,8 @@ export function segmentPatch(edge, i, dx, dy, zoom) {
   // part back to the routing anchor is restored below, without an extra jog.
   const first = index === 0 && !edge.slidingStart,
     last = index === path.length - 2 && !edge.slidingEnd
-  let value = a[key] + delta
-  // Snap to nearby parallel runs so dragging a detour back removes it.
-  for (const j of [index - 2, index + 2]) {
-    if (j < 0 || j >= path.length - 1) continue
-    if (same(path[j][key], path[j + 1][key]) && Math.abs(value - path[j][key]) * zoom < 4) {
-      value = path[j][key]
-      break
-    }
-  }
+  const value = snap?.value ?? a[key] + delta
+  if (same(value, a[key])) return null
   const left = first ? lead(a, b, key) : a
   const right = last ? lead(b, a, key) : b
   const next = clean([

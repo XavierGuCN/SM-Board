@@ -133,7 +133,13 @@ export function globalBadges(nodes, globals, edges, groups, occupied) {
   const badges = []
   const obstacles = [
     ...occupied,
-    ...groups.map((g) => ({ x: g.x, y: g.top + 17, w: g.w, h: 34 })),
+    // Only the painted title blocks a badge above a group's top row.
+    ...groups.map(({ left, top, title }) => ({
+      x: left + title.x + title.w / 2,
+      y: top + 17,
+      w: title.w,
+      h: 34,
+    })),
     ...edges.filter((e) => e.labelWidth).map((e) => ({ ...e.mid, w: e.labelWidth, h: e.labelHeight })),
     ...edges.flatMap((e) =>
       e.segments.map(({ x, y, axis, length }) => ({

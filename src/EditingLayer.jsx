@@ -1,5 +1,5 @@
 import React from 'react'
-import { fitText, mono, sans } from './geometry'
+import { mono } from './geometry'
 import { Lines } from './RichSvg'
 import { idsOf } from './editing'
 
@@ -39,8 +39,8 @@ export function Frames({ groups, selection, tones, interactive }) {
         <Lines
           data-field="name"
           rich={g.rich?.name}
-          lines={[fitText(g.name, g.w - 34, 14, sans)]}
-          x="17"
+          lines={g.title.lines}
+          x={g.title.x}
           y="24"
           fontWeight="500"
           fontSize="14"
@@ -71,9 +71,10 @@ function Handle({ p, kind, index = 0, z, title, adjacent }) {
     </g>
   )
 }
-export function EdgeEditor({ edge: e, z }) {
+export function EdgeEditor({ edge: e, z, snapPort }) {
   if (!e?.start || !e.end) return null
   const curve = e.handles.length === 2
+  const aligned = snapPort === 'from' ? e.start : snapPort === 'to' ? e.end : null
   return (
     <g data-editor={e.id}>
       <SegmentTargets edge={e} zoom={z} handles />
@@ -97,6 +98,18 @@ export function EdgeEditor({ edge: e, z }) {
         ))}
       <Handle p={e.start} adjacent={e.segments[0]} kind="from" z={z} title="Drag start point" />
       <Handle p={e.end} adjacent={e.segments.at(-1)} kind="to" z={z} title="Drag end point" />
+      {aligned && (
+        <circle
+          data-snapped-port={snapPort}
+          cx={aligned.x}
+          cy={aligned.y}
+          r={10 / z}
+          stroke="var(--ink)"
+          strokeWidth={1.5 / z}
+          fill="none"
+          pointerEvents="none"
+        />
+      )}
     </g>
   )
 }

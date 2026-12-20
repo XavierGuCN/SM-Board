@@ -54,6 +54,23 @@ export function styledLines(doc, lines) {
   return { rows }
 }
 
+export function widestLine(ctx, lines, rich, font, family, weight = 400) {
+  if (!rich) {
+    ctx.font = weight + ' ' + font + 'px ' + family
+    return lines.reduce((max, line) => Math.max(max, ctx.measureText(line).width), 0)
+  }
+  const { rows } = styledLines(rich, lines)
+  return rows.reduce((max, runs) => {
+    let width = 0
+    for (const { text, style } of runs) {
+      const size = style.shift ? font * 0.75 : font
+      ctx.font = (style.italic ? 'italic ' : '') + (style.bold ? 700 : weight) + ' ' + size + 'px ' + family
+      width += ctx.measureText(text).width
+    }
+    return Math.max(max, width)
+  }, 0)
+}
+
 function orderMarker(n, type) {
   let text = ''
   if (n > 0 && (type === 'a' || type === 'A')) {

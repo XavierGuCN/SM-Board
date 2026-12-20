@@ -18,7 +18,7 @@ import { clamp, defaultShape, defaultVerticalGap } from './model.js'
 import { canvasPriorities } from './priorities.js'
 import { groupFrames, reserveGroupSpace } from './groupLayout.js'
 import { placeLabels, globalBadges } from './labels.js'
-import { mono, sans, layoutRichBox } from './richLayout.js'
+import { mono, sans, layoutRichBox, widestLine } from './richLayout.js'
 export { mono, sans }
 const ctx = document.createElement('canvas').getContext('2d')
 const measure = (s, size, font = mono) => {
@@ -125,17 +125,20 @@ export function nodeRects(doc) {
       ),
     )
     const codeWidth = Math.min(Math.ceil(measure(s.code, 16)) + 3, Math.floor((contentW - 48) * 0.48))
+    // Split the spare space evenly above and below the signal rows.
+    const padding = outputs.length ? 7 : 0
     let outputHeight = 0
     for (const output of outputs) {
       const binary = output.value === '1' || output.value === '0'
       output.chipWidth = binary ? 28 : valueWidth
       output.lines = wrap(output.value, output.chipWidth - 14, 13)
       output.names = wrap(output.name, contentW - output.chipWidth - 44, 13.5)
-      output.y = outputHeight
+      const rowHeight = 28 + (Math.max(output.lines.length, output.names.length) - 1) * 18
+      output.y = 50 + padding + outputHeight + rowHeight / 2
       output.chipHeight = 21 + (output.lines.length - 1) * 18
-      outputHeight += 28 + (Math.max(output.lines.length, output.names.length) - 1) * 18
+      outputHeight += rowHeight
     }
-    const contentH = 50 + (outputs.length ? outputHeight + 14 : 0)
+    const contentH = 50 + outputHeight + padding * 2
     const titleWidth = codeWidth + 53 + Math.ceil(measure(s.name, 16))
     const compactCircle = contentH === 50 && (s.shape === 'circle' || s.shape === 'doubleCircle')
     const outline = outlineSize(
@@ -363,14 +366,48 @@ export function previewBranch(graph, dot, target, { port, ratio }) {
   return { path: edge.path, split }
 }
 
-function parallelGroups(doc) {
-  const parallel = new Map()
-  doc.transitions.forEach((e) => {
-    const key = [e.from, e.to].sort().join('/')
-    if (!parallel.has(key)) parallel.set(key, [])
-    parallel.get(key).push(e)
-  })
-  return parallel
+// Only wires using the same pair of ports compete for lanes. Resolve
+// automatic sides before staggering, without reserving any exterior lanes.
+function parallelGroups(doc, nodes) {
+  const pairs = new Map()
+  for (const e of doc.transitions) {
+    const key = JSON.stringify([e.from, e.to].sort())
+    if (!pairs.has(key)) pairs.set(key, [])
+    pairs.get(key).push(e)
+  }
+  const plan = new Map()
+  const lookup = new Map(nodes.map((n) => [n.id, n]))
+  const fixed = (side) => side && side !== 'auto'
+  for (const pair of pairs.values()) {
+    if (pair.length === 1) continue
+    const groups = new Map()
+    for (const e of pair) {
+      const a = lookup.get(e.from),
+        b = lookup.get(e.to)
+      if (!a || !b) continue
+      let route
+      const port = (key, side) => {
+        if (fixed(e[key + 'Port'])) return [e[key + 'Port'], e[key + 'Ratio'] ?? 0.5]
+        route ??= routeEdge(e, a, b, nodes, 0, 1, { left: [], right: [] }, 0)
+        return [route[side], 0.5]
+      }
+      const ends = [port('from', 'startPort'), port('to', 'endPort')]
+      const key = JSON.stringify(e.from > e.to ? ends.reverse() : ends)
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(e)
+    }
+    for (const group of groups.values()) {
+      // A second, fully automatic return can take the spare lane by
+      // itself. A fixed return on the same ports needs the center free.
+      const [first, back] = group
+      const keepFirst =
+        group.length === 2 && first.from !== back.from && !fixed(back.fromPort) && !fixed(back.toPort)
+      group.forEach((edge, i) => {
+        if (i || !keepFirst) plan.set(edge.id, [i, group.length])
+      })
+    }
+  }
+  return (edge) => plan.get(edge.id) ?? [0, 1]
 }
 
 function portGroups(doc, nodes) {
@@ -381,9 +418,8 @@ function portGroups(doc, nodes) {
   const lanes = { left: [], right: [] }
   let parallel
   return sharedPorts(doc, states, (edge, a, b) => {
-    parallel ??= parallelGroups(doc)
-    const parallels = parallel.get([edge.from, edge.to].sort().join('/'))
-    return routeEdge(edge, a, b, obstacles, parallels.indexOf(edge), parallels.length, lanes, 0)
+    parallel ??= parallelGroups(doc, obstacles)
+    return routeEdge(edge, a, b, obstacles, ...parallel(edge), lanes, 0)
   })
 }
 
@@ -464,7 +500,12 @@ export function graphOf(doc, drag = null) {
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const lookup = new Map(nodes.map((n) => [n.id, n]))
   const groups = groupFrames(doc.groups, lookup)
-  const parallel = parallelGroups(doc)
+  for (const g of groups) {
+    const x = 17
+    const lines = [fitText(g.name, g.w - 2 * x, 14, sans)]
+    g.title = { x, lines, w: widestLine(ctx, lines, g.rich?.name, 14, sans, 500) }
+  }
+  const parallel = parallelGroups(doc, obstacles)
   const lanes = { left: [], right: [] }
   // Only re-evaluate wires whose endpoints move relative to each other.
   // A rigid group move, a curve or a hand-routed path keeps its own geometry.
@@ -482,20 +523,10 @@ export function graphOf(doc, drag = null) {
       // Don't resurrect an inactive detour from a previously selected style.
       e = { ...edge, style: 'polyline', tracks: undefined, bends: undefined }
     }
-    const group = parallel.get([e.from, e.to].sort().join('/'))
     const a = lookup.get(e.from),
       b = lookup.get(e.to)
     const condition = measured.get(e.id) ?? measureCondition(doc, e, a, b, labels.get(e.id))
-    const automatic = routeEdge(
-      e,
-      a,
-      b,
-      obstacles,
-      group.indexOf(edge),
-      group.length,
-      lanes,
-      condition.labelWidth,
-    )
+    const automatic = routeEdge(e, a, b, obstacles, ...parallel(edge), lanes, condition.labelWidth)
     const result = edgePath(e, a, b, automatic, obstacles, follow.has(e.id))
     if (edge.style === 'straight' && result.canStraighten) e = edge
     return {

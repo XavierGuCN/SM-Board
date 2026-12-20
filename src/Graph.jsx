@@ -164,7 +164,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
               key={sig.id}
               className="output"
               data-signal={sig.id}
-              transform={`translate(0,${54 + sig.y})`}
+              transform={`translate(0,${sig.y})`}
               fontFamily={mono}
             >
               <title>{sig.name + ' = ' + value}</title>
@@ -173,13 +173,13 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
                 rich={sig.rich?.name}
                 lines={sig.names}
                 x={16}
-                y={15.5}
+                y={4.5 - (sig.names.length - 1) * 9}
                 fontSize={13.5}
                 fill={tones.text}
               />
               <rect
                 x={w - vw - 16}
-                y=".5"
+                y={-sig.chipHeight / 2}
                 width={vw}
                 height={sig.chipHeight}
                 rx="5"
@@ -190,7 +190,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
                 rich={n.rich?.['value:' + sig.id]}
                 lines={sig.lines}
                 x={multi ? w - vw - 9 : w - vw / 2 - 16}
-                y={15.5}
+                y={4.5 - (sig.lines.length - 1) * 9}
                 fontSize={13}
                 fontWeight="500"
                 textAnchor={multi ? 'start' : 'middle'}

@@ -43,7 +43,7 @@ import { Drawing } from './Graph'
 import { Outline } from './Shape'
 import { StateMenu } from './StateMenu'
 import { TransitionMenu } from './TransitionMenu'
-import { segmentAt, segmentPatch } from './segments'
+import { segmentAt, segmentPatch, segmentSnap } from './segments'
 import { AlignmentGuides, GapLabel, EdgeEditor, LabelPositionHint } from './EditingLayer'
 import { dragLayout, measureGap } from './snapping'
 import { slideLabel } from './labelPosition'
@@ -213,7 +213,7 @@ const Canvas = forwardRef(function Canvas(
   const graph = useMemo(() => {
     const draft = preview?.junction
       ? setJunction(doc, preview.junction, preview.data)
-      : preview
+      : preview?.data
         ? changedEdge(doc, preview.id, preview.data)
         : (globalDraft ?? doc)
     return graphOf(draft, drag)
@@ -346,6 +346,7 @@ const Canvas = forwardRef(function Canvas(
         if (g.type === 'rect' || g.type === 'toggle') setRect({ a: g.p, b: p })
         else if (g.type === 'drag') updateDrag(g, p, e.altKey)
         else if (g.type === 'edge' && g.label) updateLabel(g, p, e.altKey)
+        else if (g.type === 'grip' && g.grip === 'segment') updateSegment(g, p, e.altKey)
         else if (g.type === 'pan') {
           g.v = viewRef.current
           g.p = p
@@ -357,7 +358,7 @@ const Canvas = forwardRef(function Canvas(
       const g = gesture.current
       if (e.key === 'Alt' && g?.lastPoint) {
         e.preventDefault()
-        const update = g.type === 'drag' ? updateDrag : updateLabel
+        const update = g.type === 'drag' ? updateDrag : g.grip === 'segment' ? updateSegment : updateLabel
         update(g, g.lastPoint, e.type === 'keydown')
       }
       if (
@@ -580,11 +581,23 @@ const Canvas = forwardRef(function Canvas(
     g.references = layout.references
     setDrag(layout)
   }
+  function segmentAtPoint(g, p, bypass) {
+    const { edge, index } = g
+    const dx = p.x - g.p.x,
+      dy = p.y - g.p.y,
+      zoom = viewRef.current.z
+    const snap = bypass ? null : segmentSnap(edge, index, dx, dy, zoom)
+    const data = segmentPatch(edge, index, dx, dy, zoom, snap)
+    return { id: edge.id, data, snapPort: snap?.port, segmentAxis: edge.segments[index].axis }
+  }
+  function updateSegment(g, p, bypass) {
+    g.lastPoint = p
+    setPreview(segmentAtPoint(g, p, bypass))
+  }
   function patchAt(g, p) {
     const { edge, grip, index } = g
     if (g.endpoint)
       return edgeEndPatch(edge, grip, nodeAt(graph.nodes, p, viewRef.current.z), p, viewRef.current.z)
-    if (grip === 'segment') return segmentPatch(edge, index, p.x - g.p.x, p.y - g.p.y, viewRef.current.z)
     const initial = edge.handles[index]
     const pos = { x: initial.x + (p.x - g.p.x), y: initial.y + (p.y - g.p.y) }
     return controlPatch(edge, index, pos)
@@ -839,7 +852,8 @@ const Canvas = forwardRef(function Canvas(
     if (g.type === 'drag') updateDrag(g, p, e.altKey)
     if (g.type === 'edge' && g.label) updateLabel(g, p, e.altKey)
     if (g.type === 'rect' || g.type === 'toggle') setRect({ a: g.p, b: p })
-    if (g.type === 'grip') {
+    if (g.type === 'grip' && g.grip === 'segment') updateSegment(g, p, e.altKey)
+    else if (g.type === 'grip') {
       const data = patchAt(g, p)
       setPreview(data ? { id: g.edge.id, data } : null)
       if (g.endpoint) setGhost({ pin: g.grip === 'from' ? g.edge.end : g.edge.start, attached: !!data, ...p })
@@ -888,7 +902,7 @@ const Canvas = forwardRef(function Canvas(
       if (g.grip === 'segment' && (selection?.id !== g.edge.id || selection?.label))
         choose({ kind: 'edge', id: g.edge.id }, false, compact ? g.moved : !sidebar)
       if (!g.moved) return
-      const patch = patchAt(g, p)
+      const patch = g.grip === 'segment' ? segmentAtPoint(g, p, e.altKey).data : patchAt(g, p)
       if (patch) commit(changedEdge(doc, g.edge.id, patch))
       else if (g.endpoint)
         notify(
@@ -1045,7 +1059,6 @@ const Canvas = forwardRef(function Canvas(
         ? { kind: 'edge', id: preview.id, label: preview.label }
         : selection
   const selectedEdge = marquee?.kind === 'edge' && graph.edges.find((e) => e.id === marquee.id)
-  const segmentAxis = preview?.data.tracks && gesture.current?.edge.segments[gesture.current.index].axis
   const measurement = measureGap(drag?.guides, view.z)
   const { bounds } = graph
   const needsMap =
@@ -1098,7 +1111,7 @@ const Canvas = forwardRef(function Canvas(
       <div
         ref={host}
         className={'canvas mode-' + activeMode + (moving ? ' panning' : '') + (drag ? ' dragging' : '')}
-        data-moving-segment={segmentAxis || undefined}
+        data-moving-segment={preview?.segmentAxis}
         data-moving-label={preview?.label || undefined}
         onContextMenu={openContextMenu}
         onKeyDown={(e) => {
@@ -1169,7 +1182,7 @@ const Canvas = forwardRef(function Canvas(
               />
             )}
             {selectedEdge && !marquee.label && activeMode === 'select' && (
-              <EdgeEditor edge={selectedEdge} z={view.z} />
+              <EdgeEditor edge={selectedEdge} z={view.z} snapPort={preview?.snapPort} />
             )}
             {rect && (
               <rect

@@ -185,7 +185,8 @@ function Shortcuts({ close }) {
           As you drag a state, straight lines bend at right angles when their endpoints move out of alignment.
           They straighten again when the endpoints line up and the path is clear. Curves and manually routed
           lines keep their settings. Drag an endpoint to reconnect, a line segment to move it, or a control
-          point to bend a curve.
+          point to bend a curve. When a segment snaps into line with a connection point, a ring marks that
+          point. Hold Alt to move the segment freely.
         </p>
         <p>
           Right-click a line or its condition to change the line style, restore automatic routing or delete the
