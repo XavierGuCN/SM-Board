@@ -196,6 +196,19 @@ export default function EdgeForm({ doc, item, commit, remove, choose, selection,
           onChange={(e) => patch({ label: e.target.value }, 'label')}
         />
       </label>
+      {item.labelRatio !== undefined && (
+        <div className="label-position">
+          <span>Label position · {Math.round(item.labelRatio * 100)}%</span>
+          <button
+            className="text-btn"
+            aria-label="Reset label position"
+            title="Restore automatic label placement"
+            onClick={() => patch({ labelRatio: undefined })}
+          >
+            Reset
+          </button>
+        </div>
+      )}
       <label className="stack">
         Transition priority
         <select

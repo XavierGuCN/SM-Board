@@ -239,3 +239,38 @@ export function GapLabel({ measurement }) {
     </g>
   ))
 }
+
+// Render outside Drawing so the drag indicator never appears in exports.
+export function LabelPositionHint({ edge, zoom, snapped, vertical }) {
+  const x = edge.mid.x + (vertical ? edge.labelWidth / 2 + 31 / zoom : 0)
+  const y = edge.mid.y - (vertical ? 0 : edge.labelHeight / 2 + 17 / zoom)
+  return (
+    <g
+      transform={`translate(${x} ${y}) scale(${1 / zoom})`}
+      pointerEvents="none"
+      aria-hidden="true"
+      data-label-position={edge.labelRatio}
+      data-snapped={snapped}
+    >
+      <rect
+        x="-23"
+        y="-10"
+        width="46"
+        height="20"
+        rx="5"
+        fill={snapped ? 'var(--accent)' : 'var(--panel)'}
+        stroke={snapped ? 'var(--accent)' : 'var(--line)'}
+      />
+      <text
+        textAnchor="middle"
+        y="4"
+        fontFamily={mono}
+        fontSize="12"
+        fontWeight="600"
+        fill={snapped ? 'var(--on-accent)' : 'var(--ink)'}
+      >
+        {Math.round(edge.labelRatio * 100)}%
+      </text>
+    </g>
+  )
+}

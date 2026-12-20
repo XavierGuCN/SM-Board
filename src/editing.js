@@ -89,6 +89,7 @@ export function reversePatch(e) {
     toPort: e.fromPort,
     fromRatio: e.toRatio,
     toRatio: e.fromRatio,
+    ...(e.labelRatio !== undefined && { labelRatio: 1 - e.labelRatio }),
     controls: e.controls?.slice().reverse(),
     bends: e.bends?.slice().reverse(),
     tracks: reverseTracks(e.tracks),

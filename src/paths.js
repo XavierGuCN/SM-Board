@@ -124,7 +124,7 @@ function polyline(start, end, u, v, nodes, maxLead = 32) {
   return best
 }
 
-function alongPath(points, t) {
+export function alongPath(points, t) {
   const lengths = points.slice(1).map((p, i) => distance(points[i], p))
   let remaining = lengths.reduce((sum, len) => sum + len, 0) * t
   let i = 0

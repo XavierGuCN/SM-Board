@@ -44,8 +44,9 @@ import { Outline } from './Shape'
 import { StateMenu } from './StateMenu'
 import { TransitionMenu } from './TransitionMenu'
 import { segmentAt, segmentPatch } from './segments'
-import { AlignmentGuides, GapLabel, EdgeEditor } from './EditingLayer'
+import { AlignmentGuides, GapLabel, EdgeEditor, LabelPositionHint } from './EditingLayer'
 import { dragLayout, measureGap } from './snapping'
+import { slideLabel } from './labelPosition'
 import {
   attachment,
   controlPatch,
@@ -330,6 +331,7 @@ const Canvas = forwardRef(function Canvas(
         const p = local(e)
         if (g.type === 'rect' || g.type === 'toggle') setRect({ a: g.p, b: p })
         else if (g.type === 'drag') updateDrag(g, p, e.altKey)
+        else if (g.type === 'edge' && g.label) updateLabel(g, p, e.altKey)
         else if (g.type === 'pan') {
           g.v = viewRef.current
           g.p = p
@@ -339,9 +341,10 @@ const Canvas = forwardRef(function Canvas(
     }
     const key = (e) => {
       const g = gesture.current
-      if (e.key === 'Alt' && g?.type === 'drag' && g.lastPoint) {
+      if (e.key === 'Alt' && g?.lastPoint) {
         e.preventDefault()
-        updateDrag(g, g.lastPoint, e.type === 'keydown')
+        const update = g.type === 'drag' ? updateDrag : updateLabel
+        update(g, g.lastPoint, e.type === 'keydown')
       }
       if (
         e.code === 'Space' &&
@@ -546,6 +549,10 @@ const Canvas = forwardRef(function Canvas(
     commit({ ...doc, transitions: [...doc.transitions, edge] })
     choose({ kind: 'edge', id: edge.id }, true)
     changeMode('select')
+  }
+  function updateLabel(g, p, bypass) {
+    g.lastPoint = p
+    setPreview(slideLabel(g, p, viewRef.current.z, bypass))
   }
   function updateDrag(g, p, bypass) {
     g.lastPoint = p
@@ -816,6 +823,7 @@ const Canvas = forwardRef(function Canvas(
     if (g.type === 'link') setGhost({ from: from || g.node, ...(from ? sourcePort.current : g.source), ...p })
     if (g.type === 'toggle' && g.chosen.every((id) => g.previous.includes(id))) g.type = 'drag'
     if (g.type === 'drag') updateDrag(g, p, e.altKey)
+    if (g.type === 'edge' && g.label) updateLabel(g, p, e.altKey)
     if (g.type === 'rect' || g.type === 'toggle') setRect({ a: g.p, b: p })
     if (g.type === 'grip') {
       const data = patchAt(g, p)
@@ -961,7 +969,14 @@ const Canvas = forwardRef(function Canvas(
       if (g.node) notify('Click an empty area of the canvas.')
       else add(p)
     }
-    if (g.type === 'edge') inspect({ kind: 'edge', id: g.edge.id, label: g.label })
+    if (g.type === 'edge') {
+      const target = { kind: 'edge', id: g.edge.id, label: g.label }
+      if (g.label && g.moved) {
+        const drop = slideLabel(g, p, viewRef.current.z, e.altKey)
+        if (drop?.changed) commit(changedEdge(doc, g.edge.id, drop.data))
+        choose(target, false, true)
+      } else inspect(target)
+    }
     if (g.type === 'pan' && !g.moved && !g.hand) {
       choose(null)
       changeMode('select')
@@ -1006,7 +1021,7 @@ const Canvas = forwardRef(function Canvas(
           doc.texts,
         )
       : preview
-        ? { kind: 'edge', id: preview.id }
+        ? { kind: 'edge', id: preview.id, label: preview.label }
         : selection
   const selectedEdge = marquee?.kind === 'edge' && graph.edges.find((e) => e.id === marquee.id)
   const segmentAxis = preview?.data.tracks && gesture.current?.edge.segments[gesture.current.index].axis
@@ -1063,6 +1078,7 @@ const Canvas = forwardRef(function Canvas(
         ref={host}
         className={'canvas mode-' + activeMode + (moving ? ' panning' : '') + (drag ? ' dragging' : '')}
         data-moving-segment={segmentAxis || undefined}
+        data-moving-label={preview?.label || undefined}
         onContextMenu={openContextMenu}
         onKeyDown={(e) => {
           const id = e.target.closest('[data-global-condition]')?.dataset.globalCondition
@@ -1123,6 +1139,14 @@ const Canvas = forwardRef(function Canvas(
             />
             {hoverNode && <QuickArrows node={hoverNode} arrows={arrows} add={quickAdd} />}
             {measurement && <GapLabel measurement={measurement} />}
+            {preview?.label && selectedEdge && (
+              <LabelPositionHint
+                edge={selectedEdge}
+                zoom={view.z}
+                snapped={preview.snapped}
+                vertical={preview.vertical}
+              />
+            )}
             {selectedEdge && !marquee.label && activeMode === 'select' && (
               <EdgeEditor edge={selectedEdge} z={view.z} />
             )}

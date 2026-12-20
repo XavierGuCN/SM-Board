@@ -160,8 +160,12 @@ function Shortcuts({ close }) {
         <h3>Transitions</h3>
         <p>
           Drag a handle from one state to another, or choose Add transition and click the source and target.
-          Click the same state twice for a self-loop. Double-click a condition to edit it on the diagram. Select
-          the line to bring its drag handles above the label.
+          Click the same state twice for a self-loop. Select the line to bring its handles above the label.
+        </p>
+        <p>
+          Drag a condition along its line to reposition it. It snaps to 50% unless you hold Alt. On shared
+          routes, the percentage covers only the individual branch. Use Reset beside Label position to restore
+          automatic placement. Double-click the condition to edit its text.
         </p>
         <p>
           In Display settings, choose Background and Border independently. Auto shows priorities when a source

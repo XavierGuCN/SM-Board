@@ -1,3 +1,5 @@
+import { labelPoint } from './labelPosition.js'
+
 // A multi-line condition can exceed the gap between the two endpoints.
 // Look along the horizontal and vertical axes for the nearest clear space.
 // Keep the original line midpoint for a leader when the label moves away.
@@ -60,7 +62,8 @@ export function placeLabels(edges, nodes, ports) {
   const moved = runs.filter((s) => s.sliding)
   const labels = edges.filter((e) => e.labelWidth).sort((a, b) => a.labelHeight - b.labelHeight)
   for (const e of labels) {
-    if (runs.length) clearCrossing(e, sliding(e) ? runs : moved)
+    if (e.labelRatio !== undefined) e.mid = labelPoint(e)
+    else if (runs.length) clearCrossing(e, sliding(e) ? runs : moved)
     const { x, y } = e.mid
     const horizontal = [],
       vertical = []

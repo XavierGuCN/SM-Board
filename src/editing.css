@@ -164,6 +164,7 @@
   text-overflow: ellipsis;
 }
 .edge-ends .edge-end + .edge-end,
+.edge-details .label-position + .stack,
 .edge-details .stack + .stack,
 .edge-ends button.outline-btn {
   margin-top: 13px;
@@ -302,4 +303,19 @@
 .edge-menu > button > svg:first-child {
   width: 26px;
   flex: none;
+}
+.label-position {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--soft);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.mode-select .edge-label {
+  cursor: grab;
+}
+.canvas[data-moving-label],
+.canvas[data-moving-label] * {
+  cursor: grabbing;
 }

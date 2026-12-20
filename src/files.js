@@ -141,12 +141,14 @@ function transitionShape(edge, field) {
     check(ports.includes(edge[key]), field + ' has an invalid connection point.')
     shape[key] = edge[key]
   }
-  for (const key of ['fromRatio', 'toRatio']) {
+  for (const key of ['fromRatio', 'toRatio', 'labelRatio']) {
     const ratio = edge[key]
     if (ratio === undefined) continue
     check(
       Number.isFinite(ratio) && ratio >= 0 && ratio <= 1,
-      field + ' connection point ratio must be between 0 and 1.',
+      field +
+        (key === 'labelRatio' ? ' condition position' : ' connection point ratio') +
+        ' must be between 0 and 1.',
     )
     shape[key] = ratio
   }

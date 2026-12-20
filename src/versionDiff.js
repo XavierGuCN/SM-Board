@@ -221,6 +221,10 @@ function transitionFields(edge, ctx, other, extra) {
     To: ctx.ref(edge.to),
     'Transition condition': edge.label,
     'Condition formatting': formatting(edge.rich?.label),
+    'Condition position': extra(
+      edge.labelRatio === undefined ? 'Auto' : number(edge.labelRatio * 100) + '%',
+      'Auto',
+    ),
     Note: extra(edge.note ?? '', ''),
     'Note formatting': formatting(edge.rich?.note),
     'Transition priority': ctx.priorities.get(edge.id).label,
