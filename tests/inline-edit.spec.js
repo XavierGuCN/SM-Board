@@ -107,6 +107,51 @@ test('Transition labels, global conditions and text boxes support multiline edit
   expect(doc.texts[0].text).toBe('第一行\n第二行')
 })
 
+test('Global boxes resize during inline editing and restore the original layout on cancel or undo', async ({
+  page,
+}) => {
+  await open(page)
+  const field = '[data-text=reset] [data-field=text]'
+  const frame = page.locator('[data-text=reset] .text-base')
+  const size = () =>
+    frame.evaluate((el) => {
+      const { width, height } = el.getBBox()
+      return { width, height }
+    })
+  const original = await size()
+  const line = 'ready && !abort && mask_registers_loaded && valid'
+  await start(page, field, 'reset')
+  await page.keyboard.insertText(line)
+  await expect.poll(async () => (await size()).width).toBeGreaterThan(400)
+  const wide = await size()
+  expect(wide.height).toBe(original.height)
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('&& !busy')
+  await expect.poll(async () => (await size()).height).toBeGreaterThan(wide.height)
+  const tall = await size()
+  expect(tall.width).toBe(wide.width)
+  const edit = await editor(page).boundingBox()
+  const box = await frame.boundingBox()
+  expect(edit.x).toBeGreaterThan(box.x)
+  expect(edit.x + edit.width).toBeLessThan(box.x + box.width)
+  expect(edit.y + edit.height).toBeLessThan(
+    (await page.locator('[data-text=reset] .condition-sources').boundingBox()).y,
+  )
+  expect((await saved(page)).texts[1].text).toBe('reset')
+  await page.keyboard.press('Escape')
+  await expect.poll(size).toEqual(original)
+  await start(page, field, 'reset')
+  await page.keyboard.insertText(line)
+  await page.keyboard.press('Control+a')
+  await button(page, 'Bold').click()
+  await page.keyboard.press('Control+Enter')
+  await expect(page.locator(field + ' tspan[font-weight="700"]')).toHaveText(line)
+  expect((await size()).width).toBeGreaterThan(400)
+  await button(page, 'Undo').click()
+  await expect.poll(size).toEqual(original)
+  await expect(page.locator(field)).toHaveText('reset')
+})
+
 test('Inline editing distinguishes a shared output name, a state-specific value and a group name', async ({
   page,
 }) => {

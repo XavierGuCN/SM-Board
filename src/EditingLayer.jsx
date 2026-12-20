@@ -3,8 +3,8 @@ import { fitText, mono, sans } from './geometry'
 import { Lines } from './RichSvg'
 import { idsOf } from './editing'
 
-// Draw the group outline behind transitions so crossing lines and their labels
-// remain clickable. Only the header and border act as the drag target.
+// The frame is painted first. Its hit area catches only the space left
+// uncovered by states, transitions and other interactive objects.
 export function Frames({ groups, selection, tones, interactive }) {
   const ids = new Set(idsOf(selection))
   return (groups || []).map((g) => {
@@ -35,12 +35,7 @@ export function Frames({ groups, selection, tones, interactive }) {
           strokeLinecap={border === 'dotted' ? 'round' : undefined}
           pointerEvents="none"
         />
-        {interactive && (
-          <>
-            <rect {...r} stroke="transparent" strokeWidth="12" fill="none" />
-            <rect width={g.w} height="34" fill="transparent" />
-          </>
-        )}
+        {interactive && <rect {...r} stroke="transparent" strokeWidth="12" fill="transparent" />}
         <Lines
           data-field="name"
           rich={g.rich?.name}

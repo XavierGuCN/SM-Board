@@ -1,4 +1,6 @@
 import React from 'react'
+import { Globe } from 'lucide-react'
+import { globalBox } from './globalBox.js'
 import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
@@ -287,6 +289,9 @@ function NoteBox({ n, active, interactive, tones }) {
 
 function GlobalBox({ n, active, reference, interactive, connecting, tones }) {
   const color = active ? tones.ink : tones.nodeLine
+  const { padding, top, font, leading, icon, sourceFont, sourceLeading } = globalBox
+  const baseline = top + leading / 2 + 5
+  const footer = n.h - top - sourceLeading / 2
   return (
     <g
       className={'global-box' + (active ? ' active' : '') + (connecting ? ' target' : '')}
@@ -320,18 +325,15 @@ function GlobalBox({ n, active, reference, interactive, connecting, tones }) {
         stroke={color}
         fill={tones.panel}
       />
-      <text x="16" y="25" fontSize="12" fontWeight="500" fill={tones.soft}>
-        Global condition
-      </text>
       <g data-field="text">
         {n.rich?.text && n.text ? (
           <Lines
             lines={n.lines}
             rich={n.rich.text}
-            x={16}
-            y={51}
-            step={21}
-            fontSize={14}
+            x={padding}
+            y={baseline}
+            step={leading}
+            fontSize={font}
             fill={tones.ink}
             fontFamily={mono}
           />
@@ -339,9 +341,9 @@ function GlobalBox({ n, active, reference, interactive, connecting, tones }) {
           n.lines.map((line, i) => (
             <text
               key={i}
-              x="16"
-              y={51 + i * 21}
-              fontSize="14"
+              x={padding}
+              y={baseline + i * leading}
+              fontSize={font}
               fill={n.text ? tones.ink : tones.soft}
               fontFamily={mono}
               xmlSpace="preserve"
@@ -351,12 +353,21 @@ function GlobalBox({ n, active, reference, interactive, connecting, tones }) {
           ))
         )}
       </g>
+      <Globe
+        x={padding}
+        y={footer - icon / 2}
+        size={icon}
+        color={tones.soft}
+        aria-hidden="true"
+        pointerEvents="none"
+      />
       <Lines
         className="condition-sources"
-        x={n.w - 16}
-        y={n.h - 16 - (n.sourceLines.length - 1) * 18}
+        x={n.w - padding}
+        y={footer + 4 - (n.sourceLines.length - 1) * sourceLeading}
+        step={sourceLeading}
         textAnchor="end"
-        fontSize="12"
+        fontSize={sourceFont}
         fill={tones.soft}
         lines={n.sourceLines}
       />

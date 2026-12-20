@@ -8,7 +8,7 @@ const tables = { state: 'states', edge: 'transitions', text: 'texts', group: 'gr
 export function fieldAt(hit, element) {
   const field = element.closest('[data-field]')?.dataset.field
   const signal = element.closest('[data-signal]')?.dataset.signal
-  if (hit.groupId) return { kind: 'group', id: hit.groupId, field: 'name' }
+  if (hit.group) return field === 'name' ? { kind: 'group', id: hit.group.id, field } : null
   if (hit.edge) return { kind: 'edge', id: hit.edge.id, field: 'label' }
   if (hit.kind === 'text') return { kind: 'text', id: hit.node, field: 'text' }
   if (signal && field === 'name') return { kind: 'signal', id: signal, state: hit.node, field }

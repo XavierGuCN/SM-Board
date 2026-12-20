@@ -91,6 +91,23 @@ test('group, ungroup, change shapes and delete from the same multi-selection', a
   for (const id of ids) await expect(state(page, id)).toHaveAttribute('data-shape', 'hexagon')
 })
 
+test('Right-click targets a group only on the frame or in an explicit multi-selection', async ({ page }) => {
+  await toggle(page, 'n1', 'n2')
+  await page.keyboard.press('Control+g')
+  await page.keyboard.press('Escape')
+  await open(page, 'n1')
+  await expect(item(page, 'Ungroup')).toHaveCount(0)
+  await expect(page.locator('.node.active')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.locator('[data-group] [data-field=name]').click({ button: 'right' })
+  await expect(item(page, 'Ungroup')).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await open(page, 'n2')
+  await expect(item(page, 'Ungroup')).toHaveCount(0)
+  await expect(page.locator('.node.active')).toHaveCount(1)
+  await expect(state(page, 'n2')).toHaveClass(/active/)
+})
+
 test('the menu distributes unevenly spaced states in both axes', async ({ page }) => {
   const center = await body(page, 'n6').boundingBox()
   const x = center.x + center.width / 2,

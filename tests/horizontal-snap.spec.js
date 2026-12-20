@@ -139,8 +139,15 @@ test('A group can snap to a row and a column together without changing its inter
   const ref = await box(page, 'ref')
   const above = await box(page, 'above')
   const peer = await box(page, 'peer')
-  const start = await begin(page)
-  await page.mouse.move(center(above) - 4, middle(ref) + 4, { steps: 5 })
+  const start = await box(page, 'drag')
+  const title = await rect(page.locator('[data-group] [data-field=name]'))
+  await page.mouse.move(center(title), middle(title))
+  await page.mouse.down()
+  await page.mouse.move(
+    center(title) + center(above) - center(start) - 4,
+    middle(title) + middle(ref) - middle(start) + 4,
+    { steps: 5 },
+  )
   await checkRow(page, ['top', 'middle', 'bottom'])
   await expect(page.locator('g[data-snap-orientation=vertical]')).toHaveAttribute(
     'data-snap-reference',

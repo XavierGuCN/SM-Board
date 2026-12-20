@@ -38,18 +38,19 @@ async function openProject(page, grouped = false) {
 }
 
 // Keep the visible vertical gap at 84 pixels, even when the canvas has been zoomed.
-async function beginDrag(page) {
+async function beginDrag(page, byFrame = false) {
   const ref = await box(page, 'ref')
   const start = await box(page, 'drag')
   expect(ref.width - start.width).toBeGreaterThan(50)
-  await page.mouse.move(anchors(start).center, start.y + start.height / 2)
+  const grip = byFrame ? await page.locator('[data-group] [data-field=name]').boundingBox() : start
+  const x = anchors(grip).center
+  const y = grip.y + grip.height / 2
+  await page.mouse.move(x, y)
   await page.mouse.down()
   const move = (side, offset) =>
-    page.mouse.move(
-      anchors(start).center + anchors(ref)[side] - anchors(start)[side] + offset,
-      ref.y + ref.height + 84 + start.height / 2,
-      { steps: 5 },
-    )
+    page.mouse.move(x + anchors(ref)[side] - anchors(start)[side] + offset, y + ref.bottom + 84 - start.y, {
+      steps: 5,
+    })
   return { ref, start, move }
 }
 
@@ -137,10 +138,10 @@ test('缩小后按屏幕距离吸附并显示画布净距，脱离吸附后隐�
   expect(await box(page, 'drag')).toEqual(free)
 })
 
-test('拖动分组成员吸附到组外状态时，整组平移且保持组内横纵间距', async ({ page }) => {
+test('拖动分组标题吸附到组外状态时，整组平移且保持组内横纵间距', async ({ page }) => {
   await openProject(page, true)
   const peer = await box(page, 'peer')
-  const { ref, start, move } = await beginDrag(page)
+  const { ref, start, move } = await beginDrag(page, true)
   await move('left', -4)
   await checkSnap(page, ref, 'left')
   await page.mouse.up()

@@ -59,12 +59,19 @@ export function slideLabel(gesture, pointer, zoom, bypass) {
   })
   if (!length) return null
   // A short line must still have room to move on both sides of the snap zone.
-  const center = Math.abs(at - length / 2) * zoom
-  const snapped = !bypass && center <= Math.min(7, length * zoom * 0.12)
+  const nearCenter = (d) => Math.abs(d - length / 2) * zoom <= Math.min(7, length * zoom * 0.12)
+  const snapped = !bypass && nearCenter(at)
   const labelRatio = snapped ? 0.5 : at / length
   // Perpendicular motion or returning to the start must not replace an
   // automatic placement or create an empty undo step.
   gesture.startRatio ??= edge.labelRatio ?? project(points, origin).at / length
-  const changed = Math.abs(labelRatio - gesture.startRatio) > 1e-9
+  // A box-centered label can already be in the snap zone because the
+  // arrow stops short of the box. Keep it automatic on a no-op drag.
+  const sameCenter =
+    edge.labelRatio === undefined && points.length === 2 && snapped && nearCenter(gesture.startRatio * length)
+  const changed =
+    !sameCenter &&
+    Math.abs(at / length - gesture.startRatio) > 1e-9 &&
+    Math.abs(labelRatio - gesture.startRatio) > 1e-9
   return { id: edge.id, label: true, snapped, vertical, changed, data: { labelRatio } }
 }

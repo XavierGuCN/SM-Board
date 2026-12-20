@@ -1,4 +1,4 @@
-import { frameIndex, frameMidpoint } from './groupLayout.js'
+import { frameIndex, gapMidpoint } from './groupLayout.js'
 import { labelPoint } from './labelPosition.js'
 
 // A multi-line condition can exceed the gap between the two endpoints.
@@ -21,7 +21,11 @@ function nearestGap(center, intervals) {
 // conditions on their own segments and clear of the other line's hit area.
 function clearCrossing(edge, runs) {
   const { x, y } = edge.mid
-  const leg = edge.segments.find((s) => s.x === x && s.y === y)
+  const leg = edge.segments.find((s) =>
+    s.axis === 'v'
+      ? s.x === x && Math.abs(s.y - y) < s.length / 2
+      : s.y === y && Math.abs(s.x - x) < s.length / 2,
+  )
   if (!leg) return
   const vertical = leg.axis === 'v'
   const along = vertical ? 'y' : 'x'
@@ -34,15 +38,15 @@ function clearCrossing(edge, runs) {
     const at = line[along]
     if (Math.abs(at - leg[along]) <= leg.length / 2) intervals.push([at - half - 10, at + half + 10])
   }
-  const next = nearestGap(leg[along], intervals)
-  if (next !== leg[along] && Math.abs(next - leg[along]) + half + 8 <= leg.length / 2) {
+  const next = nearestGap(edge.mid[along], intervals)
+  if (next !== edge.mid[along] && Math.abs(next - leg[along]) + half + 8 <= leg.length / 2) {
     edge.mid = { ...edge.mid, [along]: next }
   }
 }
 
 export function placeLabels(edges, nodes, ports, groups) {
   const frames = frameIndex(groups)
-  const byNode = groups.length ? new Map(nodes.map((node) => [node.id, node])) : null
+  const byNode = new Map(nodes.map((node) => [node.id, node]))
   const occupied = nodes.slice()
   // Even if sharing is disabled, one port's wires can hit another
   // transition's label. Reserve the other legs at both ends of each wire.
@@ -68,8 +72,15 @@ export function placeLabels(edges, nodes, ports, groups) {
     const from = frames.get(e.from)
     const to = frames.get(e.to)
     if (e.labelRatio !== undefined) e.mid = labelPoint(e)
-    else if (from !== to) e.mid = frameMidpoint(e, from ?? byNode.get(e.from), to ?? byNode.get(e.to))
-    else if (runs.length) clearCrossing(e, sliding(e) ? runs : moved)
+    else if (from !== to) e.mid = gapMidpoint(e, from ?? byNode.get(e.from), to ?? byNode.get(e.to))
+    else {
+      // Opposite legs of a return path need not be equally long. Center the
+      // condition between the facing edges of the states, not halfway along
+      // the wire. Fork and merge labels keep their own private segment.
+      if (!e.global && !e.junctionKey && !e.mergeKey)
+        e.mid = gapMidpoint(e, byNode.get(e.from), byNode.get(e.to))
+      if (runs.length) clearCrossing(e, sliding(e) ? runs : moved)
+    }
     const { x, y } = e.mid
     const horizontal = [],
       vertical = []

@@ -50,10 +50,13 @@ function gap(a, b, axis) {
 }
 
 function between(a, b) {
-  if (a === b || (!a.ids && !b.ids)) return
+  if (a === b) return
   const row = gap(a, b, y)
   const column = gap(a, b, x)
   if (!row || !column) return row || column
+  // Diagonal routes between two states can have a deliberately chosen
+  // lane around intervening states. Keep the router's placement there.
+  if (!a.ids && !b.ids) return
   return row.space >= column.space ? row : column
 }
 
@@ -135,7 +138,10 @@ export function reserveGroupSpace(doc, nodes, ports, measureLabel) {
     const a = lookup.get(edge.from)
     const b = lookup.get(edge.to)
     if (!a || !b) continue
-    const channel = between(byState.get(a.id) ?? a, byState.get(b.id) ?? b)
+    const from = byState.get(a.id)
+    const to = byState.get(b.id)
+    if (from === to) continue
+    const channel = between(from ?? a, to ?? b)
     if (!channel) continue
     const label = measureLabel(edge, a, b)
     if (!label.labelWidth) continue
@@ -167,12 +173,25 @@ export function reserveGroupSpace(doc, nodes, ports, measureLabel) {
 // Pick the point on the actual route in the middle of the free space.
 // A bend can run along this line or cross it more than once. Prefer the
 // crossing nearest the router's label, and never leave the private leg.
-export function frameMidpoint(edge, a, b) {
+export function gapMidpoint(edge, a, b) {
   const channel = between(a, b)
-  if (!channel || channel.space < edge[channel.axis.size]) return edge.mid
+  if (!channel || ((a.ids || b.ids) && channel.space < edge[channel.axis.size])) return edge.mid
   const { axis, middle } = channel
   const coord = axis.coord
   const cross = axis === y ? 'x' : 'y'
+  if (edge.mid[coord] === middle) return edge.mid
+  // The arrow inset can shift the entire crossbar by 1.5 px. Keep its
+  // label on the bar rather than sending it all the way to the corner.
+  if (
+    Math.abs(edge.mid[coord] - middle) <= 1.5 &&
+    edge.segments.some(
+      (s) =>
+        s.axis === (axis === y ? 'h' : 'v') &&
+        s[coord] === edge.mid[coord] &&
+        Math.abs(s[cross] - edge.mid[cross]) < s.length / 2,
+    )
+  )
+    return edge.mid
   let best = Infinity
   let point = edge.mid
   const path = vertices(edge)

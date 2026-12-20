@@ -146,7 +146,9 @@ test('Alt bypasses snapping, and Reset restores automatic placement without rese
   const before = await saved(page)
   const line = edge.locator('.edge-line')
   const shape = await line.getAttribute('d')
-  await moveLabel(page, edge, 0.5, 5)
+  // Start 1.5px past the path midpoint because the arrow is inset. Move
+  // beyond the 4px drag threshold but stay inside the 7px snap zone.
+  await moveLabel(page, edge, 0.5, 6)
   const hint = page.locator('svg [data-label-position]')
   await expect(hint).toHaveAttribute('data-snapped', 'true')
   await page.keyboard.down('Alt')
@@ -181,3 +183,79 @@ test('The saved fraction follows state movement, rerouting and a direction rever
   await page.getByRole('button', { name: 'Reverse direction' }).click()
   await checkPosition(edge, 1 - ratio)
 })
+
+for (const horizontal of [false, true]) {
+  test(`A ${horizontal ? 'horizontal' : 'vertical'} return label centers in the gap between unequal states`, async ({
+    page,
+  }) => {
+    const side = horizontal ? 'top' : 'right'
+    const taller = horizontal ? 1 : 0
+    const doc = {
+      ...blank(),
+      initial: 's1',
+      priorityMode: 'always',
+      signals: [{ id: 'signal', name: 'out', width: 1, defaultValue: '0', description: '' }],
+      visible: ['signal'],
+      states: ['STATE_MOSOFF', 'STATE_GET_NEW_MASK'].map((name, i) => ({
+        id: 's' + (i + 1),
+        code: 'S' + (13 + i),
+        name,
+        x: horizontal ? i * 500 : 0,
+        y: horizontal ? 0 : i * 180,
+        note: '',
+        values: {},
+        hiddenSignals: i === taller ? [] : ['signal'],
+      })),
+      groups: horizontal ? [] : [{ id: 'g1', name: 'Group 1', ids: ['s1', 's2'] }],
+      transitions: [
+        {
+          id: 'forward',
+          from: 's1',
+          to: 's2',
+          fromPort: horizontal ? 'right' : 'bottom',
+          toPort: horizontal ? 'left' : 'top',
+          label: '',
+        },
+        {
+          id: 'back',
+          from: 's2',
+          to: 's1',
+          fromPort: side,
+          toPort: side,
+          label: '',
+          style: 'polyline',
+          tracks: horizontal ? { first: 'v', offsets: [-110] } : { first: 'h', offsets: [140] },
+        },
+      ],
+    }
+    await page.addInitScript(
+      (doc) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(doc)),
+      doc,
+    )
+    await page.goto('/')
+    const axis = horizontal ? 'x' : 'y'
+    const a = await page.locator('[data-state=s1] .node-base').boundingBox()
+    const b = await page.locator('[data-state=s2] .node-base').boundingBox()
+    const middle = (a[axis] + a[horizontal ? 'width' : 'height'] + b[axis]) / 2
+    const back = page.locator('[data-edge=back]')
+    // Neither the path-length midpoint nor the center of the long segment
+    // needs to coincide with the center of the clear space between states.
+    expect(Math.abs((await point(back, 0.5))[axis] - middle)).toBeGreaterThan(5)
+    const checkAuto = async () => {
+      for (const id of ['forward', 'back']) {
+        const label = await center(page.locator('[data-edge=' + id + '] .edge-bg'))
+        expect(label[axis]).toBeCloseTo(middle, 1)
+      }
+    }
+    await checkAuto()
+    await moveLabel(page, back, 0.6)
+    await page.mouse.up()
+    await checkPosition(back, 0.6)
+    await moveLabel(page, back, 0.5, 4)
+    await expect(page.locator('svg [data-label-position][data-snapped=true]')).toHaveText('50%')
+    await page.mouse.up()
+    await checkPosition(back, 0.5)
+    await page.getByRole('button', { name: 'Reset label position' }).click()
+    await checkAuto()
+  })
+}

@@ -8,6 +8,7 @@ import {
 } from './junctions.js'
 import { isOneClock, oneClockLabel } from './conditionText.js'
 import { sourceLabel } from './conditionSources.js'
+import { measureGlobal } from './globalBox.js'
 import { anchor, routeAnchor } from './outline.js'
 import { outlineSize } from './shapes.js'
 import { edgePath } from './paths.js'
@@ -162,24 +163,9 @@ export function nodeRects(doc) {
       if (box.noteFor) rect.hidden = !doc.showNotes || doc.hiddenNotes.includes(box.noteFor)
       return rect
     }
-    const w = 224
-    const lines = wrap(box.text || 'Enter a condition', w - 32, 14)
     const sourceText = sourceLabel(doc.states, box, doc.transitions)
-    const sourceLines = []
-    let row = ''
-    for (const part of sourceText.split(/(?<=、)/)) {
-      if (row && measure(row + part, 12, sans) > w - 32) {
-        sourceLines.push(row)
-        row = ''
-      }
-      const wrapped = wrap(part, w - 32, 12, sans)
-      if (wrapped.length > 1) sourceLines.push(...wrapped.slice(0, -1))
-      row += wrapped.at(-1)
-    }
-    sourceLines.push(row)
-    const h = 54 + 18 * sourceLines.length + lines.length * 21
     // Older projects predate the role field. Only notes are plain text boxes.
-    return { ...box, kind: 'text', role: 'global', w, h, lines, sourceText, sourceLines }
+    return { ...box, kind: 'text', role: 'global', ...measureGlobal(ctx, box, sourceText) }
   })
   return [...states, ...texts]
 }

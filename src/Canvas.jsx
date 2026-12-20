@@ -65,6 +65,12 @@ function canJoin(node, incoming) {
   return node && (node.kind !== 'text' || (incoming && node.role === 'global'))
 }
 
+// A frame selection exposes the same tools as a multi-selection, but its
+// members remain independent targets for dragging and context menus.
+function selectFrame(group) {
+  return { kind: 'multi', ids: group.ids, frameId: group.id }
+}
+
 function LinkIcon() {
   return (
     <svg
@@ -203,14 +209,15 @@ const Canvas = forwardRef(function Canvas(
   const [pendingSources, setPendingSources] = useState([])
   const [rect, setRect] = useState(null)
   const [preview, setPreview] = useState(null)
+  const [globalDraft, setGlobalDraft] = useState(null)
   const graph = useMemo(() => {
     const draft = preview?.junction
       ? setJunction(doc, preview.junction, preview.data)
       : preview
         ? changedEdge(doc, preview.id, preview.data)
-        : doc
+        : (globalDraft ?? doc)
     return graphOf(draft, drag)
-  }, [doc, drag, preview])
+  }, [doc, drag, preview, globalDraft])
   const hoverNode =
     !editing &&
     !contextMenu &&
@@ -238,10 +245,11 @@ const Canvas = forwardRef(function Canvas(
   function focus(id, center = false) {
     const n = graphRef.current.nodes.find((n) => n.id === id)
     if (!n) return
-    const v = viewRef.current,
-      z = clamp(v.z, 0.85, 1.4)
+    const v = viewRef.current
     const w = size.current.w,
       h = size.current.h
+    const maxZoom = n.role === 'global' ? Math.min(1.4, (w - 50) / n.w) : 1.4
+    const z = Math.max(0.045, Math.min(maxZoom, Math.max(0.85, v.z)))
     if (
       center ||
       v.z < 0.82 ||
@@ -453,7 +461,12 @@ const Canvas = forwardRef(function Canvas(
     const anchor = active.find((n) => n.id === selection?.id) || active.sort((a, b) => a.top - b.top)[0]
     const n = lookup.get(anchor.id)
     const dy = (anchor.top - n.top) * v.z
-    const dx = (anchor.x - n.x) * v.z
+    // Let a global expression grow from its anchored side. Pan only when
+    // the box reaches the viewport edge so typing does not move the board.
+    const dx =
+      n.role === 'global' && selection?.id === n.id
+        ? clamp(0, 16 - n.left * v.z - v.x, w - 16 - n.right * v.z - v.x)
+        : (anchor.x - n.x) * v.z
     if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy }, fitted.current)
   }, [graph, drag])
   useEffect(() => {
@@ -619,6 +632,7 @@ const Canvas = forwardRef(function Canvas(
       incoming: junction.incoming,
     }
   }
+  const selectedFrame = selection?.frameId && graph.groups.some((g) => g.id === selection.frameId)
   function openContextMenu(e) {
     const global = e.target.closest('.global-box')?.dataset.text
     const state = e.target.closest('[data-state]')?.dataset.state
@@ -636,11 +650,11 @@ const Canvas = forwardRef(function Canvas(
     else if (edgeId || edgeIds?.length) {
       const active = selection?.kind === 'edge' && edgeIds?.includes(selection.id)
       target = { kind: 'edge', id: edgeId ?? (active ? selection.id : edgeIds[0]) }
+    } else if (groupId) {
+      target = selectFrame(graph.groups.find((g) => g.id === groupId))
     } else {
-      const group = graph.groups.find((g) => (groupId ? g.id === groupId : g.ids.includes(state)))
-      const current = idsOf(selection)
-      const keep = state ? !e.altKey && current.includes(state) : group?.ids.every((id) => current.includes(id))
-      target = keep ? selection : selectIds(group && (groupId || !e.altKey) ? group.ids : [state])
+      const keep = !e.altKey && !selectedFrame && idsOf(selection).includes(state)
+      target = keep ? selection : { kind: 'state', id: state }
     }
     if (!target) return
     changeMode('select')
@@ -715,7 +729,7 @@ const Canvas = forwardRef(function Canvas(
     const textId = e.target.closest('[data-text]')?.dataset.text
     const node = textId || e.target.closest('[data-state]')?.dataset.state
     const groupId = e.target.closest('[data-group]')?.dataset.group
-    const group = graph.groups.find((g) => (groupId ? g.id === groupId : g.ids.includes(node)))
+    const group = groupId && graph.groups.find((g) => g.id === groupId)
     // A label owns its whole area, including any transparent padding.
     // Only a visible handle on a selected line may take precedence.
     const label = !!e.target.closest('.edge-label')
@@ -733,14 +747,8 @@ const Canvas = forwardRef(function Canvas(
     const selectedText = selection?.kind === 'text' && doc.texts.find((t) => t.id === selection.id)
     const previous = selectedText?.role === 'note' ? [] : idsOf(selection)
     const chosen = node ? [node] : group?.ids || []
-    const members =
-      !extending && group && !e.altKey && !(selection?.kind === 'state' && selection.id === node)
-        ? group.ids
-        : chosen
-    const ids =
-      selection?.kind === 'multi' && chosen.every((id) => previous.includes(id)) && !e.altKey
-        ? previous
-        : members
+    const keep = selection?.kind === 'multi' && !selectedFrame && previous.includes(node) && !e.altKey
+    const ids = keep ? previous : chosen
     let type = 'pan'
     if (!hand) {
       if (grip && mode === 'select') type = 'grip'
@@ -763,14 +771,13 @@ const Canvas = forwardRef(function Canvas(
       type,
       p,
       node,
-      groupId,
+      group,
       edge,
       label,
       source,
       previous,
       chosen,
       ids,
-      members,
       modifier,
       useReference: e.ctrlKey || e.metaKey || !!selection?.referenceId,
       // Shift on a global edits source states. Ctrl/Command always selects.
@@ -924,6 +931,7 @@ const Canvas = forwardRef(function Canvas(
       choose(next, false, compact && g.modifier && g.useReference)
     }
     if (g.type === 'drag') {
+      const target = g.group ? selectFrame(g.group) : { kind: g.kind, id: g.node }
       if (g.moved) {
         const drop = dragLayout(g, p, viewRef.current.z, e.altKey)
         // A short pull can snap straight back. Don't record an empty undo step.
@@ -940,10 +948,9 @@ const Canvas = forwardRef(function Canvas(
           })
           commit(recordPositions({ ...doc, transitions }, nodes, drop.positions))
         }
-        if (g.ids.length > 1 && g.ids !== g.previous) choose(selectIds(g.ids), false, true)
+        if (g.group || selectedFrame) choose(target, false, true)
         fitted.current = false
-      } else if (g.kind === 'text') inspect({ kind: g.kind, id: g.node })
-      else inspect(selectIds(g.members))
+      } else inspect(target)
     }
     if (g.type === 'note-link') {
       notify(
@@ -1115,8 +1122,8 @@ const Canvas = forwardRef(function Canvas(
           } else if (hit.field && (hit.type !== 'grip' || hit.grip === 'segment')) {
             clearTimeout(pendingOpen.current)
             const target = hit.field
-            const selection = hit.groupId
-              ? selectIds(hit.members)
+            const selection = hit.group
+              ? selectFrame(hit.group)
               : hit.edge
                 ? { kind: 'edge', id: hit.edge.id, label: true }
                 : { kind: hit.kind, id: hit.node }
@@ -1232,6 +1239,7 @@ const Canvas = forwardRef(function Canvas(
         <InlineEditor
           doc={doc}
           target={editing}
+          previewGlobal={setGlobalDraft}
           view={view}
           canvas={host.current}
           compact={compact}

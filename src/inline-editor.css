@@ -66,6 +66,10 @@
 .code-field .inline-body {
   line-height: 1.4;
 }
+.global-editor .inline-body .tiptap {
+  white-space: pre;
+  overflow-wrap: normal;
+}
 .formatted-text p {
   min-height: 1.4em;
 }

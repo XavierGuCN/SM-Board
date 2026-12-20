@@ -4,6 +4,7 @@ import { Check, FileText, Trash2, X } from 'lucide-react'
 import { clamp } from './model.js'
 import { applyInlineEdit, describeField, inlineTarget } from './inlineText.js'
 import { createEditor, renderFormattedNote } from './richEditor.js'
+import { globalBox } from './globalBox.js'
 import TextInspector from './TextInspector'
 import './inline-editor.css'
 
@@ -20,8 +21,14 @@ function positionEditor(panel, canvas, info, view) {
   const { scope, text } = inlineTarget(canvas, info)
   const rect = canvas.getBoundingClientRect()
   const { width: w, height: h } = rect
-  const { comment, point, advanced, item, baseSize } = info
-  const z = comment ? 1 : clamp(view.z, Math.min(1, 12 / baseSize), 2)
+  const { comment, point, advanced, baseSize } = info
+  // The expression and its source footer share a frame. Keep the live
+  // editor on the same scale so multiple lines stay above the footer.
+  const z = comment
+    ? 1
+    : info.kind === 'text' && !advanced
+      ? view.z
+      : clamp(view.z, Math.min(1, 12 / baseSize), 2)
   let x, y, width
   const bounds = (el) => {
     if (!el) return { x: w / 2, y: h / 2, width: 0, height: 0 }
@@ -37,10 +44,10 @@ function positionEditor(panel, canvas, info, view) {
     x = px + 15 + width < w ? px + 15 : box.x - width - 16
     y = py - 18
   } else if (advanced || info.kind === 'text') {
-    const padding = advanced ? 12 : 16
+    const padding = advanced ? 12 : globalBox.padding
     x = box.x + padding * view.z - 5 * z
-    y = box.y + (advanced ? padding : 35) * view.z - 4 * z
-    width = (advanced ? (item.width ?? 224) : 224) - 2 * padding + 10
+    y = box.y + (advanced ? padding : globalBox.top) * view.z - 4 * z
+    width = box.width / view.z - 2 * padding + 10
   } else {
     // Follow the actual glyph bounds. A changed name can grow to the right
     // without re-routing the diagram or pushing the caret out of view.
@@ -69,16 +76,38 @@ function positionEditor(panel, canvas, info, view) {
   panel.style.top = clamp(y, 8, h - panel.offsetHeight * z - 8) + 'px'
 }
 
-export default function InlineEditor({ doc, target, view, canvas, compact, commit, close, download }) {
+export default function InlineEditor({
+  doc,
+  target,
+  view,
+  canvas,
+  compact,
+  commit,
+  close,
+  download,
+  previewGlobal,
+}) {
   const info = useMemo(() => describeField(doc, target), [doc, target])
   const panel = useRef(null)
   const body = useRef(null)
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
   const { comment, item, advanced, title, baseSize } = info
+  const isGlobal = info.kind === 'text' && !advanced
 
   useLayoutEffect(() => {
     const instance = createEditor(body.current, info)
+    // Keep the live frame, footer and attached wires in sync. The draft
+    // stays out of project history until the user finishes the edit.
+    if (isGlobal) {
+      instance.on('update', () => {
+        try {
+          previewGlobal(applyInlineEdit(doc, info, instance.getJSON()))
+        } catch (err) {
+          setError(err.message)
+        }
+      })
+    }
     const { text } = inlineTarget(canvas, info)
     if (text) {
       const ink = text.matches('text') ? text : text.querySelector('text')
@@ -88,9 +117,10 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
     setEditor(instance)
     return () => {
       text?.classList.remove('editing-field')
+      if (isGlobal) previewGlobal(null)
       instance.destroy()
     }
-  }, [info, canvas])
+  }, [info, canvas, doc, isGlobal, previewGlobal])
 
   useLayoutEffect(() => {
     const place = () => positionEditor(panel.current, canvas, info, view)
@@ -98,8 +128,12 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
     const observer = new ResizeObserver(place)
     observer.observe(panel.current)
     observer.observe(canvas)
+    if (isGlobal) {
+      const frame = inlineTarget(canvas, info).scope?.querySelector('.text-base')
+      if (frame) observer.observe(frame)
+    }
     return () => observer.disconnect()
-  }, [canvas, view, info, editor])
+  }, [canvas, view, info, editor, isGlobal])
 
   function done(exportFile = false, clear = false) {
     try {
@@ -150,6 +184,7 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
     'inline-editor',
     comment ? 'comment-editor' : 'field-editor',
     !advanced && info.kind !== 'group' ? 'code-field' : '',
+    isGlobal ? 'global-editor' : '',
   ].join(' ')
   return (
     <>
@@ -169,7 +204,11 @@ export default function InlineEditor({ doc, target, view, canvas, compact, commi
             </button>
           </header>
         )}
-        <div className="inline-body formatted-text" ref={body} style={{ textAlign: item.align }} />
+        <div
+          className="inline-body formatted-text"
+          ref={body}
+          style={{ textAlign: item.align, lineHeight: isGlobal ? globalBox.leading + 'px' : undefined }}
+        />
         {error && (
           <div className="inline-error" role="alert">
             {error}

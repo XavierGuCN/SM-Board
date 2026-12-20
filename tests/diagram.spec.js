@@ -71,12 +71,7 @@ test('放置多行全局条件文本框，拖动后连接目标状态，保存�
   await expect(boxes).toHaveCount(2)
   const box = boxes.last()
   await field(page, 'Global condition').fill('reset == 1\n|| timeout')
-  await expect(box.locator('text')).toHaveText([
-    'Global condition',
-    'reset == 1',
-    '|| timeout',
-    'From no states',
-  ])
+  await expect(box.locator('text')).toHaveText(['reset == 1', '|| timeout', 'From no states'])
   const original = await box.getAttribute('transform')
   const b = await box.boundingBox()
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
@@ -129,18 +124,18 @@ test('Wrapped sources sit below the condition, aligned to the bottom right on ca
       return {
         lines: Array.from(g.querySelectorAll('.condition-sources tspan'), bounds),
         frame: bounds(g.querySelector('.text-base')),
-        condition: bounds(g.querySelectorAll('text')[2]),
+        condition: bounds(g.querySelector('[data-field=text]')),
       }
     })
     expect(lines.length).toBeGreaterThan(1)
     expect(lines[0].y).toBeGreaterThan(condition.y + condition.height)
     for (const line of lines) {
-      expect(line.x).toBeGreaterThanOrEqual(14)
-      expect(Math.abs(frame.width - (line.x + line.width) - 16)).toBeLessThan(2)
+      expect(line.x).toBeGreaterThanOrEqual(9)
+      expect(Math.abs(frame.width - (line.x + line.width) - 10)).toBeLessThan(2)
     }
     const last = lines.at(-1)
-    expect(frame.height - (last.y + last.height)).toBeGreaterThan(8)
-    expect(frame.height - (last.y + last.height)).toBeLessThan(18)
+    expect(frame.height - (last.y + last.height)).toBeGreaterThan(3)
+    expect(frame.height - (last.y + last.height)).toBeLessThan(11)
   }
   await checkLayout()
   await click(page, 'Export')

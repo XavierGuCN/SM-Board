@@ -154,8 +154,9 @@ function Shortcuts({ close }) {
         </p>
         <p>
           Right-click a state to change its shape or delete it. With multiple states selected, right-click any
-          of them to align, group or ungroup them. Select at least three to distribute them evenly. Drag a group
-          by its title. Double-click a state in a group to edit it separately.
+          of them to align, group or ungroup them. Select at least three to distribute them evenly. Click or
+          drag a state to work with it individually. Use the title, border or empty space inside a group to
+          select or move the whole group.
         </p>
         <p>
           Select a group to change its border and fill in Group frame. Conditions crossing a frame sit in the
@@ -167,9 +168,10 @@ function Shortcuts({ close }) {
           Click the same state twice for a self-loop. Select the line to bring its handles above the label.
         </p>
         <p>
-          Drag a condition along its line to reposition it. It snaps to 50% unless you hold Alt. On shared
-          routes, the percentage covers only the individual branch. Use Reset beside Label position to restore
-          automatic placement. Double-click the condition to edit its text.
+          Conditions between stacked states sit halfway between the boxes, even on return paths. Drag a
+          condition along its line to reposition it. It snaps to 50% unless you hold Alt. On shared routes, the
+          percentage covers only the individual branch. Use Reset beside Label position to restore automatic
+          placement. Double-click the condition to edit its text.
         </p>
         <p>
           In Display settings, choose Background and Border independently. Auto shows priorities when a source
@@ -207,6 +209,10 @@ function Shortcuts({ close }) {
           clear the selection or turn off Flow animation in the sidebar.
         </p>
         <h3>Global conditions</h3>
+        <p>
+          The globe marks a global condition. The box fits the longest line of the expression. Press Enter to
+          start a new line.
+        </p>
         <p>
           Select the source states, press G and click the canvas to place the condition. Enter the condition and
           choose a target state. To change the sources, select the condition and check states in the sidebar or
@@ -248,8 +254,7 @@ function Shortcuts({ close }) {
           signals on the canvas or in a single state.
         </p>
         <p>
-          Press Enter to add line breaks in conditions, default values and state outputs. Long values wrap on
-          the canvas.
+          Press Enter to add line breaks in default values and state outputs. Long values wrap on the canvas.
         </p>
         <h3>Layout and spacing</h3>
         <p>

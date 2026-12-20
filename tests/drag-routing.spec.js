@@ -45,7 +45,8 @@ async function open(page, style, horizontal = false, offset = 0, configure) {
 }
 
 async function grab(page, id) {
-  const b = await page.locator('[data-state=' + id + '] .node-base').boundingBox()
+  const target = id ? '[data-state=' + id + '] .node-base' : '[data-group] [data-field=name]'
+  const b = await page.locator(target).boundingBox()
   const x = b.x + b.width / 2,
     y = b.y + b.height / 2
   await page.mouse.move(x, y)
@@ -207,7 +208,7 @@ test('Moving both endpoints together keeps an intentionally bent polyline', asyn
     doc.groups = [{ id: 'pair', name: 'Pair', ids: ['s1', 's2'] }]
   })
   const original = await bent(line)
-  const move = await grab(page, 's2')
+  const move = await grab(page)
   await move(85, 16)
   const translated = await bent(line)
   expect(translated).not.toBe(original)
