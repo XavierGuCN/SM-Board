@@ -38,9 +38,10 @@ export function setJunction(doc, junction, preference) {
 // transitions between just two states keep their own lanes.
 export function sharedPorts(doc, nodes, autoPort) {
   const states = new Map(nodes.filter((n) => n.kind !== 'text').map((n) => [n.id, n]))
+  const globals = new Map(nodes.filter((n) => n.role === 'global').map((n) => [n.id, n]))
   const eligible = doc.transitions.filter(
     (e) =>
-      states.has(e.from) &&
+      (states.has(e.from) || globals.has(e.from)) &&
       states.has(e.to) &&
       e.from !== e.to &&
       ['auto', 'polyline'].includes(e.style ?? 'auto') &&
@@ -52,23 +53,32 @@ export function sharedPorts(doc, nodes, autoPort) {
     const key = incoming ? 'to' : 'from'
     const peer = incoming ? 'from' : 'to'
     const counts = new Map()
-    for (const e of eligible) counts.set(e[key], (counts.get(e[key]) ?? 0) + 1)
+    // A condition can feed a merge, but only a state owns a port group.
+    for (const e of eligible) {
+      if (states.has(e[key])) counts.set(e[key], (counts.get(e[key]) ?? 0) + 1)
+    }
     const ports = new Map()
     for (const e of eligible) {
       const id = e[key]
-      if (counts.get(id) < 2) continue
+      if ((counts.get(id) ?? 0) < 2) continue
       const node = states.get(id)
       let side = e[key + 'Port'],
         ratio = e[key + 'Ratio'] ?? 0.5
       if (!side || side === 'auto') {
-        if (!routes.has(e.id)) routes.set(e.id, autoPort(e, states.get(e.from), states.get(e.to)))
+        const box = globals.get(e.from)
+        if (!routes.has(e.id)) routes.set(e.id, autoPort(e, box ?? states.get(e.from), states.get(e.to)))
         const route = routes.get(e.id)
         side = incoming ? route.endPort : route.startPort
         const point = incoming ? route.end : route.start
         const span = vertical(side) ? node.w : node.h
         const along = vertical(side) ? point.x - node.left : point.y - node.top
-        if (along < 10 || along > span - 10) continue
-        ratio = Math.round((along / span) * 1e6) / 1e6
+        // Automatic endpoints are staggered to separate individual wires.
+        // Global boxes reaching the same side can instead share its center.
+        if (box) ratio = 0.5
+        else {
+          if (along < 10 || along > span - 10) continue
+          ratio = Math.round((along / span) * 1e6) / 1e6
+        }
       }
       const port = JSON.stringify([id, side, ratio])
       let group = ports.get(port)
@@ -158,9 +168,8 @@ export function junctionPosition(group, nodes, gap = defaultVerticalGap) {
   const manual = !!preference && !group.disabled
   const axis = vertical(side) ? 'y' : 'x'
   const d = sign(side)
-  const room = [...group.peers]
-    .map((id) => d * (nodes.get(id)[opposite[side]] - port[axis]))
-    .filter((v) => v > 0)
+  const peers = [...group.peers].map((id) => nodes.get(id))
+  const room = peers.map((n) => d * (n[opposite[side]] - port[axis])).filter((v) => v > 0)
   // A side return along the outside of a column has room to keep
   // conditions on the horizontal runs beside the source states.
   const outside = group.incoming && !room.length
@@ -169,10 +178,14 @@ export function junctionPosition(group, nodes, gap = defaultVerticalGap) {
   let lane = 0
   if (group.returnPeers) {
     const cross = axis === 'y' ? 'x' : 'y'
-    const peers = [...group.returnPeers].map((id) => nodes.get(id))
-    const towards = peers.some((n) => n[cross] > port[cross]) ? -1 : 1
+    const towards = [...group.returnPeers].some((id) => nodes.get(id)[cross] > port[cross]) ? -1 : 1
     lane = towards * (vertical(side) ? 120 : 40)
     length = vertical(side) ? length * 2 : outside ? length : length * 0.55
+  }
+  // Pinned and free conditions do not participate in state row spacing.
+  // In a tight gap keep the automatic dot between the boxes.
+  if (vertical(side) && peers.some((n) => n.role === 'global')) {
+    length = Math.min(length, Math.max(10, Math.min(...room) / 2))
   }
   const dx = manual ? preference.dx : axis === 'x' ? d * length : lane
   const dy = manual ? preference.dy : axis === 'y' ? d * length : lane
@@ -376,11 +389,20 @@ export function routeJunctions(groups, byId, edges, obstacles, gap) {
     const merge = roots.get(edge.mergeKey)
     if (fork && merge) Object.assign(edge, betweenJunctions(fork, merge, edge, obstacles, diagonals))
     else if (fork) Object.assign(edge, routeBranch(fork, edge, byId.get(edge.to), obstacles))
-    else if (merge) Object.assign(edge, routeBranch(merge, edge, byId.get(edge.from), obstacles))
+    else if (merge) {
+      // The endpoint grip must follow the shared arrow, including when an
+      // automatic global connection previously landed off center.
+      edge.end = merge.end
+      Object.assign(edge, routeBranch(merge, edge, byId.get(edge.from), obstacles))
+    }
   }
   for (const joint of roots.values()) {
     const branches = joint.edgeIds.map((id) => wires.get(id))
-    junctions.push(...resolveJunction(joint, branches))
+    for (const dot of resolveJunction(joint, branches)) {
+      // A secondary run may carry only globals even on a mixed merge.
+      dot.global = dot.edgeIds.every((id) => wires.get(id).global)
+      junctions.push(dot)
+    }
   }
   return junctions
 }

@@ -41,20 +41,29 @@ async function grab(page, id = 'drag') {
   return start
 }
 
-async function measure(page, reference, orientation) {
+async function checkGuide(page, reference, orientation, active) {
   const vertical = orientation === 'vertical'
   const key = vertical ? 'center' : 'middle'
-  await expect(guides(page)).toHaveAttribute('data-snap-reference', reference)
-  await expect(guides(page)).toHaveAttribute('data-snap-orientation', orientation)
-  const line = guides(page).locator(`[data-guide=${key}]`)
-  await expect(line).toHaveAttribute('data-active', 'true')
+  const selector = page.locator(`[data-snap-orientation=${orientation}]`)
+  const guide = guides(page).and(selector)
+  await expect(guide).toHaveAttribute('data-snap-reference', reference)
+  const line = guide.locator(`[data-guide=${key}]`)
+  await expect(line).toHaveAttribute('data-active', String(active))
   const ref = await box(page, reference)
   const drag = await box(page, 'drag')
   const gap = vertical ? drag.top - ref.bottom : drag.left - ref.right
   const ruler = await line.evaluate((el) => el.getBoundingClientRect().toJSON())
-  expect(vertical ? drag.cx : drag.cy).toBeCloseTo(vertical ? ref.cx : ref.cy, 1)
   expect(vertical ? ruler.height : ruler.width).toBeCloseTo(gap, 1)
-  await expect(distance(page)).toHaveText(Number((gap / ref.zoom).toFixed(2)) + ' px')
+  const label = distance(page).and(selector)
+  if (active) {
+    expect(vertical ? drag.cx : drag.cy).toBeCloseTo(vertical ? ref.cx : ref.cy, 1)
+    await expect(label).toHaveText(Number((gap / ref.zoom).toFixed(2)) + ' px')
+  } else await expect(label).toHaveCount(0)
+}
+
+async function measure(page, reference, orientation) {
+  await expect(guides(page)).toHaveCount(1)
+  await checkGuide(page, reference, orientation, true)
 }
 
 test('A column guide persists off center and far away, then switches references and resets on release', async ({
@@ -173,3 +182,59 @@ test('Moving around a distant reference switches axes without losing the guide',
   await measure(page, 'ref', 'horizontal')
   await page.mouse.up()
 })
+
+// Measure both references independently. An inactive guide is a preview,
+// so only the axis actually in alignment should carry a distance label.
+async function checkAxes(page, column, row, aligned) {
+  await expect(guides(page)).toHaveCount(2)
+  await checkGuide(page, column, 'vertical', aligned.includes('vertical'))
+  await checkGuide(page, row, 'horizontal', aligned.includes('horizontal'))
+}
+
+for (const first of ['vertical', 'horizontal']) {
+  test(`Acquiring the ${first} guide first keeps it through a second reference and a distant intersection`, async ({
+    page,
+  }) => {
+    const columnFirst = first === 'vertical'
+    const states = [state('drag', 0, 0), state('above', 530, 0)]
+    const texts = [global('left', 0, 360)]
+    if (columnFirst) texts.push(global('below', 0, 560))
+    else states.push(state('right', 960, 0))
+    await open(page, states, texts)
+    const above = await box(page, 'above')
+    const left = await box(page, 'left')
+    const start = await grab(page)
+    const near = (axis, ref) => {
+      const x = axis === 'vertical' ? ref.cx + 4 : ref.right + start.width / 2 + 60
+      const y = axis === 'horizontal' ? ref.cy + 4 : ref.bottom + start.height / 2 + 60
+      return page.mouse.move(x, y, { steps: 6 })
+    }
+
+    await near(first, columnFirst ? above : left)
+    await measure(page, columnFirst ? 'above' : 'left', first)
+    const second = columnFirst ? 'horizontal' : 'vertical'
+    await near(second, columnFirst ? left : above)
+    await checkAxes(page, 'above', 'left', [second])
+
+    // Neither reference is in acquisition range at the intersection.
+    await page.mouse.move(above.cx + 36, left.cy + 42, { steps: 6 })
+    await checkAxes(page, 'above', 'left', [])
+    await page.mouse.move(above.cx + 4, left.cy + 4)
+    await checkAxes(page, 'above', 'left', [first, second])
+
+    // Replace just the most recently acquired reference.
+    const column = columnFirst ? 'above' : 'right'
+    const row = columnFirst ? 'below' : 'left'
+    await near(second, await box(page, columnFirst ? row : column))
+    await checkAxes(page, column, row, [second])
+    const targetX = (await box(page, column)).cx
+    const targetY = (await box(page, row)).cy
+    await page.mouse.move(targetX - 4, targetY - 4, { steps: 6 })
+    await checkAxes(page, column, row, [first, second])
+    await page.mouse.up()
+    await expect(guides(page)).toHaveCount(0)
+    const end = await box(page, 'drag')
+    expect(end.cx).toBeCloseTo(targetX, 1)
+    expect(end.cy).toBeCloseTo(targetY, 1)
+  })
+}

@@ -129,6 +129,27 @@ test('Global conditions default to the initial target and following sources trac
   expect(await rows.evaluateAll((rows) => rows.map((row) => row.dataset.from))).toEqual(['c', doc.states[3].id])
 })
 
+test('Conditions added for one target stack in a column and share the same arrow', async ({ page }) => {
+  const table = await open(page, project())
+  for (const name of ['reset', 'timeout', 'fault']) {
+    await button(table, globalAction).click()
+    await add(dialog(page, globalAction), name)
+  }
+  await button(table, 'Close').click()
+  const doc = await saved(page)
+  expect(doc.texts.map((t) => t.anchor.id)).toEqual(['b', 'b', 'b'])
+  expect(new Set(doc.texts.map((t) => t.x)).size).toBe(1)
+  for (const [i, box] of doc.texts.entries()) {
+    if (i) expect(box.y - doc.texts[i - 1].y).toBeGreaterThan((box.frame.h + doc.texts[i - 1].frame.h) / 2)
+  }
+  await expect(page.locator('.junction[data-target=b]')).toHaveCount(2)
+  await expect(page.locator('.junction-stem[stroke-dasharray][marker-end]')).toHaveCount(1)
+  await button(page, 'Vertical layout').click()
+  await expect(page.locator('.junction[data-target=b]')).toHaveCount(2)
+  await page.reload()
+  await expect(page.locator('.junction[data-target=b]')).toHaveCount(2)
+})
+
 test('Creating a global condition on a blank board can be canceled or undone with its new target', async ({
   page,
 }) => {

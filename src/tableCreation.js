@@ -31,10 +31,28 @@ export function appendTableTransition(doc, { from, to, label = '', note }) {
   return { next: { ...doc, transitions: [...doc.transitions, edge] }, id: edge.id }
 }
 
-// Keep global conditions level with their target. Find the nearest open
-// position on each side, allowing for long conditions and multi-column rows.
-function globalPosition(box, target, nodes) {
+function globalPosition(box, target, nodes, transitions) {
   const { x, y, w } = target ?? { x: 0, y: 0, w: 0 }
+  // Stack further conditions on the same side so the default routes can
+  // share an arrow. Existing boxes, including freely placed ones, stay put.
+  const arrivals = new Map(transitions.filter((e) => e.to === target?.id).map((e) => [e.from, e]))
+  for (const first of nodes) {
+    if (first === box || first.role !== 'global' || first.y !== y) continue
+    const edge = arrivals.get(first.id)
+    if (!edge || !['auto', 'polyline'].includes(edge.style ?? 'auto')) continue
+    const side = first.x > x ? 'right' : 'left'
+    if (edge.toPort && edge.toPort !== 'auto' && (edge.toPort !== side || (edge.toRatio ?? 0.5) !== 0.5))
+      continue
+    if (Math.abs(first.x - x) < (w + box.w) / 2 + 24) continue
+    let top = first.bottom + 24
+    const column = nodes.filter((n) => n !== box && Math.abs(n.x - first.x) < (box.w + n.w) / 2 + 24)
+    for (const n of column.sort((a, b) => a.top - b.top)) {
+      if (n.top >= top + box.h + 24) break
+      top = Math.max(top, n.bottom + 24)
+    }
+    return { x: first.x, y: top + box.h / 2 }
+  }
+  // The first box sits level with the target in the nearest open slot.
   const row = nodes.filter((n) => n !== box && Math.abs(n.y - y) < (box.h + n.h) / 2 + 18)
   function distance(side) {
     const near = (n) => side * (n.x - x) - n.w / 2
@@ -58,7 +76,7 @@ export function appendTableGlobal(doc, { text, to, sourceIds, sourceMode, note }
   const nodes = placedNodes(next)
   const target = nodes.find((n) => n.id === (to || doc.initial))
   const box = nodes.find((n) => n.id === item.id)
-  Object.assign(item, globalPosition(box, target, nodes), { frame: { w: box.w, h: box.h } })
+  Object.assign(item, globalPosition(box, target, nodes, doc.transitions), { frame: { w: box.w, h: box.h } })
   if (target) item.anchor = pinAt({ ...box, ...item }, target)
   return { next, id: item.id }
 }

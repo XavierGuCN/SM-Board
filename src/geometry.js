@@ -177,7 +177,8 @@ export function nodeRects(doc) {
     }
     sourceLines.push(row)
     const h = 54 + 18 * sourceLines.length + lines.length * 21
-    return { ...box, kind: 'text', w, h, lines, sourceText, sourceLines }
+    // Older projects predate the role field. Only notes are plain text boxes.
+    return { ...box, kind: 'text', role: 'global', w, h, lines, sourceText, sourceLines }
   })
   return [...states, ...texts]
 }
@@ -386,10 +387,13 @@ function parallelGroups(doc) {
 }
 
 function portGroups(doc, nodes) {
+  // This pass plans state rows before pinned conditions have positions.
+  // Include global arrivals only in the final routing pass in graphOf.
+  const states = nodes.filter((n) => n.kind !== 'text')
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const lanes = { left: [], right: [] }
   let parallel
-  return sharedPorts(doc, nodes, (edge, a, b) => {
+  return sharedPorts(doc, states, (edge, a, b) => {
     parallel ??= parallelGroups(doc)
     const parallels = parallel.get([edge.from, edge.to].sort().join('/'))
     return routeEdge(edge, a, b, obstacles, parallels.indexOf(edge), parallels.length, lanes, 0)

@@ -190,8 +190,9 @@ function Shortcuts({ close }) {
           priority. You can also press T, click the dot and then click the target. Press Esc to cancel.
         </p>
         <p>
-          Transitions into the same port merge into one arrow. Each condition stays near its source. Drag a
-          merge dot onto another state to add it as a source, or draw from that state to the dot.
+          Transitions into the same port merge into one arrow. Each condition stays near its source. Global
+          conditions with automatic endpoints share an entry on the same side. Their shared lines are dashed.
+          Drag a merge dot to a state or global condition to add a source, or draw from the source to the dot.
         </p>
         <p>
           Drag the main dot to empty space to move it. Drag another dot to shift the shared line. Double-click
@@ -248,9 +249,9 @@ function Shortcuts({ close }) {
         </p>
         <h3>Layout and spacing</h3>
         <p>
-          Drag a state or global condition near another box to show alignment guides. They stay visible as you
-          move away, until you approach another box or release the pointer. Aligned edges or centers show the
-          gap in pixels. Hold Alt to temporarily disable snapping.
+          Drag a state or global condition alongside one box and above or below another. Both guides stay
+          visible as you move away. Snap to the row and column together to see both gaps in pixels. Hold Alt to
+          temporarily disable snapping.
         </p>
         <p>
           Horizontal gaps divide the canvas into blocks. When you show or hide signals, the lowest edge of each

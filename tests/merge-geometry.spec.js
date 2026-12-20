@@ -67,7 +67,7 @@ test('A side merge follows the actual entry port and keeps each label on its sou
   }
 })
 
-test('Only distinct state sources with compatible paths to the same port merge', () => {
+test('Only distinct connectable sources with compatible paths to the same port merge', () => {
   const target = box('t', 0, 0)
   const options = [
     {},
@@ -79,16 +79,41 @@ test('Only distinct state sources with compatible paths to the same port merge',
     { style: 'polyline', bends: [point(12, 20)] },
   ]
   const sources = options.map((_, i) => box('s' + i, i * 320, 155))
-  const global = { ...box('g', -320, 155), kind: 'text' }
+  const note = { ...box('g', -320, 155), kind: 'text', role: 'note' }
   const edges = sources.map((n, i) => wire(n, target, 'top', options[i].toPort ?? 'bottom', options[i]))
-  edges.push(wire(target, target, 'top', 'bottom'), wire(global, target, 'top', 'bottom'))
-  const nodes = [target, ...sources, global]
+  edges.push(wire(target, target, 'top', 'bottom'), wire(note, target, 'top', 'bottom'))
+  const nodes = [target, ...sources, note]
   const dots = draw(nodes, edges)
   expect(dots).toHaveLength(1)
   expect(dots[0].edgeIds).toEqual(['s0-t', 's1-t'])
   for (const edge of edges.slice(2)) expect(edge.mergeKey).toBeUndefined()
   const first = wire(sources[0], target, 'top', 'bottom')
   expect(draw(nodes, [first, { ...first, id: 'parallel' }, ...edges.slice(2)])).toEqual([])
+})
+
+test('Global arrivals share a dashed tap and one final arrow with a state at the same explicit port', () => {
+  const t = box('t', 0, 0)
+  const s = box('s', 0, 155)
+  const boxes = [320, 640].map((x) => ({ ...box('g' + x, x, 155), kind: 'text', role: 'global' }))
+  const edges = [
+    wire(s, t, 'top', 'bottom'),
+    ...boxes.map((b) => wire(b, t, 'top', 'bottom', { global: true })),
+  ]
+  const [merge, tap] = draw([s, t, ...boxes], edges)
+  expect(merge).toMatchObject({ incoming: true, global: false, edgeIds: ['s-t', 'g320-t', 'g640-t'] })
+  expect(tap).toMatchObject({ rootKey: merge.key, global: true, edgeIds: ['g320-t', 'g640-t'] })
+  for (const e of edges) expect(e.mergeKey).toBe(merge.key)
+})
+
+test('A global merge fits a narrow gap without moving the anchored condition', () => {
+  const t = box('t', 0, 0)
+  const boxes = [0, 320].map((x) => ({ ...box('g' + x, x, -78), kind: 'text', role: 'global' }))
+  const edges = boxes.map((b) => wire(b, t, 'bottom', 'top', { global: true }))
+  const [merge] = draw([t, ...boxes], edges)
+  expect(merge.y).toBe(-39)
+  expect(merge.global).toBe(true)
+  expect(edges[0].points).toEqual([point(0, -53), point(0, -39)])
+  expect(boxes[0].y).toBe(-78)
 })
 
 test('A wire keeps room for its own label between a fork and a merge on either axis', () => {

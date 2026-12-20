@@ -59,6 +59,12 @@ import {
   selectIds,
 } from './editing'
 
+// A fork can only gain another destination state. A merge can also
+// accept a global condition as a source, in either drag direction.
+function canJoin(node, incoming) {
+  return node && (node.kind !== 'text' || (incoming && node.role === 'global'))
+}
+
 function LinkIcon() {
   return (
     <svg
@@ -514,16 +520,17 @@ const Canvas = forwardRef(function Canvas(
     // The user can start the gesture on a merge dot. That port is the
     // destination of the new transition, regardless of drag direction.
     if (src.incoming) [a, b, src, dst] = [b, a, dst, src]
-    if (
-      (src.junctionKey || dst.junctionKey) &&
-      (a === b || !doc.states.some((s) => s.id === a) || !doc.states.some((s) => s.id === b))
-    ) {
-      notify(
-        dst.junctionKey
-          ? 'Choose a different state as the source.'
-          : 'Choose a different state as the branch target.',
-      )
-      return
+    if (src.junctionKey || dst.junctionKey) {
+      const source = graph.nodes.find((n) => n.id === a)
+      const target = graph.nodes.find((n) => n.id === b)
+      if (a === b || !canJoin(source, dst.incoming) || !canJoin(target, false)) {
+        notify(
+          dst.incoming
+            ? 'Choose another state or a global condition as the source.'
+            : 'Choose a different state as the branch target.',
+        )
+        return
+      }
     }
     if (doc.texts.some((t) => t.role === 'note' && (t.id === a || t.id === b))) {
       notify('To connect a condition to a state, use Global condition.')
@@ -941,7 +948,7 @@ const Canvas = forwardRef(function Canvas(
     if (g.type === 'note-link') {
       notify(
         sourcePort.current.incoming
-          ? 'Choose a state as the source.'
+          ? 'Choose a state or global condition as the source.'
           : sourcePort.current.junctionKey
             ? 'Choose a state as the branch target.'
             : 'To connect a condition to a state, use Global condition.',
@@ -993,20 +1000,27 @@ const Canvas = forwardRef(function Canvas(
   const origin = ghost && graph.nodes.find((n) => n.id === ghost.from)
   const joint = ghost?.junctionKey && graph.junctions.find((j) => j.key === ghost.junctionKey)
   const over = joint && nodeAt(graph.nodes, ghost, view.z, true)
-  const target = over && over.kind !== 'text' && over.id !== origin.id ? over : null
+  const target = over && over.id !== origin.id && canJoin(over, joint.incoming) ? over : null
   const originPoint = joint || (origin ? pointAt(origin, ghost.port, ghost.ratio) : ghost?.pin)
   const movePoint = !over && ghost?.movePoint
   const branch = target ? previewBranch(graph, joint, target, attachment(target, ghost, view.z)) : null
-  const [sourceState, targetState] = joint?.incoming ? [target, origin] : [origin, target]
-  const branchTip = target
-    ? `Add ${sourceState.code} → ${targetState.code} · P${1 + graph.edges.filter((e) => e.from === sourceState.id).length}`
-    : over
-      ? 'Choose a different state'
-      : movePoint
-        ? joint?.rootKey
-          ? 'Drop on a state to connect or drag to move the shared line'
-          : 'Drop on a state to connect or on empty space to move'
-        : null
+  function branchHint() {
+    if (!joint) return null
+    if (target) {
+      const [source, destination] = joint.incoming ? [target, origin] : [origin, target]
+      const global = source.role === 'global'
+      const rank = 1 + graph.edges.filter((e) => (global ? e.global : e.from === source.id)).length
+      return `Add ${global ? 'Global' : source.code} → ${destination.code} · ${global ? 'G' : 'P'}${rank}`
+    }
+    if (over) return joint.incoming ? 'Choose another state or a global condition' : 'Choose a different state'
+    if (!movePoint) return null
+    if (joint.incoming) return 'Drop on a state or global condition to add a source, or on empty space to move'
+    return joint.rootKey
+      ? 'Drop on a state to connect or drag to move the shared line'
+      : 'Drop on a state to connect or on empty space to move'
+  }
+  const branchTip = branchHint()
+  const drawingFrom = joint || (sourcePort.current.junctionKey && sourcePort.current)
   const marquee = editing
     ? null
     : rect
@@ -1046,7 +1060,7 @@ const Canvas = forwardRef(function Canvas(
       return graph.junctions.length
         ? 'Choose a state, junction or global condition'
         : 'Choose a state or global condition'
-    if (sourcePort.current.incoming) return 'Choose the source state'
+    if (sourcePort.current.incoming) return 'Choose a source state or global condition'
     return sourcePort.current.junctionKey || doc.texts.some((t) => t.id === from)
       ? 'Choose the target state'
       : 'Choose a target or click the source again for a self-loop'
@@ -1135,7 +1149,7 @@ const Canvas = forwardRef(function Canvas(
               connecting={mode === 'connect' || !!ghost}
               from={joint?.to || joint?.from || from}
               branchTarget={target?.id}
-              drawingBranch={!!joint || !!sourcePort.current.junctionKey}
+              drawingFork={!!drawingFrom && !drawingFrom.incoming}
             />
             {hoverNode && <QuickArrows node={hoverNode} arrows={arrows} add={quickAdd} />}
             {measurement && <GapLabel measurement={measurement} />}

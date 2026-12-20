@@ -81,7 +81,7 @@ function JunctionFields({ junction, apply }) {
         {edgeIds.length} {incoming ? 'transitions end' : 'branches start'} at this port.
         {!disabled &&
           (incoming
-            ? ' Drag the dot to a state to add it as a source, or to empty space to move the merge.'
+            ? ' Drag the dot to a state or global condition to add a source, or to empty space to move the merge.'
             : ' Drag the dot to a state to add a transition, or to empty space to move it.')}
       </p>
     </section>

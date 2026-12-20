@@ -5,10 +5,10 @@
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
 - **Shared transitions**  Select the source states, press `G` to place a condition, then enter the condition and choose a destination. Check `From all following states` to use every state after the target. The sources update as you add or reorder states.
-- **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow at a shared destination port. Conditions stay near each target for a split and near each source for a merge. Drag a dot onto another state to add a target or source.
+- **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to a state or global condition to add a source.
 - **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram. Drag a condition along its line to reposition it. It snaps to `50%` near the midpoint. Hold `Alt` to bypass snapping.
 - **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below it move together across columns to preserve spacing.
-- **Alignment**  Drag a state or global condition near another box. Guides stay visible as you move away and show the gap when you snap into alignment. Ctrl-click boxes in order, then right-click to align them to the first one.
+- **Alignment**  Align a state or global condition with the row of one box and the column of another. Snap to their intersection to see both gaps. Ctrl-click boxes in order, then right-click to align them to the first one.
 
 <a href="https://sm-board.xaviergu-cn.workers.dev/">
   <picture>

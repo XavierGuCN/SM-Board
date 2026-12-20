@@ -457,7 +457,7 @@ export function Drawing({
   connecting = false,
   from = '',
   branchTarget,
-  drawingBranch = false,
+  drawingFork = false,
   interactive = true,
   showFlow = false,
   tones = live,
@@ -504,6 +504,7 @@ export function Drawing({
             <path
               className="junction-stem"
               data-direction={j.incoming ? 'incoming' : 'outgoing'}
+              strokeDasharray={j.global ? '6 4' : undefined}
               markerEnd={j.incoming && !j.rootKey ? (active ? 'url(#tip1)' : 'url(#tip0)') : undefined}
               d={j.path}
               stroke={active ? tones.ink : tones.edge}
@@ -650,7 +651,9 @@ export function Drawing({
             {interactive && (
               <>
                 <title>
-                  {j.incoming ? 'Drag to a state to add a source' : 'Drag to a state to add a transition'}
+                  {j.incoming
+                    ? 'Drag to a state or global condition to add a source'
+                    : 'Drag to a state to add a transition'}
                   {j.rootKey ? ' · Drag to move the shared line' : ' · Drag to empty space to move'}
                   {' · Double-click to reset'}
                 </title>
@@ -728,10 +731,10 @@ export function Drawing({
           <GlobalBox
             key={n.id}
             n={n}
-            active={from === n.id || selected.has(n.id)}
+            active={from === n.id || branchTarget === n.id || selected.has(n.id)}
             reference={selection?.kind === 'multi' && selection.referenceId === n.id}
             interactive={interactive}
-            connecting={connecting && !drawingBranch}
+            connecting={connecting && !drawingFork}
             tones={tones}
           />
         ) : (

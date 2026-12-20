@@ -5,6 +5,7 @@ const SNAP = 7
 const PROXIMITY = 168
 const vertical = { orientation: 'vertical', anchors: ['left', 'x', 'right'], start: 'top', end: 'bottom' }
 const horizontal = { orientation: 'horizontal', anchors: ['top', 'y', 'bottom'], start: 'left', end: 'right' }
+const axes = [vertical, horizontal]
 
 // The range limits acquisition only. Once a pair is chosen, re-evaluate
 // all three anchors from the raw pointer, even across a long empty gap.
@@ -26,37 +27,56 @@ function match(a, b, axis, dx, dy, zoom, grabbed, held = false) {
   const error = Math.abs(target - across) * zoom
   // A row of equally close group members should follow the grabbed card.
   const score = distance + error * 0.4 + (a.id === grabbed ? 0 : 1)
-  return { axis, moving: a, reference: b, target, snap: error <= SNAP, score }
+  return { axis, moving: a, reference: b, target, snap: error <= SNAP, score, diagonal: offset > 0 }
 }
 
-// Each axis can have its own reference when a row and column cross.
-function nearby({ origins, fixed, node }, axis, dx, dy, zoom) {
-  let best
-  for (const a of origins) {
-    if (a.role === 'note') continue
-    for (const b of fixed) {
-      const candidate = match(a, b, axis, dx, dy, zoom, node)
-      if (!candidate) continue
-      if (!best || (candidate.snap !== best.snap ? candidate.snap : candidate.score < best.score))
-        best = candidate
+// Facing edges identify a row or column. A diagonal approach alone can
+// start a preview, but crossing a corner must not steal an existing axis.
+function nearby({ origins, fixed, node }, dx, dy, zoom, held = []) {
+  const pairs = []
+  let corner
+  for (const [i, axis] of axes.entries()) {
+    // When both axes are held, keep the other reference on its own axis.
+    const other = held[i] && held[1 - i]?.reference
+    for (const a of origins) {
+      if (a.role === 'note') continue
+      for (const b of fixed) {
+        if (b === other) continue
+        const candidate = match(a, b, axis, dx, dy, zoom, node)
+        if (!candidate) continue
+        if (candidate.diagonal) {
+          if (!corner || candidate.score < corner.score) corner = candidate
+          continue
+        }
+        const best = pairs[i]
+        if (!best || (candidate.snap !== best.snap ? candidate.snap : candidate.score < best.score))
+          pairs[i] = candidate
+      }
     }
   }
-  return best
+  if (corner && !pairs.some(Boolean) && !held.some(Boolean)) pairs[axes.indexOf(corner.axis)] = corner
+  return pairs
 }
 
 function referencesFor(drag, dx, dy, zoom) {
-  const column = nearby(drag, vertical, dx, dy, zoom)
-  const row = nearby(drag, horizontal, dx, dy, zoom)
-  if (column || row) return [column, row]
   // A fast first movement can leave the range in a single pointer event.
-  const held = drag.references ?? [nearby(drag, vertical, 0, 0, zoom), nearby(drag, horizontal, 0, 0, zoom)]
+  const held = drag.references ?? nearby(drag, 0, 0, zoom)
+  const next = nearby(drag, dx, dy, zoom, held)
   const follow = (pair, axis) => pair && match(pair.moving, pair.reference, axis, dx, dy, zoom, drag.node, true)
-  const [above, beside] = held
-  const v = follow(above, vertical)
-  const h = follow(beside, horizontal)
-  // Rounding a corner can close the original gap. Keep the same reference
-  // and use its other axis when there is room on that side instead.
-  return v || h ? [v, h] : [follow(beside, vertical), follow(above, horizontal)]
+  // Each axis remembers its own pair even while its gap is closed.
+  const references = axes.map((_, i) => next[i] ?? held[i])
+  const matches = axes.map((axis, i) => next[i] ?? follow(held[i], axis))
+  // A single reference can change axes when dragged around a corner.
+  for (const i of [0, 1]) {
+    const other = 1 - i
+    if (matches[i] || !held[i]) continue
+    if (!references[other]) matches[other] = follow(held[i], axes[other])
+    if (matches[other]?.reference === held[i].reference) {
+      references[other] = matches[other]
+      references[i] = undefined
+    }
+  }
+  return { matches, references }
 }
 
 function overlaps(a, b, dx, dy) {
@@ -91,7 +111,10 @@ export function dragLayout(drag, point, zoom, bypass) {
   const { origins, fixed, p: origin } = drag
   const rawX = point.x - origin.x
   const rawY = point.y - origin.y
-  const [column, row] = bypass ? [] : referencesFor(drag, rawX, rawY, zoom)
+  const { matches, references } = bypass
+    ? { matches: [], references: drag.references }
+    : referencesFor(drag, rawX, rawY, zoom)
+  const [column, row] = matches
   const x = Math.round(rawX)
   const y = Math.round(rawY)
   let desiredX = column?.snap ? column.target : x
@@ -111,16 +134,10 @@ export function dragLayout(drag, point, zoom, bypass) {
   }
   const { dx, dy } = groupOffset(origins, fixed, desiredX, desiredY)
   const positions = new Map(origins.map((n) => [n.id, { x: n.x + dx, y: n.y + dy }]))
-  // Preview only the closest reference unless both axes are aligned.
-  const matches = [column, row].filter(Boolean).sort((a, b) => a.score - b.score)
-  const candidates = matches.map((match) => guideSet(match, dx, dy)).filter(Boolean)
-  const active = candidates.filter((g) => g.lines.some((line) => line.active))
-  const guides = active.length ? active : candidates.slice(0, 1)
-  // Remember only visible pairs, never the offset. Alt temporarily hides
-  // them and a crossing with no gap has nothing to draw.
-  const references = guides.length
-    ? [column, row].map((pair) => (guides.some((g) => g.orientation === pair?.axis.orientation) ? pair : null))
-    : drag.references
+  const guides = matches
+    .filter(Boolean)
+    .map((pair) => guideSet(pair, dx, dy))
+    .filter(Boolean)
   return { positions, displaced: dx !== 0 || dy !== 0, guides: guides.length ? guides : undefined, references }
 }
 
