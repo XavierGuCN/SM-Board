@@ -16,6 +16,7 @@ import { arrangeSelection, groupSelection, selectedGroup } from './arrange.js'
 import './arrange.css'
 import { defaultShape } from './model'
 import { idsOf } from './editing'
+import { transitionPriorities } from './priorities.js'
 import { ShapePicker } from './Shape'
 
 const align = [
@@ -73,10 +74,35 @@ function GroupName({ doc, group, commit }) {
   )
 }
 
+// Ranks belong to outgoing transitions. One selected global box can have
+// several ranks, or none before it is connected to a destination.
+function mixedItems(doc, selected, states) {
+  const items = new Map(states.map((s) => [s.id, s]))
+  const ranks = new Map()
+  const priorities = transitionPriorities(doc)
+  for (const edge of doc.transitions) {
+    if (!selected.has(edge.from) || items.has(edge.from)) continue
+    if (!ranks.has(edge.from)) ranks.set(edge.from, [])
+    ranks.get(edge.from).push(priorities.get(edge.id).label)
+  }
+  for (const box of doc.texts) {
+    if (!selected.has(box.id) || box.role === 'note') continue
+    items.set(box.id, {
+      kind: 'text',
+      id: box.id,
+      code: ranks.get(box.id)?.join(', ') || 'Global',
+      name: box.text.trim() || 'Global condition',
+    })
+  }
+  return [...selected].map((id) => items.get(id)).filter(Boolean)
+}
+
 export function selectionActions({ doc, selection, commit, notify }) {
   const ids = idsOf(selection)
   const selected = new Set(ids)
   const states = doc.states.filter((s) => selected.has(s.id))
+  const statesOnly = states.length === selected.size
+  const items = statesOnly ? states : mixedItems(doc, selected, states)
   const shapes = new Set(states.map((s) => s.shape || defaultShape))
   function setShape(shape) {
     if (shapes.size === 1 && shapes.has(shape)) return
@@ -88,7 +114,7 @@ export function selectionActions({ doc, selection, commit, notify }) {
   function arrange(action) {
     const next = arrangeSelection(doc, ids, action, selection.referenceId)
     if (next !== doc) commit(next)
-    else notify?.('The selected states already match this layout.')
+    else notify?.('The selected ' + (statesOnly ? 'states' : 'items') + ' already match this layout.')
   }
   function regroup(ungroup) {
     const next = groupSelection(doc, ids, ungroup)
@@ -96,9 +122,10 @@ export function selectionActions({ doc, selection, commit, notify }) {
     commit(next)
     notify?.(ungroup ? 'States ungrouped' : 'Created ' + next.groups.at(-1).name)
   }
-  const reference = states.find((state) => state.id === selection.referenceId)
+  const reference = items.find((item) => item.id === selection.referenceId)
   return {
-    states,
+    items,
+    statesOnly,
     reference,
     shape: shapes.size === 1 ? [...shapes][0] : null,
     setShape,
@@ -139,7 +166,7 @@ export function AlignmentGrid({ reference, arrange, menu }) {
 }
 
 export function Arrange({ doc, selection, commit, choose, notify }) {
-  const { states, reference, shape, setShape, group, grouped, arrange, regroup } = selectionActions({
+  const { items, statesOnly, reference, shape, setShape, group, grouped, arrange, regroup } = selectionActions({
     doc,
     selection,
     commit,
@@ -158,7 +185,7 @@ export function Arrange({ doc, selection, commit, choose, notify }) {
               className="arrange-action"
               key={key}
               aria-label={'Distribute ' + label.toLowerCase()}
-              disabled={states.length < 3}
+              disabled={items.length < 3}
               onClick={() => arrange(key)}
             >
               <Icon size={16} />
@@ -166,51 +193,57 @@ export function Arrange({ doc, selection, commit, choose, notify }) {
             </button>
           ))}
         </div>
-        {states.length < 3 && <p className="arrange-hint">Select at least 3 states to space them evenly.</p>}
-        <ShapePicker value={shape} onChange={setShape} />
+        {items.length < 3 && (
+          <p className="arrange-hint">
+            Select at least 3 {statesOnly ? 'states' : 'items'} to space them evenly.
+          </p>
+        )}
+        {statesOnly && <ShapePicker value={shape} onChange={setShape} />}
       </section>
-      <section className="form-group arrange">
-        {group && <GroupName key={group.id} doc={doc} group={group} commit={commit} />}
-        <div className={'arrange-groups' + (group ? ' named' : '')}>
-          {!group && (
-            <button
-              className="outline-btn"
-              title="Group (Ctrl+G)"
-              aria-keyshortcuts="Control+G Meta+G"
-              disabled={states.length < 2}
-              onClick={() => regroup(false)}
-            >
-              <Group size={16} />
-              Group
-            </button>
-          )}
-          {grouped && (
-            <button
-              className="outline-btn"
-              title="Ungroup (Ctrl+Shift+G)"
-              aria-keyshortcuts="Control+Shift+G Meta+Shift+G"
-              onClick={() => regroup(true)}
-            >
-              <Ungroup size={16} />
-              Ungroup
-            </button>
-          )}
-        </div>
-      </section>
+      {statesOnly && (
+        <section className="form-group arrange">
+          {group && <GroupName key={group.id} doc={doc} group={group} commit={commit} />}
+          <div className={'arrange-groups' + (group ? ' named' : '')}>
+            {!group && (
+              <button
+                className="outline-btn"
+                title="Group (Ctrl+G)"
+                aria-keyshortcuts="Control+G Meta+G"
+                disabled={items.length < 2}
+                onClick={() => regroup(false)}
+              >
+                <Group size={16} />
+                Group
+              </button>
+            )}
+            {grouped && (
+              <button
+                className="outline-btn"
+                title="Ungroup (Ctrl+Shift+G)"
+                aria-keyshortcuts="Control+Shift+G Meta+Shift+G"
+                onClick={() => regroup(true)}
+              >
+                <Ungroup size={16} />
+                Ungroup
+              </button>
+            )}
+          </div>
+        </section>
+      )}
       <section className="form-group arrange">
         <div className="section-heading">
-          <h3>Selected states</h3>
-          <span className="count">{states.length}</span>
+          <h3>{statesOnly ? 'Selected states' : 'Selected items'}</h3>
+          <span className="count">{items.length}</span>
         </div>
-        {states.map((s) => (
-          <div className="state-row" key={s.id}>
+        {items.map(({ id, code, name, kind }) => (
+          <div className="state-row" key={id}>
             <button
               className="nav-state"
-              title={s.code + ' · ' + s.name}
-              onClick={() => choose({ kind: 'state', id: s.id })}
+              title={code + ' · ' + name}
+              onClick={() => choose({ kind: kind || 'state', id })}
             >
-              <span className="code truncate">{s.code}</span>
-              <span className="state-list-name truncate">{s.name}</span>
+              <span className="code truncate">{code}</span>
+              <span className="state-list-name truncate">{name}</span>
               <ChevronRight className="push" size={14} />
             </button>
           </div>

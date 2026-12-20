@@ -8,6 +8,7 @@ A finite-state machine editor for digital IC design. See transition conditions, 
 - **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow at a shared destination port. Conditions stay near each target for a split and near each source for a merge. Drag a dot onto another state to add a target or source.
 - **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram.
 - **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below it move together across columns to preserve spacing.
+- **Alignment**  Drag a state or global condition near another box. Guides stay visible as you move away and show the gap when you snap into alignment. Ctrl-click boxes in order, then right-click to align them to the first one.
 
 <a href="https://sm-board.xaviergu-cn.workers.dev/">
   <picture>

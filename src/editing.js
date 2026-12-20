@@ -3,19 +3,26 @@ import { encodeControls } from './paths'
 import { reverseTracks } from './segments'
 import { clamp } from './model'
 
-export const idsOf = (selection) =>
-  selection?.kind === 'multi' ? selection.ids : selection?.kind === 'state' ? [selection.id] : []
-export function selectIds(ids, useReference = false) {
+export function idsOf(selection) {
+  if (selection?.kind === 'multi') return selection.ids
+  if (selection?.kind === 'state' || selection?.kind === 'text') return [selection.id]
+  return []
+}
+
+export function selectIds(ids, useReference = false, texts = []) {
   const unique = [...new Set(ids)]
   if (!unique.length) return null
-  const selection = unique.length === 1 ? { kind: 'state', id: unique[0] } : { kind: 'multi', ids: unique }
-  // Insertion order also determines the next reference if the first state is removed.
+  const selection =
+    unique.length === 1
+      ? { kind: texts.some((t) => t.id === unique[0]) ? 'text' : 'state', id: unique[0] }
+      : { kind: 'multi', ids: unique }
+  // Insertion order determines the next reference if the first box is removed.
   if (useReference) selection.referenceId = unique[0]
   return selection
 }
 export function inRect(a, b, n) {
   return (
-    n.kind !== 'text' &&
+    n.role !== 'note' &&
     n.right >= Math.min(a.x, b.x) &&
     n.left <= Math.max(a.x, b.x) &&
     n.bottom >= Math.min(a.y, b.y) &&

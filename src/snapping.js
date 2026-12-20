@@ -6,37 +6,57 @@ const PROXIMITY = 168
 const vertical = { orientation: 'vertical', anchors: ['left', 'x', 'right'], start: 'top', end: 'bottom' }
 const horizontal = { orientation: 'horizontal', anchors: ['top', 'y', 'bottom'], start: 'left', end: 'right' }
 
-// Compare like anchors. Each direction has its own reference, so a card can
-// snap to a row and a column at the same time. Along is the offset along
-// the ruler, across is the one corrected by the magnet.
-function nearby(moving, fixed, axis, along, across, zoom, grabbed) {
+// The range limits acquisition only. Once a pair is chosen, re-evaluate
+// all three anchors from the raw pointer, even across a long empty gap.
+function match(a, b, axis, dx, dy, zoom, grabbed, held = false) {
   const { start, end, anchors } = axis
   const [low, middle, high] = anchors
+  const along = axis === vertical ? dy : dx
+  const across = axis === vertical ? dx : dy
+  const gap = Math.max(b[start] - a[end] - along, a[start] + along - b[end])
+  if (gap <= 0 || (!held && gap * zoom > PROXIMITY)) return
+  const offset = Math.max(0, b[low] - a[high] - across, a[low] + across - b[high])
+  const distance = Math.hypot(offset, gap) * zoom
+  if (!held && (offset * zoom > 72 || distance > PROXIMITY)) return
+  let target = b[middle] - a[middle]
+  for (const side of [low, high]) {
+    const next = b[side] - a[side]
+    if (Math.abs(next - across) < Math.abs(target - across)) target = next
+  }
+  const error = Math.abs(target - across) * zoom
+  // A row of equally close group members should follow the grabbed card.
+  const score = distance + error * 0.4 + (a.id === grabbed ? 0 : 1)
+  return { axis, moving: a, reference: b, target, snap: error <= SNAP, score }
+}
+
+// Each axis can have its own reference when a row and column cross.
+function nearby({ origins, fixed, node }, axis, dx, dy, zoom) {
   let best
-  for (const a of moving) {
-    if (a.kind === 'text') continue
+  for (const a of origins) {
+    if (a.role === 'note') continue
     for (const b of fixed) {
-      if (b.kind === 'text') continue
-      const gap = Math.max(b[start] - a[end] - along, a[start] + along - b[end])
-      if (gap <= 0 || gap * zoom > PROXIMITY) continue
-      const offset = Math.max(0, b[low] - a[high] - across, a[low] + across - b[high])
-      if (offset * zoom > 72) continue
-      const distance = Math.hypot(offset, gap) * zoom
-      if (distance > PROXIMITY) continue
-      let target = b[middle] - a[middle]
-      for (const side of [low, high]) {
-        const next = b[side] - a[side]
-        if (Math.abs(next - across) < Math.abs(target - across)) target = next
-      }
-      const error = Math.abs(target - across) * zoom
-      const snap = error <= SNAP
-      // A row of equally close group members should follow the grabbed card.
-      const score = distance + error * 0.4 + (a.id === grabbed ? 0 : 1)
-      if (!best || (snap && !best.snap) || (snap === best.snap && score < best.score))
-        best = { axis, moving: a, reference: b, target, snap, score }
+      const candidate = match(a, b, axis, dx, dy, zoom, node)
+      if (!candidate) continue
+      if (!best || (candidate.snap !== best.snap ? candidate.snap : candidate.score < best.score))
+        best = candidate
     }
   }
   return best
+}
+
+function referencesFor(drag, dx, dy, zoom) {
+  const column = nearby(drag, vertical, dx, dy, zoom)
+  const row = nearby(drag, horizontal, dx, dy, zoom)
+  if (column || row) return [column, row]
+  // A fast first movement can leave the range in a single pointer event.
+  const held = drag.references ?? [nearby(drag, vertical, 0, 0, zoom), nearby(drag, horizontal, 0, 0, zoom)]
+  const follow = (pair, axis) => pair && match(pair.moving, pair.reference, axis, dx, dy, zoom, drag.node, true)
+  const [above, beside] = held
+  const v = follow(above, vertical)
+  const h = follow(beside, horizontal)
+  // Rounding a corner can close the original gap. Keep the same reference
+  // and use its other axis when there is room on that side instead.
+  return v || h ? [v, h] : [follow(beside, vertical), follow(above, horizontal)]
 }
 
 function overlaps(a, b, dx, dy) {
@@ -67,11 +87,11 @@ function guideSet({ axis, moving: a, reference: b }, dx, dy) {
 
 // Work from the press-time rectangles on every move, including release.
 // A single translation keeps groups rigid and avoids accumulating snap offsets.
-export function dragLayout({ origins, fixed, p: origin, node }, point, zoom, bypass) {
+export function dragLayout(drag, point, zoom, bypass) {
+  const { origins, fixed, p: origin } = drag
   const rawX = point.x - origin.x
   const rawY = point.y - origin.y
-  const column = !bypass && nearby(origins, fixed, vertical, rawY, rawX, zoom, node)
-  const row = !bypass && nearby(origins, fixed, horizontal, rawX, rawY, zoom, node)
+  const [column, row] = bypass ? [] : referencesFor(drag, rawX, rawY, zoom)
   const x = Math.round(rawX)
   const y = Math.round(rawY)
   let desiredX = column?.snap ? column.target : x
@@ -96,7 +116,12 @@ export function dragLayout({ origins, fixed, p: origin, node }, point, zoom, byp
   const candidates = matches.map((match) => guideSet(match, dx, dy)).filter(Boolean)
   const active = candidates.filter((g) => g.lines.some((line) => line.active))
   const guides = active.length ? active : candidates.slice(0, 1)
-  return { positions, displaced: dx !== 0 || dy !== 0, guides: guides.length ? guides : undefined }
+  // Remember only visible pairs, never the offset. Alt temporarily hides
+  // them and a crossing with no gap has nothing to draw.
+  const references = guides.length
+    ? [column, row].map((pair) => (guides.some((g) => g.orientation === pair?.axis.orientation) ? pair : null))
+    : drag.references
+  return { positions, displaced: dx !== 0 || dy !== 0, guides: guides.length ? guides : undefined, references }
 }
 
 // Equal-size states align on all three guides. Show one value per direction,

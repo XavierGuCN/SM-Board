@@ -6,8 +6,10 @@ import { CanvasMenu } from './CanvasMenu'
 
 export function StateMenu({ at, close, remove, ...props }) {
   const [expanded, setExpanded] = useState(false)
-  const { states, reference, shape, setShape, group, grouped, arrange, regroup } = selectionActions(props)
-  const multi = states.length > 1
+  const { items, statesOnly, reference, shape, setShape, group, grouped, arrange, regroup } =
+    selectionActions(props)
+  const multi = items.length > 1
+  const noun = statesOnly ? 'states' : 'items'
   function run(action) {
     return (...args) => {
       close()
@@ -15,7 +17,7 @@ export function StateMenu({ at, close, remove, ...props }) {
     }
   }
   return (
-    <CanvasMenu at={at} close={close} className="state-menu" label={multi ? 'Selected states' : 'State'}>
+    <CanvasMenu at={at} close={close} className="state-menu" label={multi ? 'Selected ' + noun : 'State'}>
       {multi && (
         <>
           <AlignmentGrid menu reference={reference} arrange={run(arrange)} />
@@ -24,8 +26,8 @@ export function StateMenu({ at, close, remove, ...props }) {
             <button
               key={key}
               role="menuitem"
-              disabled={states.length < 3}
-              title={states.length < 3 ? 'Select at least 3 states' : undefined}
+              disabled={items.length < 3}
+              title={items.length < 3 ? 'Select at least 3 ' + noun : undefined}
               onClick={run(() => arrange(key))}
             >
               <Icon size={16} />
@@ -33,6 +35,10 @@ export function StateMenu({ at, close, remove, ...props }) {
             </button>
           ))}
           <hr />
+        </>
+      )}
+      {multi && statesOnly && (
+        <>
           <button role="menuitem" disabled={!!group} onClick={run(() => regroup(false))}>
             <Group size={16} />
             Group
@@ -44,12 +50,16 @@ export function StateMenu({ at, close, remove, ...props }) {
           <hr />
         </>
       )}
-      <button role="menuitem" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        <Shapes size={16} />
-        Change shape
-        <ChevronDown className="push" size={15} />
-      </button>
-      {expanded && <ShapePicker menu value={shape} onChange={run(setShape)} />}
+      {statesOnly && (
+        <>
+          <button role="menuitem" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            <Shapes size={16} />
+            Change shape
+            <ChevronDown className="push" size={15} />
+          </button>
+          {expanded && <ShapePicker menu value={shape} onChange={run(setShape)} />}
+        </>
+      )}
       <button role="menuitem" className="menu-delete" onClick={run(remove)}>
         <Trash2 size={16} />
         Delete

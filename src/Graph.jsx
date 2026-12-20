@@ -285,12 +285,13 @@ function NoteBox({ n, active, interactive, tones }) {
   )
 }
 
-function GlobalBox({ n, active, interactive, connecting, tones }) {
+function GlobalBox({ n, active, reference, interactive, connecting, tones }) {
   const color = active ? tones.ink : tones.nodeLine
   return (
     <g
       className={'global-box' + (active ? ' active' : '') + (connecting ? ' target' : '')}
       data-text={n.id}
+      data-reference={reference || undefined}
       transform={`translate(${n.left} ${n.top})`}
       role={interactive ? 'button' : undefined}
       aria-label={'Global condition ' + n.text + ', ' + n.sourceText}
@@ -303,8 +304,8 @@ function GlobalBox({ n, active, interactive, connecting, tones }) {
           width={n.w + 8}
           height={n.h + 8}
           stroke={color}
-          strokeOpacity=".22"
-          strokeWidth="3"
+          strokeOpacity={reference ? 1 : 0.22}
+          strokeWidth={reference ? 1.5 : 3}
           fill="none"
           rx="12"
         />
@@ -462,16 +463,16 @@ export function Drawing({
   tones = live,
 }) {
   const { edges, nodes, junctions = [] } = graph
-  const selectedIds = idsOf(selection)
-  const selectedStates = new Set(selectedIds)
+  const selected = new Set(idsOf(selection))
   const conditions = new Map(nodes.filter((n) => n.kind === 'text' && n.role !== 'note').map((n) => [n.id, n]))
   const activeCondition = selection?.kind === 'text' && conditions.get(selection.id)
   const scopeDoc = { states: nodes.filter((n) => n.kind !== 'text'), transitions: edges }
+  const selectedIds = scopeDoc.states.filter((n) => selected.has(n.id)).map((n) => n.id)
   const activeSources = activeCondition && sourceSet(scopeDoc, activeCondition)
   function showOutgoing(edge) {
-    if (selectedStates.has(edge.from)) return true
     const condition = conditions.get(edge.from)
-    if (!condition || !selectedIds.length) return false
+    if (!condition) return selected.has(edge.from)
+    if (!selectedIds.length) return false
     const sources = sourceSet(scopeDoc, condition, edge.to)
     return selectedIds.some((id) => id !== edge.to && includesSource(sources, id))
   }
@@ -727,7 +728,8 @@ export function Drawing({
           <GlobalBox
             key={n.id}
             n={n}
-            active={from === n.id || (selection?.kind === 'text' && selection.id === n.id)}
+            active={from === n.id || selected.has(n.id)}
+            reference={selection?.kind === 'multi' && selection.referenceId === n.id}
             interactive={interactive}
             connecting={connecting && !drawingBranch}
             tones={tones}
@@ -738,7 +740,7 @@ export function Drawing({
             index={index}
             n={n}
             tones={tones}
-            selected={selectedStates.has(n.id)}
+            selected={selected.has(n.id)}
             reference={selection?.kind === 'multi' && selection.referenceId === n.id}
             inScope={activeCondition && includesSource(activeSources, n.id)}
             source={from === n.id || branchTarget === n.id}

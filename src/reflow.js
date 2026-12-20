@@ -1,5 +1,5 @@
 import { defaultVerticalGap } from './model.js'
-import { pinnedPoint } from './anchors.js'
+import { pinAt, pinnedPoint } from './anchors.js'
 
 // A horizontal strip of empty space between state rectangles separates two
 // blocks. Work from the last manual layout so toggling signals cannot change
@@ -116,17 +116,23 @@ export function dividersOf(nodes, moving) {
 
 // Rebase after an explicit placement so future toggles use the newly drawn
 // gaps. Never store temporary edge paths, measured text or signal rows.
-export function recordPositions(doc, nodes) {
+export function recordPositions(doc, nodes, moved) {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const save = (s) => {
     const box = byId.get(s.id)
     if (!box) return s
     return { ...s, x: box.x, y: box.y, frame: { w: box.w, h: box.h } }
   }
+  const movingStates = !moved || doc.states.some((s) => moved.has(s.id))
   const texts = (doc.texts || []).map((t) => {
+    if (!movingStates && !moved.has(t.id)) return t
     const state = byId.get(t.anchor?.id)
     const box = byId.get(t.id)
-    return state && box ? { ...save(t), ...pinnedPoint(box, state) } : save(t)
+    if (!state || !box) return save(t)
+    // Only an explicitly positioned condition gets a new relative offset.
+    // Unselected annotations follow their state with their existing pin.
+    if (moved?.has(t.id)) return { ...save(t), anchor: pinAt(box, state) }
+    return { ...save(t), ...pinnedPoint(box, state) }
   })
-  return { ...doc, states: doc.states.map(save), texts }
+  return { ...doc, states: movingStates ? doc.states.map(save) : doc.states, texts }
 }

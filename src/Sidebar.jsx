@@ -728,7 +728,13 @@ function TextForm({ doc, item, commit, remove, choose }) {
 export default function Sidebar(props) {
   const { doc, selection, choose, collapse, focusKey } = props
   const inspector = {
-    multi: { form: Arrange, title: 'Align and group' },
+    multi: {
+      form: Arrange,
+      title:
+        selection?.kind === 'multi' && doc.texts?.some((t) => selection.ids.includes(t.id))
+          ? 'Align and distribute'
+          : 'Align and group',
+    },
     state: { items: doc.states, form: StateForm, title: 'State properties', field: 'state-code' },
     edge: { items: doc.transitions, form: EdgeForm, title: 'Transition properties', field: 'edge-label' },
     text: { items: doc.texts ?? [], form: TextForm, title: 'Global condition', field: 'text-condition' },

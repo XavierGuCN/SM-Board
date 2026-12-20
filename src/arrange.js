@@ -106,9 +106,9 @@ export function arrangeSelection(doc, ids, action, referenceId) {
   const moving = [],
     fixed = []
   for (const n of nodes) {
-    if (n.kind === 'text') continue
+    if (n.role === 'note') continue
     if (selected.has(n.id)) moving.push(n)
-    else fixed.push(n)
+    else if (!selected.has(n.anchor?.id)) fixed.push(n)
   }
   if (moving.length < (mode === 'space' ? 3 : 2)) return doc
   const reference = mode === 'space' ? undefined : moving.find((n) => n.id === referenceId)
@@ -142,7 +142,7 @@ export function arrangeSelection(doc, ids, action, referenceId) {
   }
   const changed = originals.some(({ node, x, y }) => Math.abs(node.x - x) > 1e-7 || Math.abs(node.y - y) > 1e-7)
   if (!changed) return doc
-  const next = recordPositions(doc, nodes)
+  const next = recordPositions(doc, nodes, selected)
   if (!reference || doc.transitions.length < 2) return next
   // A new row can create a shared port. Let the automatic junction reserve
   // its space, expanding rows above the reference upwards instead of moving it.

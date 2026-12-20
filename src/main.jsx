@@ -148,9 +148,9 @@ function Shortcuts({ close }) {
           Ctrl Z undoes both changes at once.
         </p>
         <p>
-          Ctrl-click states (⌘-click on Mac) to align them to the first one you select. Its double outline marks
-          the reference. Ctrl-click it again to make the next state the reference. Drag on empty space to select
-          an area, or Shift-click to add to a selection.
+          Ctrl-click states or global conditions (⌘-click on Mac). The first box has a double outline and stays
+          in place when you align the others. Ctrl-click it again to use the next box as the reference. Drag on
+          empty space to select an area.
         </p>
         <p>
           Right-click a state to change its shape or delete it. With multiple states selected, right-click any
@@ -244,8 +244,9 @@ function Shortcuts({ close }) {
         </p>
         <h3>Layout and spacing</h3>
         <p>
-          Drag a state near another to line up their edges or centers horizontally or vertically. Guides show
-          the gap in pixels. Hold Alt to disable snapping.
+          Drag a state or global condition near another box to show alignment guides. They stay visible as you
+          move away, until you approach another box or release the pointer. Aligned edges or centers show the
+          gap in pixels. Hold Alt to temporarily disable snapping.
         </p>
         <p>
           Horizontal gaps divide the canvas into blocks. When you show or hide signals, the lowest edge of each
@@ -494,8 +495,9 @@ function App({ initial }) {
     const next = previous.doc
     if (next.projectId !== doc.projectId) tabHistory.current.clear()
     if (selection?.kind === 'multi') {
-      const retained = selection.ids.filter((id) => next.states.some((n) => n.id === id))
-      choose(selectIds(retained, !!selection.referenceId), false, true)
+      const available = new Set([...next.states, ...next.texts].map((n) => n.id))
+      const retained = selection.ids.filter((id) => available.has(id))
+      choose(selectIds(retained, !!selection.referenceId, next.texts), false, true)
     } else if (
       selection &&
       !(
@@ -535,7 +537,7 @@ function App({ initial }) {
       commit({
         ...doc,
         states: maintainSequence(doc.states, states),
-        texts: releaseDeleted(doc, deleting),
+        texts: releaseDeleted(doc, deleting).filter((t) => !deleting.has(t.id)),
         initial: deleting.has(doc.initial) ? states[0]?.id || '' : doc.initial,
         groups: (doc.groups || [])
           .map((g) => ({ ...g, ids: g.ids.filter((id) => !deleting.has(id)) }))
@@ -694,7 +696,12 @@ function App({ initial }) {
       }
       if (mod && k === 'g' && idsOf(selection).length) {
         e.preventDefault()
-        const next = groupSelection(doc, idsOf(selection), e.shiftKey)
+        const ids = idsOf(selection)
+        if (doc.texts.some((t) => ids.includes(t.id))) {
+          notify('Only states can be grouped.')
+          return
+        }
+        const next = groupSelection(doc, ids, e.shiftKey)
         if (next !== doc) {
           commit(next)
           canvas.current.cancel()

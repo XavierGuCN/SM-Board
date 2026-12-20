@@ -260,7 +260,10 @@ const Canvas = forwardRef(function Canvas(
   }
   function changeMode(m) {
     closeMenu()
-    if (m === 'global' && mode !== 'global') setPendingSources(idsOf(selection))
+    if (m === 'global' && mode !== 'global') {
+      const selected = new Set(idsOf(selection))
+      setPendingSources(doc.states.filter((s) => selected.has(s.id)).map((s) => s.id))
+    }
     setHoverId(null)
     sourcePort.current = {}
     setFrom('')
@@ -546,7 +549,9 @@ const Canvas = forwardRef(function Canvas(
   }
   function updateDrag(g, p, bypass) {
     g.lastPoint = p
-    setDrag(dragLayout(g, p, viewRef.current.z, bypass))
+    const layout = dragLayout(g, p, viewRef.current.z, bypass)
+    g.references = layout.references
+    setDrag(layout)
   }
   function patchAt(g, p) {
     const { edge, grip, index } = g
@@ -601,17 +606,20 @@ const Canvas = forwardRef(function Canvas(
     }
   }
   function openContextMenu(e) {
+    const global = e.target.closest('.global-box')?.dataset.text
     const state = e.target.closest('[data-state]')?.dataset.state
     const groupId = e.target.closest('[data-group]')?.dataset.group
     const junctionKey = e.target.closest('[data-junction]')?.dataset.junction
     const edgeIds = junctionKey && graph.junctions.find((j) => j.key === junctionKey)?.edgeIds
     const wire = e.target.closest('[data-edge]')
     const edgeId = wire?.dataset.edge ?? e.target.closest('[data-editor]')?.dataset.editor
-    if (!state && !groupId && !edgeId && !edgeIds?.length) return
+    const selectedGlobal = global && selection?.kind === 'multi' && selection.ids.includes(global)
+    if (!selectedGlobal && !state && !groupId && !edgeId && !edgeIds?.length) return
     e.preventDefault()
     if (gesture.current) return
     let target
-    if (edgeId || edgeIds?.length) {
+    if (selectedGlobal) target = selection
+    else if (edgeId || edgeIds?.length) {
       const active = selection?.kind === 'edge' && edgeIds?.includes(selection.id)
       target = { kind: 'edge', id: edgeId ?? (active ? selection.id : edgeIds[0]) }
     } else {
@@ -708,7 +716,8 @@ const Canvas = forwardRef(function Canvas(
     const hand = mode === 'pan' || space || e.button === 1
     const modifier = e.shiftKey || e.ctrlKey || e.metaKey
     const extending = mode === 'select' && modifier
-    const previous = idsOf(selection)
+    const selectedText = selection?.kind === 'text' && doc.texts.find((t) => t.id === selection.id)
+    const previous = selectedText?.role === 'note' ? [] : idsOf(selection)
     const chosen = node ? [node] : group?.ids || []
     const members =
       !extending && group && !e.altKey && !(selection?.kind === 'state' && selection.id === node)
@@ -723,7 +732,7 @@ const Canvas = forwardRef(function Canvas(
       if (grip && mode === 'select') type = 'grip'
       else if (mode === 'add' || mode === 'text' || mode === 'global') type = 'place'
       else if (mode === 'connect' && e.target.closest('[data-role="note"]')) type = 'note-link'
-      else if (extending && !textId) type = node || groupId ? 'toggle' : 'rect'
+      else if (extending && !e.target.closest('[data-role="note"]')) type = node || groupId ? 'toggle' : 'rect'
       else if (((port && mode === 'select') || mode === 'connect') && node) type = 'link'
       else if (node || groupId) type = 'drag'
       else if (edge && mode === 'select') type = 'edge'
@@ -735,6 +744,7 @@ const Canvas = forwardRef(function Canvas(
       : origin && mode === 'connect'
         ? attachment(origin, p, view.z)
         : {}
+    const movingIds = new Set(ids)
     gesture.current = {
       type,
       p,
@@ -749,15 +759,21 @@ const Canvas = forwardRef(function Canvas(
       members,
       modifier,
       useReference: e.ctrlKey || e.metaKey || !!selection?.referenceId,
-      shift: e.shiftKey,
+      // Shift on a global edits source states. Ctrl/Command always selects.
+      editSources:
+        e.shiftKey && !e.ctrlKey && !e.metaKey && !textId && selectedText?.role !== 'note' && selectedText,
       grip: grip?.grip,
       index: Number(grip?.index),
       endpoint: grip?.grip === 'from' || grip?.grip === 'to',
       v: viewRef.current,
       kind: textId ? 'text' : 'state',
       hand,
-      origins: graph.nodes.filter((n) => ids.includes(n.id)),
-      fixed: graph.nodes.filter((n) => n.kind !== 'text' && !ids.includes(n.id)),
+      origins: graph.nodes.filter((n) => movingIds.has(n.id)),
+      // A condition anchored to a moving state travels with it and cannot
+      // serve as a stationary reference at its old coordinates.
+      fixed: graph.nodes.filter(
+        (n) => n.role !== 'note' && !movingIds.has(n.id) && !movingIds.has(n.anchor?.id),
+      ),
       moved: false,
     }
     if (type === 'drag' || type === 'edge' || type === 'grip') {
@@ -858,12 +874,11 @@ const Canvas = forwardRef(function Canvas(
         )
     }
     if (g.type === 'toggle' || g.type === 'rect') {
-      const condition =
-        g.shift &&
-        selection?.kind === 'text' &&
-        doc.texts.find((t) => t.id === selection.id && t.role !== 'note')
-      if (condition) {
-        const ids = g.moved ? graph.nodes.filter((n) => inRect(g.p, p, n)).map((n) => n.id) : g.chosen
+      if (g.editSources) {
+        const condition = g.editSources
+        const ids = g.moved
+          ? graph.nodes.filter((n) => n.kind !== 'text' && inRect(g.p, p, n)).map((n) => n.id)
+          : g.chosen
         if (!ids.length) return
         if (condition.sourceMode === 'following') {
           notify('Uncheck “' + followingLabel + '” to edit individual sources.')
@@ -879,6 +894,7 @@ const Canvas = forwardRef(function Canvas(
         next = selectIds(
           g.modifier ? [...g.previous, ...hits] : hits,
           g.modifier && g.previous.length > 0 && g.useReference,
+          doc.texts,
         )
       } else if (g.type === 'toggle') {
         next = selectIds(
@@ -886,6 +902,7 @@ const Canvas = forwardRef(function Canvas(
             ? g.previous.filter((id) => !g.chosen.includes(id))
             : [...g.previous, ...g.chosen],
           g.useReference,
+          doc.texts,
         )
       } else next = null
       // On narrow screens the inspector would cover the next Ctrl-click.
@@ -896,7 +913,7 @@ const Canvas = forwardRef(function Canvas(
         const drop = dragLayout(g, p, viewRef.current.z, e.altKey)
         // A short pull can snap straight back. Don't record an empty undo step.
         if (!drop.displaced) return
-        if (g.kind === 'text') {
+        if (g.kind === 'text' && g.ids.length === 1) {
           commit(moveText(doc, g.node, drop.positions.get(g.node), graph.nodes))
         } else {
           // Pointer-up can land beyond the last preview. Derive both position
@@ -906,7 +923,7 @@ const Canvas = forwardRef(function Canvas(
             const { style } = edges[i]
             return style === edge.style ? edge : { ...edge, style, tracks: undefined, bends: undefined }
           })
-          commit(recordPositions({ ...doc, transitions }, nodes))
+          commit(recordPositions({ ...doc, transitions }, nodes, drop.positions))
         }
         if (g.ids.length > 1 && g.ids !== g.previous) choose(selectIds(g.ids), false, true)
         fitted.current = false
@@ -978,10 +995,16 @@ const Canvas = forwardRef(function Canvas(
   const marquee = editing
     ? null
     : rect
-      ? selectIds([
-          ...(gesture.current?.modifier ? idsOf(selection) : []),
-          ...graph.nodes.filter((n) => inRect(rect.a, rect.b, n)).map((n) => n.id),
-        ])
+      ? selectIds(
+          [
+            ...(gesture.current?.modifier ? gesture.current.previous : []),
+            ...graph.nodes
+              .filter((n) => (!gesture.current?.editSources || n.kind !== 'text') && inRect(rect.a, rect.b, n))
+              .map((n) => n.id),
+          ],
+          false,
+          doc.texts,
+        )
       : preview
         ? { kind: 'edge', id: preview.id }
         : selection
@@ -1018,7 +1041,7 @@ const Canvas = forwardRef(function Canvas(
     <button
       type="button"
       aria-label={title}
-      title={id === 'select' ? 'Select (V) · Drag on the canvas to select multiple states' : title}
+      title={id === 'select' ? 'Select (V) · Drag on the canvas to select states and global conditions' : title}
       aria-pressed={activeMode === id}
       onClick={() => changeMode(mode === id ? 'select' : id)}
       className={'tool-btn' + (label ? ' labeled' : '')}
