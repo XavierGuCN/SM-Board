@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useLayoutEffect } from 'react'
+import React, { useEffect, useMemo, useState, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ChevronDown,
@@ -34,7 +34,14 @@ import VersionBar from './VersionBar'
 import { useVersionTabs } from './useVersionTabs'
 import ProjectDownload from './ProjectDownload'
 import { identify, readProjectFile, saveVersions, recallFile, rememberFile } from './versionStore'
-import { canSaveFiles, fileTarget, pickProject, saveProjectFile } from './projectFiles'
+import {
+  canSaveFiles,
+  fileTarget,
+  pickProject,
+  restoreBaseline,
+  sameProject,
+  saveProjectFile,
+} from './projectFiles'
 import { blank, uid } from './model'
 import { isUntouchedAutosave } from './legacyCanvas'
 import { maintainSequence } from './numbering'
@@ -72,7 +79,14 @@ async function load() {
       const doc = parseProject(raw)
       const tab = saved._activeVersionId
       const target = await recallFile(STORAGE, saved._fileToken).catch(() => undefined)
-      return { doc, activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0, target }
+      const dirty =
+        saved._jsonDirty ??
+        Boolean(saved._fileToken || doc.states.length || doc.signals.length || doc.texts.length)
+      if (dirty && target) {
+        const previous = await restoreBaseline(target, doc.projectId).catch(() => undefined)
+        if (previous) target.baseline = prepareFrames(previous)
+      }
+      return { doc, activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0, target, dirty }
     }
     const doc = embedded ? parseProject(decodeURIComponent(embedded.content)) : blank()
     return { doc, activeId: 0 }
@@ -314,6 +328,10 @@ function Shortcuts({ close }) {
           opened, or asks where to save a new one. Use Save as… in the project menu to switch files. Browsers
           without direct file access download a copy instead.
         </p>
+        <p>
+          A red dot on Save means the current changes haven’t been saved to the JSON file. When the browser can
+          only download a copy, the dot stays visible because the app cannot confirm the download.
+        </p>
         <h3>Versions and backups</h3>
         <p>
           Click + on the bottom bar to create a version from the current canvas. Right-click a tab or open its
@@ -460,8 +478,15 @@ function App({ initial }) {
   const firstDoc = useRef(doc)
   // Undo across an import must restore its file too. Separate sessions even
   // when two imported copies have the same project ID.
-  const [targets, setTargets] = useState(() => new Map([[session, initial.target]]))
-  const target = targets.get(session)
+  const [files, setFiles] = useState(() => {
+    const baseline = initial.dirty ? initial.target?.baseline : doc
+    return new Map([[session, { ...initial.target, baseline }]])
+  })
+  const fileState = files.get(session)
+  const target = fileState?.handle ? fileState : undefined
+  const projectDirty = useMemo(() => !sameProject(doc, fileState?.baseline), [doc, fileState])
+  const [inlineDirty, setInlineDirty] = useState(false)
+  const dirty = projectDirty || inlineDirty
   const [writing, setWriting] = useState(false)
   useEffect(() => {
     if (target) rememberFile(STORAGE, target).catch(() => {})
@@ -532,7 +557,9 @@ function App({ initial }) {
     }
     last.current = { group, time: now }
     redoRef.current = []
-    setCurrent({ doc: prepareFrames(next), activeId: version, session: nextSession })
+    const prepared = prepareFrames(next)
+    setCurrent({ doc: prepared, activeId: version, session: nextSession })
+    return prepared
   }
   function history(redo) {
     const from = redo ? redoRef : undoRef,
@@ -614,10 +641,11 @@ function App({ initial }) {
   function close() {
     setModal(null)
   }
-  function replace(next, version = 0, nextSession = uid()) {
+  function replace(next, version = 0, nextSession = uid(), source) {
     close()
     tabHistory.current.clear()
-    commit(identify(next), undefined, version, nextSession)
+    const baseline = commit(identify(next), undefined, version, nextSession)
+    if (nextSession !== session) setFiles((old) => new Map(old).set(nextSession, { ...source, baseline }))
     choose(null)
     canvas.current.cancel()
     requestAnimationFrame(() => canvas.current.fit(true))
@@ -651,9 +679,7 @@ function App({ initial }) {
         return
       }
     }
-    const id = uid()
-    if (modal.target) setTargets((old) => new Map(old).set(id, modal.target))
-    replace(modal.next, 0, id)
+    replace(modal.next, 0, uid(), modal.target)
   }
   async function saveProject(snapshot = doc, saveAs = false) {
     if (writing) return
@@ -662,7 +688,9 @@ function App({ initial }) {
     try {
       const result = await saveProjectFile(snapshot, saveAs ? null : target)
       if (!result) return
-      if (result.target) setTargets((old) => new Map(old).set(session, result.target))
+      // A pending write can finish after more edits or a project switch.
+      // Only the exact snapshot sent to that file is clean.
+      if (result.target) setFiles((old) => new Map(old).set(session, { ...result.target, baseline: snapshot }))
       notify(result.message)
     } catch (err) {
       notify(
@@ -728,8 +756,13 @@ function App({ initial }) {
         notify('Could not load the local project. A blank canvas opened. Your original data is still saved.')
         return
       }
-      // Store the tab and document atomically. This local marker is never exported.
-      const raw = JSON.stringify({ ...doc, _activeVersionId: activeId || undefined, _fileToken: target?.token })
+      // Keep browser-only metadata out of the project JSON.
+      const raw = JSON.stringify({
+        ...doc,
+        _activeVersionId: activeId || undefined,
+        _fileToken: target?.token,
+        _jsonDirty: projectDirty,
+      })
       localStorage.setItem(STORAGE, raw)
       recovery = false
       setSaved(true)
@@ -737,7 +770,7 @@ function App({ initial }) {
       setSaved(false)
     }
     document.title = doc.name + ' · SM Board'
-  }, [doc, activeId, target])
+  }, [doc, activeId, target, projectDirty])
   useEffect(() => {
     const key = (e) => {
       if (editing || e.isComposing || modal || tabs.busy) return
@@ -977,12 +1010,14 @@ function App({ initial }) {
         <button
           className="primary save-project"
           aria-label="Save"
-          title={fileAction + ' (Ctrl S)'}
+          aria-description={dirty ? 'Unsaved changes to the JSON file' : undefined}
+          title={fileAction + ' (Ctrl S)' + (dirty ? ' · Unsaved JSON changes' : '')}
           disabled={writing}
           onClick={() => saveProject()}
         >
           <Save size={16} />
           <span>{writing ? 'Saving…' : 'Save'}</span>
+          {dirty && <i className="save-dot" aria-hidden="true" />}
         </button>
         <div className="menu-host">
           <button
@@ -1024,6 +1059,7 @@ function App({ initial }) {
           ref={canvas}
           editing={editing}
           editText={editText}
+          setInlineDirty={setInlineDirty}
           saveProject={saveProject}
           closeEditor={() => setEditing(null)}
           notify={notify}

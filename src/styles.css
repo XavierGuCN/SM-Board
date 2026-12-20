@@ -318,6 +318,20 @@ h3 {
 .primary[aria-expanded='true'] {
   background: var(--accentHover);
 }
+.save-project {
+  position: relative;
+}
+.save-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e74444;
+  box-shadow: 0 0 0 2px var(--panel);
+  pointer-events: none;
+}
 .export {
   gap: 8px;
   padding: 0 13px;

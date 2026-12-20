@@ -184,6 +184,7 @@ const Canvas = forwardRef(function Canvas(
     showFlow,
     editing,
     editText,
+    setInlineDirty,
     saveProject,
     closeEditor,
   },
@@ -1268,6 +1269,7 @@ const Canvas = forwardRef(function Canvas(
           compact={compact}
           commit={commit}
           close={closeEditor}
+          setInlineDirty={setInlineDirty}
           saveProject={saveProject}
         />
       )}

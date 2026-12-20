@@ -89,6 +89,7 @@ export default function InlineEditor({
   compact,
   commit,
   close,
+  setInlineDirty,
   saveProject,
   previewGlobal,
 }) {
@@ -106,6 +107,9 @@ export default function InlineEditor({
     if (isNumber) {
       body.current.focus()
       body.current.select()
+    } else {
+      const original = instance.state.doc
+      instance.on('update', () => setInlineDirty(!instance.state.doc.eq(original)))
     }
     // Keep the live frame, footer and attached wires in sync. The draft
     // stays out of project history until the user finishes the edit.
@@ -126,11 +130,12 @@ export default function InlineEditor({
     }
     setEditor(instance)
     return () => {
+      setInlineDirty(false)
       text?.classList.remove('editing-field')
       if (isGlobal) previewGlobal(null)
       instance?.destroy()
     }
-  }, [info, canvas, doc, isGlobal, isNumber, previewGlobal])
+  }, [info, canvas, doc, isGlobal, isNumber, previewGlobal, setInlineDirty])
 
   useLayoutEffect(() => {
     const note = inlineTarget(canvas, info).scope?.querySelector('.note-base')
@@ -175,9 +180,9 @@ export default function InlineEditor({
             info,
             clear ? { type: 'doc', content: [{ type: 'paragraph' }] } : editor.getJSON(),
           )
-      if (next !== doc) commit(next)
+      const snapshot = next === doc ? doc : commit(next)
       close()
-      if (writeFile) saveProject(next, saveAs)
+      if (writeFile) saveProject(snapshot, saveAs)
       return true
     } catch (err) {
       setError(err.message)
@@ -239,7 +244,12 @@ export default function InlineEditor({
           </header>
         )}
         {isNumber ? (
-          <StateNumber ref={body} item={item} error={error} />
+          <StateNumber
+            ref={body}
+            item={item}
+            error={error}
+            onEdit={(value) => setInlineDirty('S' + value !== item.code)}
+          />
         ) : (
           <div
             className="inline-body formatted-text"

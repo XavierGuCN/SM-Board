@@ -1,4 +1,4 @@
-import { exportProject, fileName, projectBlob } from './files.js'
+import { exportProject, fileName, parseProject, projectBlob } from './files.js'
 import { uid } from './model.js'
 
 const types = [{ description: 'SM Board project', accept: { 'application/json': ['.json'] } }]
@@ -6,6 +6,35 @@ const types = [{ description: 'SM Board project', accept: { 'application/json': 
 // Keep the file handle and its last known revision outside the portable project.
 export function fileTarget(handle, file) {
   return { token: uid(), handle, size: file.size, modified: file.lastModified }
+}
+
+function matchesRevision(target, file) {
+  return file.size === target.size && file.lastModified === target.modified
+}
+
+// Use the same defaults and migrations as the draft on reload. Older links
+// have no snapshot. Never prompt for access or write to a file during startup.
+export async function restoreBaseline(target, projectId) {
+  if (target.baseline) return parseProject(JSON.stringify(target.baseline))
+  if ((await target.handle.queryPermission({ mode: 'read' })) !== 'granted') return
+  const file = await target.handle.getFile()
+  if (matchesRevision(target, file)) return { ...parseProject(await file.text()), projectId }
+}
+
+// Project edits share unchanged objects with prior snapshots. Skip those
+// subtrees, but compare copies (e.g. version tabs) independent of key order.
+export function sameProject(a, b) {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((value, i) => sameProject(value, b[i]))
+  }
+  if (Array.isArray(b)) return false
+  // JSON omits optional fields set to undefined.
+  for (const key of Object.keys(a)) {
+    if (!sameProject(a[key], Object.hasOwn(b, key) ? b[key] : undefined)) return false
+  }
+  return Object.keys(b).every((key) => b[key] === undefined || Object.hasOwn(a, key))
 }
 
 export function canSaveFiles() {
@@ -38,7 +67,7 @@ export async function saveProjectFile(doc, target) {
     if (handle.requestPermission && (await handle.requestPermission({ mode: 'readwrite' })) !== 'granted')
       throw Error('Write access denied. Use Save as… to choose another file.')
     const current = await handle.getFile()
-    if (current.size !== target.size || current.lastModified !== target.modified)
+    if (!matchesRevision(target, current))
       throw Error('The file changed on disk. Use Save as… to keep both copies.')
   } else {
     try {
