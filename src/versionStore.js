@@ -1,5 +1,6 @@
 import { download, parseProject } from './files.js'
 import { uid } from './model.js'
+import { readShape } from './shapes.js'
 
 const FORMAT = 'StateFlow.history.v1'
 const MAX_BACKUP = 128 * 1024 * 1024
@@ -67,11 +68,21 @@ function read(store, key, receive, optional = false) {
   }
 }
 
+// IndexedDB returns independent copies. Upgrade their display settings in
+// memory just as parseProject does for imported projects and local drafts.
+function upgradeDisplay(doc) {
+  for (const state of doc?.states ?? []) {
+    state.shape = readShape(state.shape) ?? 'rect'
+    delete state.hiddenSignals
+  }
+  return doc
+}
+
 function readSnapshots(store, ids) {
   const docs = []
   ids.forEach((id, i) =>
     read(store, id, (doc) => {
-      docs[i] = doc
+      docs[i] = upgradeDisplay(doc)
     }),
   )
   return docs
@@ -202,7 +213,7 @@ export function loadCanvas(projectId, id) {
         key,
         (doc) => {
           if (doc && doc.projectId !== projectId) return snapshots.transaction.abort()
-          done(doc ?? null)
+          done(upgradeDisplay(doc) ?? null)
         },
         id === 0,
       )
@@ -241,7 +252,7 @@ export async function exportHistory(doc, entries, activeId = 0) {
         snapshots,
         draftKey(projectId),
         (draft) => {
-          result.draft = draft
+          result.draft = upgradeDisplay(draft)
         },
         true,
       )

@@ -38,6 +38,7 @@ import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
 import { LayoutGuides } from './LayoutGuides'
 import InlineEditor, { renderNote } from './InlineEditor'
 import { fieldAt } from './inlineText'
+import { oneClockLabel } from './conditionText.js'
 import { exportProject } from './files'
 import CanvasComments from './CanvasComments'
 import { Drawing } from './Graph'
@@ -440,11 +441,6 @@ const Canvas = forwardRef(function Canvas(
       return
     }
     const lookup = new Map(graph.nodes.map((n) => [n.id, n]))
-    // In fit mode a larger shape should remain visible, even on the last row.
-    if (fitted.current && old.nodes.some((n) => lookup.has(n.id) && lookup.get(n.id).shape !== n.shape)) {
-      fit(true)
-      return
-    }
     if (
       !old.nodes.some((n) => {
         const next = lookup.get(n.id)
@@ -671,6 +667,10 @@ const Canvas = forwardRef(function Canvas(
     choose(next, false, !sidebar)
     if (!sidebar && compact) pendingOpen.current = setTimeout(() => choose(next), 320)
   }
+  function confirmClock(id) {
+    clearTimeout(pendingOpen.current)
+    commit(changedEdge(doc, id, { label: oneClockLabel }))
+  }
   function pointerDown(e) {
     clearTimeout(pendingOpen.current)
     if (e.button > 1) return
@@ -781,6 +781,7 @@ const Canvas = forwardRef(function Canvas(
       group,
       edge,
       label,
+      clock: e.target.closest('[data-clock-edge]')?.dataset.clockEdge,
       source,
       previous,
       chosen,
@@ -1118,10 +1119,14 @@ const Canvas = forwardRef(function Canvas(
         onContextMenu={openContextMenu}
         onKeyDown={(e) => {
           const id = e.target.closest('[data-global-condition]')?.dataset.globalCondition
-          if (!id || (e.key !== 'Enter' && e.key !== ' ')) return
+          const clock = e.target.closest('[data-clock-edge]')?.dataset.clockEdge
+          if ((!id && !clock) || (e.key !== 'Enter' && e.key !== ' ')) return
           e.preventDefault()
           e.stopPropagation()
-          if (!e.repeat) jumpToCondition(id)
+          if (!e.repeat) {
+            if (clock) confirmClock(clock)
+            else jumpToCondition(id)
+          }
         }}
         onPointerDown={pointerDown}
         onPointerMove={pointerMove}
@@ -1132,7 +1137,9 @@ const Canvas = forwardRef(function Canvas(
           // Pointer capture retargets the final click to the canvas.
           const hit = lastHit.current
           if (!hit || hit.hand || hit.moved || mode !== 'select') return
-          if (hit.type === 'junction') {
+          if (hit.type === 'edge' && hit.clock) {
+            confirmClock(hit.clock)
+          } else if (hit.type === 'junction') {
             if (hit.junction.manual) commit(setJunction(doc, hit.junction, null))
           } else if (hit.field && (hit.type !== 'grip' || hit.grip === 'segment')) {
             clearTimeout(pendingOpen.current)

@@ -1,3 +1,4 @@
+import { plainNoteLines } from './noteWrap.js'
 import {
   sharedPorts,
   reserveJunctionSpace,
@@ -10,7 +11,6 @@ import { isOneClock, oneClockLabel } from './conditionText.js'
 import { sourceLabel } from './conditionSources.js'
 import { measureGlobal } from './globalBox.js'
 import { anchor, routeAnchor } from './outline.js'
-import { outlineSize } from './shapes.js'
 import { edgePath } from './paths.js'
 import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.js'
 import { pinAt, pinnedPoint, nearestState } from './anchors.js'
@@ -73,22 +73,9 @@ function noteRect(box) {
   const w = box.width ?? 224
   const lineHeight = Math.ceil(fontSize * 1.45)
   const padding = 12
-  const lines = []
-  const richLayout = box.text && box.rich?.text ? layoutRichBox(ctx, box, w - 2 * padding, fontSize) : null
-  if (!richLayout) {
-    ctx.font = (box.bold ? '600 ' : '400 ') + fontSize + 'px ' + sans
-    for (const paragraph of (box.text || 'Double-click to edit').split('\n')) {
-      let line = ''
-      for (const ch of paragraph) {
-        if (line && ctx.measureText(line + ch).width > w - 2 * padding) {
-          lines.push(line)
-          line = ''
-        }
-        line += ch
-      }
-      lines.push(line)
-    }
-  }
+  const available = w - 2 * padding
+  const richLayout = box.text && box.rich?.text ? layoutRichBox(ctx, box, available, fontSize) : null
+  const lines = richLayout ? [] : plainNoteLines(ctx, box, available, fontSize, sans)
   const h = (richLayout?.height ?? lines.length * lineHeight) + padding * 2
   return {
     ...box,
@@ -112,11 +99,9 @@ export function nodeRects(doc) {
   const signalWidth = Math.max(0, ...signals.map((s) => measure(s.name, 13.5)))
   const states = doc.states.map((s) => {
     const initial = doc.initial === s.id
-    const outputs = signals
-      .filter((sig) => !s.hiddenSignals?.includes(sig.id))
-      .map((sig) => ({ ...sig, value: s.values[sig.id] ?? sig.defaultValue }))
+    const outputs = signals.map((sig) => ({ ...sig, value: s.values[sig.id] ?? sig.defaultValue }))
     const valueWidth = Math.max(28, ...outputs.map((o) => Math.min(196, Math.ceil(widest(o.value, 13)) + 18)))
-    const contentW = Math.min(
+    const w = Math.min(
       340,
       Math.max(
         206,
@@ -124,7 +109,7 @@ export function nodeRects(doc) {
         Math.ceil(signalWidth + valueWidth + 52),
       ),
     )
-    const codeWidth = Math.min(Math.ceil(measure(s.code, 16)) + 3, Math.floor((contentW - 48) * 0.48))
+    const codeWidth = Math.min(Math.ceil(measure(s.code, 16)) + 3, Math.floor((w - 48) * 0.48))
     // Split the spare space evenly above and below the signal rows.
     const padding = outputs.length ? 7 : 0
     let outputHeight = 0
@@ -132,25 +117,18 @@ export function nodeRects(doc) {
       const binary = output.value === '1' || output.value === '0'
       output.chipWidth = binary ? 28 : valueWidth
       output.lines = wrap(output.value, output.chipWidth - 14, 13)
-      output.names = wrap(output.name, contentW - output.chipWidth - 44, 13.5)
+      output.names = wrap(output.name, w - output.chipWidth - 44, 13.5)
       const rowHeight = 28 + (Math.max(output.lines.length, output.names.length) - 1) * 18
       output.y = 50 + padding + outputHeight + rowHeight / 2
       output.chipHeight = 21 + (output.lines.length - 1) * 18
       outputHeight += rowHeight
     }
-    const contentH = 50 + outputHeight + padding * 2
-    const titleWidth = codeWidth + 53 + Math.ceil(measure(s.name, 16))
-    const compactCircle = contentH === 50 && (s.shape === 'circle' || s.shape === 'doubleCircle')
-    const outline = outlineSize(
-      s.shape || defaultShape,
-      compactCircle ? Math.min(contentW, Math.max(124, titleWidth + 6)) : contentW,
-      contentH,
-    )
-    const { w, h } = outline
+    const h = 50 + outputHeight + padding * 2
     return {
       ...s,
-      ...outline,
-      titleWidth,
+      shape: s.shape ?? defaultShape,
+      w,
+      h,
       initial,
       outputs,
       codeWidth,
@@ -356,7 +334,7 @@ export function previewBranch(graph, dot, target, { port, ratio }) {
     edge.endPort = port
     edge.end = anchor(target, port, ratio, 3)
   }
-  Object.assign(edge, routeBranch(joint, edge, target, obstacles))
+  Object.assign(edge, routeBranch(joint, edge, target, nodes))
   const siblings = edges
     .filter((e) => (incoming ? e.mergeKey : e.junctionKey) === joint.key)
     .map((e) => ({ ...e, points: e.fullBranch ?? e.points }))
@@ -456,10 +434,12 @@ function measureCondition(doc, e, a, b, priority = '', crossing = false) {
       if (wider.length < lines.length) lines = wider
     }
   } else if (lines.length > 8 && available < 300) lines = wrap(text, 320, 13)
-  const tw = text ? Math.ceil(Math.max(...lines.map((line) => measure(line, 13)))) + 17 : 0
+  // Reserve the confirmation mark inside the label's hit area and cutout.
+  const clockWidth = oneClock && text ? 18 : 0
+  const tw = text ? Math.ceil(Math.max(...lines.map((line) => measure(line, 13)))) + 17 + clockWidth : 0
   const labelHeight = 24 + Math.max(0, lines.length - 1) * 18
   const labelWidth = pw + tw
-  return { text, oneClock, lines, priority, pw, tw, labelWidth, labelHeight }
+  return { text, oneClock, clockWidth, lines, priority, pw, tw, labelWidth, labelHeight }
 }
 
 // Place annotations only after resolving the state rows and any in-progress
@@ -528,7 +508,7 @@ export function graphOf(doc, drag = null) {
       b = lookup.get(e.to)
     const condition = measured.get(e.id) ?? measureCondition(doc, e, a, b, labels.get(e.id))
     const automatic = routeEdge(e, a, b, obstacles, ...parallel(edge), lanes, condition.labelWidth)
-    const result = edgePath(e, a, b, automatic, obstacles, follow.has(e.id))
+    const result = edgePath(e, a, b, automatic, nodes, follow.has(e.id))
     if (edge.style === 'straight' && result.canStraighten) e = edge
     return {
       ...e,
@@ -538,7 +518,7 @@ export function graphOf(doc, drag = null) {
     }
   })
   const ports = sharedPorts({ transitions: edges }, nodes, (edge) => edge)
-  const junctions = routeJunctions(ports, lookup, edges, obstacles, doc.verticalGap)
+  const junctions = routeJunctions(ports, lookup, edges, nodes, doc.verticalGap)
   // A shared branch must stay attached to its fork or merge when reset.
   for (const e of edges) {
     if (e.junctionKey || e.mergeKey) e.canStraighten = false

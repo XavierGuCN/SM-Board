@@ -44,13 +44,6 @@ function context(doc) {
     const title = box.role === 'note' ? 'Text box ' + ++note : 'Global condition ' + ++global
     names.set(box.id, title + (box.text ? ' · ' + box.text.split('\n')[0] : ''))
   }
-  const hidden = new Map()
-  for (const state of states.values()) {
-    for (const id of state.hiddenSignals ?? []) {
-      if (!hidden.has(id)) hidden.set(id, [])
-      hidden.get(id).push(state.id)
-    }
-  }
   const ref = (id) => ({ key: id, text: names.get(id) || 'None' })
   const refs = (ids) => ({ key: [...ids].sort().join(','), text: ids.map((id) => names.get(id)).join('\n') })
   return {
@@ -60,7 +53,6 @@ function context(doc) {
     texts,
     ref,
     refs,
-    hidden,
     groups: byId(doc.groups),
     visible: new Set(doc.visible ?? signals.keys()),
     hiddenNotes: new Set(doc.hiddenNotes),
@@ -199,7 +191,6 @@ function stateFields(s, ctx, other, extra) {
 
 function signalFields(signal, ctx, other, extra) {
   const visible = ctx.visible.has(signal.id)
-  const hidden = ctx.hidden.get(signal.id)
   const fields = {
     'Signal name': signal.name,
     'Signal name formatting': formatting(signal.rich?.name),
@@ -209,7 +200,6 @@ function signalFields(signal, ctx, other, extra) {
     Description: extra(signal.description, ''),
     Color: extra(color(signal.color), neutralColor),
     'Canvas visibility': visible ? 'Visible' : 'Hidden',
-    'Hidden in states': visible && hidden ? ctx.refs(hidden) : undefined,
   }
   if (!other.signals.has(signal.id)) {
     for (const s of ctx.states.values()) {

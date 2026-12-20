@@ -48,3 +48,18 @@
   box-shadow: var(--shadow);
   scrollbar-width: thin;
 }
+.mode-select .clock-flag {
+  cursor: pointer;
+}
+.clock-flag:is(:hover, :focus-visible) {
+  stroke: var(--ink);
+}
+.clock-preview {
+  pointer-events: none;
+}
+.clock-preview small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}

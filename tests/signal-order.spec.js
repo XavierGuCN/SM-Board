@@ -14,16 +14,14 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
 
-test('拖动右侧输出信号后按新顺序显示各状态可见信号，保留输出值和单独隐藏设置', async ({ page }) => {
+test('拖动右侧输出信号后按新顺序显示各状态可见信号，保留输出值和全局隐藏设置', async ({ page }) => {
   await signal(page, 'sig_2').click()
-  await page.locator('[data-state=n0]').click()
-  await button(page, 'Toggle sig_1 for this state').click()
-  await button(page, 'Back to display settings').click()
+  await signal(page, 'sig_1').click()
   const before = await saved(page)
   await signal(page, 'sig_2').dragTo(signal(page, 'sig_0'))
   await expect(names(page)).toHaveText(['sig_2', 'sig_0', 'sig_1', ...order.slice(3)])
   await expect(card(page, 'n0')).toHaveText(['sig_2 = 0', 'sig_0 = 0'])
-  await expect(card(page, 'n2')).toHaveText(["sig_2 = 8'hA0", 'sig_0 = 1', 'sig_1 = 0'])
+  await expect(card(page, 'n2')).toHaveText(["sig_2 = 8'hA0", 'sig_0 = 1'])
   const after = await saved(page)
   expect(after.states).toEqual(before.states)
   expect(after.visible).toEqual(before.visible)
@@ -33,7 +31,8 @@ test('拖动右侧输出信号后按新顺序显示各状态可见信号，保�
   await button(page, 'Redo').click()
   await page.reload()
   await expect(card(page, 'n0')).toHaveText(['sig_2 = 0', 'sig_0 = 0'])
-  await expect(signal(page, 'sig_1')).toHaveAttribute('aria-checked', 'mixed')
+  await expect(signal(page, 'sig_1')).toHaveAttribute('aria-checked', 'false')
+  await signal(page, 'sig_1').click()
   await signal(page, 'sig_2').press('Alt+ArrowDown')
   await expect(card(page, 'n2')).toHaveText(['sig_0 = 1', "sig_2 = 8'hA0", 'sig_1 = 0'])
   await signal(page, 'sig_2').click()
@@ -81,9 +80,9 @@ for (const signalRows of [false, true]) {
 
 test('状态属性中拖动隐藏信号，重新显示后各状态和导出顺序一致', async ({ page }) => {
   await page.locator('[data-state=n0]').click()
-  const moved = button(page, 'Toggle sig_2 for this state')
-  await moved.dragTo(button(page, 'Toggle sig_0 for this state'))
-  await expect(moved).toHaveAttribute('aria-pressed', 'false')
+  const moved = button(page, 'Edit output for sig_2')
+  await moved.dragTo(button(page, 'Edit output for sig_0'))
+  await expect(moved).not.toHaveAttribute('aria-pressed')
   await expect(card(page, 'n0')).toHaveText(['sig_0 = 0', 'sig_1 = 0'])
   await button(page, 'Back to display settings').click()
   await signal(page, 'sig_2').click()

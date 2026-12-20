@@ -22,8 +22,7 @@ async function open(page, grouped) {
       y,
       note: '',
       shape: 'rect',
-      hiddenSignals: i === 1 ? [] : ['en'],
-      values: {},
+      values: { en: i === 1 ? 'valid\n&& ready' : '0' },
     })),
     transitions: [
       { id: 'one', from: 's1', to: 's2', label: 'go' },

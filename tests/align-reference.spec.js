@@ -17,7 +17,8 @@ async function openCanvas(
     ...fixture.states[i],
     x,
     y,
-    shape: i === 2 ? 'ellipse' : 'rect',
+    name: i === 2 ? 'STATE_WAIT_FOR_READY' : fixture.states[i].name,
+    shape: i === 2 ? 'rounded' : 'rect',
   }))
   await page.addInitScript(
     (doc) => {

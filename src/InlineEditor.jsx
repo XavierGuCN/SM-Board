@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useRef, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, FileText, Trash2, X } from 'lucide-react'
-import { clamp } from './model.js'
+import { clamp, editStateNumber } from './model.js'
+import { StateNumber } from './StateNumber'
 import { applyInlineEdit, describeField, inlineTarget } from './inlineText.js'
 import { createEditor, renderFormattedNote } from './richEditor.js'
 import { globalBox } from './globalBox.js'
@@ -93,10 +94,15 @@ export default function InlineEditor({
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
   const { comment, item, advanced, title, baseSize } = info
+  const isNumber = info.field === 'code'
   const isGlobal = info.kind === 'text' && !advanced
 
   useLayoutEffect(() => {
-    const instance = createEditor(body.current, info)
+    const instance = isNumber ? null : createEditor(body.current, info)
+    if (isNumber) {
+      body.current.focus()
+      body.current.select()
+    }
     // Keep the live frame, footer and attached wires in sync. The draft
     // stays out of project history until the user finishes the edit.
     if (isGlobal) {
@@ -118,9 +124,9 @@ export default function InlineEditor({
     return () => {
       text?.classList.remove('editing-field')
       if (isGlobal) previewGlobal(null)
-      instance.destroy()
+      instance?.destroy()
     }
-  }, [info, canvas, doc, isGlobal, previewGlobal])
+  }, [info, canvas, doc, isGlobal, isNumber, previewGlobal])
 
   useLayoutEffect(() => {
     const place = () => positionEditor(panel.current, canvas, info, view)
@@ -137,11 +143,13 @@ export default function InlineEditor({
 
   function done(exportFile = false, clear = false) {
     try {
-      const next = applyInlineEdit(
-        doc,
-        info,
-        clear ? { type: 'doc', content: [{ type: 'paragraph' }] } : editor.getJSON(),
-      )
+      const next = isNumber
+        ? editStateNumber(doc, item, body.current.value)
+        : applyInlineEdit(
+            doc,
+            info,
+            clear ? { type: 'doc', content: [{ type: 'paragraph' }] } : editor.getJSON(),
+          )
       if (next !== doc) commit(next)
       close()
       if (exportFile) download(next)
@@ -153,7 +161,7 @@ export default function InlineEditor({
   }
 
   useLayoutEffect(() => {
-    if (!editor) return
+    if (!editor && !isNumber) return
     const outside = (e) => {
       if (e.target.closest('.inline-editor,.text-inspector')) return
       if (!done()) {
@@ -162,7 +170,7 @@ export default function InlineEditor({
       }
     }
     const key = (e) => {
-      if (e.isComposing || editor.view.composing) return
+      if (e.isComposing || editor?.view.composing) return
       const mod = e.ctrlKey || e.metaKey
       const save = mod && e.key.toLowerCase() === 's'
       const enter = e.key === 'Enter' && (mod || (info.single && panel.current.contains(e.target)))
@@ -204,11 +212,15 @@ export default function InlineEditor({
             </button>
           </header>
         )}
-        <div
-          className="inline-body formatted-text"
-          ref={body}
-          style={{ textAlign: item.align, lineHeight: isGlobal ? globalBox.leading + 'px' : undefined }}
-        />
+        {isNumber ? (
+          <StateNumber ref={body} item={item} error={error} />
+        ) : (
+          <div
+            className="inline-body formatted-text"
+            ref={body}
+            style={{ textAlign: item.align, lineHeight: isGlobal ? globalBox.leading + 'px' : undefined }}
+          />
+        )}
         {error && (
           <div className="inline-error" role="alert">
             {error}
@@ -234,17 +246,18 @@ export default function InlineEditor({
           </footer>
         )}
       </div>
-      {createPortal(
-        <TextInspector
-          editor={editor}
-          advanced={advanced}
-          compact={compact}
-          baseSize={baseSize}
-          onDone={() => done()}
-          onCancel={close}
-        />,
-        canvas.parentElement.parentElement,
-      )}
+      {!isNumber &&
+        createPortal(
+          <TextInspector
+            editor={editor}
+            advanced={advanced}
+            compact={compact}
+            baseSize={baseSize}
+            onDone={() => done()}
+            onCancel={close}
+          />,
+          canvas.parentElement.parentElement,
+        )}
     </>
   )
 }

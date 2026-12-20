@@ -1,3 +1,5 @@
+import { defaultName, followsNumber, nextStateCode } from './numbering.js'
+
 export const defaultShape = 'rect'
 export const defaultVerticalGap = 70
 export const maxVerticalGap = 9999
@@ -26,25 +28,36 @@ export const uid = () => 'sf' + Date.now().toString(36) + Math.random().toString
 export const toggled = (arr, key) => (arr.includes(key) ? arr.filter((it) => it !== key) : [...arr, key])
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi))
 
-export function stateCodeError(states, id, rawCode) {
+export function stateCodeError(states, id, rawCode, legacy = false) {
   if (typeof rawCode !== 'string' || !rawCode.trim()) return 'Enter a state ID.'
   const code = rawCode.trim()
   if (code.length > 64) return 'State IDs can have up to 64 characters.'
   if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(code)) return 'Enter the state ID on one line.'
+  if (!legacy && !/^S\d+$/.test(code)) return 'Enter digits after S.'
   if (states.some((s) => s.id !== id && s.code === code)) return 'This state ID is already in use.'
+  const state = states.find((s) => s.id === id)
+  if (state && followsNumber(state) && states.some((s) => s.id !== id && s.name === defaultName(code)))
+    return 'The corresponding default name is already in use.'
   return ''
 }
 
+export function editStateNumber(doc, item, digits) {
+  const code = 'S' + digits
+  if (code === item.code || (!digits && !/^S\d+$/.test(item.code))) return doc
+  const error = stateCodeError(doc.states, item.id, code)
+  if (error) throw Error(error)
+  const name = followsNumber(item) ? { name: defaultName(code), autoName: true } : {}
+  const updated = { ...item, code, manualCode: true, ...name }
+  return { ...doc, states: doc.states.map((s) => (s.id === item.id ? updated : s)) }
+}
+
 export function makeState(doc, point) {
-  const used = new Set(doc.states.map((s) => s.code))
-  let number = doc.states.length || 1
-  while (used.has('S' + number)) number++
-  let n = doc.states.length + 1
-  while (doc.states.some((s) => s.name === 'STATE_' + n)) n++
+  const code = nextStateCode(doc.states)
   return {
     id: uid(),
-    code: 'S' + number,
-    name: 'STATE_' + n,
+    code,
+    name: defaultName(code),
+    autoName: true,
     shape: defaultShape,
     color: neutralColor,
     icon: 'circle',
@@ -54,35 +67,10 @@ export function makeState(doc, point) {
   }
 }
 
-export function outputShown(doc, state, signalId) {
-  return doc.visible.includes(signalId) && !state.hiddenSignals?.includes(signalId)
-}
-
-export function signalCheck(doc, id) {
-  if (!doc.visible.includes(id)) return false
-  if (!doc.states.length) return true
-  const count = doc.states.filter((s) => s.hiddenSignals?.includes(id)).length
-  return count === 0 ? true : count === doc.states.length ? false : 'mixed'
-}
-
-export function toggleSignal(doc, id, stateId) {
-  const global = doc.visible.includes(id)
-  const hideEverywhere = !stateId && signalCheck(doc, id) === true
-  const states = doc.states.map((s) => {
-    const hidden = s.hiddenSignals || []
-    const previous = global && !hidden.includes(id)
-    const next = stateId ? (s.id === stateId ? !previous : previous) : !hideEverywhere
-    if (next !== hidden.includes(id)) return s
-    return { ...s, hiddenSignals: toggled(hidden, id) }
-  })
-  const displayed = !hideEverywhere && (!states.length || states.some((s) => !s.hiddenSignals?.includes(id)))
-  return { ...doc, states, visible: displayed === global ? doc.visible : toggled(doc.visible, id) }
+export function toggleSignal(doc, id) {
+  return { ...doc, visible: toggled(doc.visible, id) }
 }
 
 export function toggleAllSignals(doc, show) {
-  return {
-    ...doc,
-    visible: show ? doc.signals.map((s) => s.id) : [],
-    states: doc.states.map((s) => (s.hiddenSignals?.length ? { ...s, hiddenSignals: [] } : s)),
-  }
+  return { ...doc, visible: show ? doc.signals.map((s) => s.id) : [] }
 }

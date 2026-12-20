@@ -107,7 +107,7 @@ test('状态属性可以指定位置，信号表同步显示新顺序', async ({
   const field = page.getByRole('combobox', { name: 'State order', exact: true })
   await field.selectOption({ label: '1' })
   await expect(field).toHaveValue('0')
-  await expect(page.getByLabel('State ID', { exact: true })).toHaveValue('S0')
+  await expect(page.getByLabel('State ID', { exact: true })).toHaveValue('0')
   await expect(page.locator('[data-state=n2] .state-code')).toHaveText('S0')
   await button(page, 'Output signals')
   await expect(page.locator('.sm-state')).toHaveText(codes)

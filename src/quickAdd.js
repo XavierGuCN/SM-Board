@@ -3,22 +3,6 @@ import { maintainSequence } from './numbering.js'
 import { nodeRects } from './geometry.js'
 import { recordPositions } from './reflow.js'
 
-// Keep hand-written IDs stable. Continue a numeric suffix (including padding)
-// when possible, otherwise use the same unique ID as the regular add tool.
-function nextCode(doc, code, fallback) {
-  const parts = code.match(/^(.*?)([0-9]+)$/u)
-  if (!parts) return fallback
-  const used = new Set(doc.states.map((s) => s.code))
-  const pad = parts[2].startsWith('0') ? parts[2].length : 0
-  let index = BigInt(parts[2])
-  let candidate
-  do {
-    index++
-    candidate = parts[1] + String(index).padStart(pad, '0')
-  } while (used.has(candidate))
-  return candidate.length <= 64 ? candidate : fallback
-}
-
 // Project onto the requested direction so all four insertions use the same
 // spacing rules. Leave the diagram untouched if a slot is already open.
 function makeRoom(doc, nodes, source, state, side) {
@@ -65,7 +49,6 @@ function makeRoom(doc, nodes, source, state, side) {
 export function addSuccessor(doc, graph, sourceId, side) {
   const source = graph.nodes.find((n) => n.id === sourceId)
   const state = makeState(doc, { x: 0, y: 0, tint: source.tint })
-  state.code = nextCode(doc, source.code, state.code)
   const [box] = nodeRects({ ...doc, states: [state], texts: [] })
   const { nodes, position } = makeRoom(doc, graph.nodes, source, box, side)
   const states = doc.states.slice()

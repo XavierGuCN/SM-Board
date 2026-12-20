@@ -1,3 +1,4 @@
+import { avoidText, crosses } from './textRouting.js'
 import { anchor, shaped, outsideControl } from './outline.js'
 import { describeSegments, trackPath } from './segments.js'
 // Stored offsets follow their endpoints when a state moves or its signal rows change.
@@ -38,16 +39,6 @@ function simplify(points) {
     path.push(point)
   }
   return path
-}
-
-// This test is exact for horizontal and vertical runs.
-function crosses(p, q, n) {
-  return (
-    Math.max(p.x, q.x) > n.left &&
-    Math.min(p.x, q.x) < n.right &&
-    Math.max(p.y, q.y) > n.top &&
-    Math.min(p.y, q.y) < n.bottom
-  )
 }
 
 function polyline(start, end, u, v, nodes, maxLead = 32) {
@@ -230,7 +221,8 @@ function automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane, forc
   via ??= polyline(lead, tail, u, v, [a, b])
   const points = [start, ...via, end]
   const blockers = obstacles.filter(
-    (n) => n !== a && n !== b && points.some((q, i) => i > 0 && crosses(points[i - 1], q, n)),
+    (n) =>
+      n.role !== 'note' && n !== a && n !== b && points.some((q, i) => i > 0 && crosses(points[i - 1], q, n)),
   )
   if (!blockers.length) {
     const result = linearPath(start, end, via, true)
@@ -287,6 +279,8 @@ export function edgePath(edge, a, b, automatic, obstacles = [], followPorts = fa
   else if (style === 'auto' || generatedPolyline) {
     const lane = fixedStart || fixedEnd ? null : automatic
     result = automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane, generatedPolyline)
+    const points = avoidText(result.points, obstacles, startPort, endPort, a, b)
+    if (points !== result.points) result = linearPath(start, end, points.slice(1, -1), true)
   } else if (style === 'curve') {
     const manual = edge.controls?.length === 2
     const controls = manual

@@ -4,17 +4,93 @@ import { labelPoint } from './labelPosition.js'
 // A multi-line condition can exceed the gap between the two endpoints.
 // Look along the horizontal and vertical axes for the nearest clear space.
 // Keep the original line midpoint for a leader when the label moves away.
-function nearestGap(center, intervals) {
-  let best = center,
+function gapEdges(center, intervals) {
+  let best = [center, center],
     start = Infinity,
     end = -Infinity
   for (const [a, b] of intervals.sort((a, b) => a[0] - b[0])) {
     if (a > center && a >= end) break
     if (a >= end) start = a
     end = Math.max(end, b)
-    if (start < center && center < end) best = center - start < end - center ? start : end
+    if (start < center && center < end) best = [start, end]
   }
   return best
+}
+
+function nearestGap(center, intervals) {
+  const [start, end] = gapEdges(center, intervals)
+  return center - start < end - center ? start : end
+}
+
+// When a condition no longer fits, search its own private legs before
+// considering a distant leader. A clear slot can start at the edge of
+// any obstacle, including another label beside the same wire.
+function fitCondition(edge, obstacles) {
+  const { mid, labelWidth: w, labelHeight: h } = edge
+  if (
+    !obstacles.some(
+      (n) => Math.abs(mid.x - n.x) < (n.w + w) / 2 + 5 && Math.abs(mid.y - n.y) < (n.h + h) / 2 + 5,
+    )
+  )
+    return
+  const boxes = obstacles.map((n) => ({
+    ...n,
+    dx: (n.w + w) / 2 + 5,
+    dy: (n.h + h) / 2 + 5,
+  }))
+  let best
+  function inspect(p, axis) {
+    const travel = Math.hypot(p.x - mid.x, p.y - mid.y)
+    if (best && travel >= best.cost) return
+    const cross = axis === 'x' ? 'y' : 'x'
+    const size = axis === 'x' ? 'w' : 'h'
+    const other = axis === 'x' ? 'h' : 'w'
+    const origin = p[axis]
+    // Sweep away from the anchor in each direction. Crossing an actual
+    // box (as opposed to its clearance) hides the leader behind it.
+    const blocked = []
+    let left = -Infinity,
+      right = Infinity
+    for (const box of boxes) {
+      const delta = Math.abs(p[cross] - box[cross])
+      if (delta >= box['d' + cross] - 1e-6) continue
+      const radius = box['d' + axis]
+      blocked.push([box[axis] - radius, box[axis] + radius])
+      if (delta >= box[other] / 2 || !box[size]) continue
+      const a = box[axis] - box[size] / 2,
+        b = box[axis] + box[size] / 2
+      if (b > origin) right = Math.min(right, a)
+      if (a < origin) left = Math.max(left, b)
+    }
+    const [low, high] = gapEdges(origin, blocked)
+    for (const value of [low, high]) {
+      const span = Math.abs(value - origin)
+      const cost = travel + span * 1.15 + (value < left || value > right ? 1e6 : 0)
+      if (!best || cost < best.cost) best = { cost, anchor: p, label: { ...p, [axis]: value }, span }
+    }
+  }
+  inspect(mid, 'x')
+  inspect(mid, 'y')
+  if (edge.labelRatio === undefined && !edge.handles.length) {
+    for (let i = 1; i < edge.points.length; i++) {
+      const a = edge.points[i - 1],
+        b = edge.points[i]
+      if (a.x !== b.x && a.y !== b.y) continue
+      const along = a.x === b.x ? 'y' : 'x'
+      const axis = along === 'y' ? 'x' : 'y'
+      const low = Math.min(a[along], b[along]) + 5,
+        high = Math.max(a[along], b[along]) - 5
+      if (low > high) continue
+      const slots = new Set([Math.max(low, Math.min(high, mid[along]))])
+      for (const box of boxes) {
+        const d = box['d' + along]
+        for (const t of [box[along] - d, box[along] + d]) if (t >= low && t <= high) slots.add(t)
+      }
+      for (const t of slots) inspect({ [along]: t, [axis]: a[axis] }, axis)
+    }
+  }
+  edge.mid = best.label
+  if (best.span) edge.wireMid = best.anchor
 }
 
 // A leg sliding along a stem can cross a different transition. Keep both
@@ -85,11 +161,8 @@ export function placeLabels(edges, nodes, ports, groups) {
     e.autoMid = e.mid
     if (e.labelRatio !== undefined) e.mid = labelPoint(e)
     const { x, y } = e.mid
-    const horizontal = [],
-      vertical = []
     const w = e.labelWidth,
       h = e.labelHeight
-    let blocked = false
     const nearby =
       neighbours
         .get(e.id)
@@ -107,21 +180,8 @@ export function placeLabels(edges, nodes, ports, groups) {
     if (e.oneClock && e.text && run && run.length < (run.axis === 'h' ? w : h) + 40) {
       nearby.push({ x, y, w: 0, h: 0 })
     }
-    for (const n of nearby.length ? occupied.concat(nearby) : occupied) {
-      const dx = (n.w + w) / 2 + 5,
-        dy = (n.h + h) / 2 + 5
-      const overX = Math.abs(n.x - x) < dx,
-        overY = Math.abs(n.y - y) < dy
-      if (overX) vertical.push([n.y - dy, n.y + dy])
-      if (overY) horizontal.push([n.x - dx, n.x + dx])
-      if (overX && overY) blocked = true
-    }
-    if (blocked) {
-      const nextX = nearestGap(x, horizontal)
-      const nextY = nearestGap(y, vertical)
-      e.wireMid = e.mid
-      e.mid = Math.abs(nextX - x) < Math.abs(nextY - y) ? { x: nextX, y } : { x, y: nextY }
-    }
+    fitCondition(e, nearby.length ? occupied.concat(nearby) : occupied)
+    if (e.labelRatio === undefined) e.autoMid = e.wireMid ?? e.mid
     occupied.push({ ...e.mid, w, h })
   }
 }

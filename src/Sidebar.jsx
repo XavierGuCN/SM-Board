@@ -1,7 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react'
 import {
   Check,
-  Minus,
   Plus,
   ArrowLeft,
   ArrowRight,
@@ -19,17 +18,16 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { conditionSummary, isOneClock } from './conditionText.js'
-import { isAutoCode, numberByPosition } from './numbering'
+import { followsNumber, isAutoCode, numberByPosition } from './numbering'
+import { StateNumber } from './StateNumber'
 import { priorityMode, transitionPriorities } from './priorities.js'
 import { applyVerticalGap } from './geometry'
 import {
   defaultVerticalGap,
   maxVerticalGap,
   priorityModes,
-  stateCodeError,
+  editStateNumber,
   toggled,
-  outputShown,
-  signalCheck,
   toggleSignal,
   toggleAllSignals,
 } from './model'
@@ -155,7 +153,7 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
   const sortable = doc.states.length > 1
   const numbered = numberByPosition(doc.states)
   const [search, setSearch] = useState(null)
-  const all = doc.signals.every((sig) => signalCheck(doc, sig.id) === true)
+  const all = doc.visible.length === doc.signals.length
   const list = doc.states.filter(
     (s) =>
       !search || [s.code, s.name].some((value) => value.toLowerCase().includes(search.trim().toLowerCase())),
@@ -204,7 +202,7 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
           </button>
         </div>
         {doc.signals.map((sig) => {
-          const checked = signalCheck(doc, sig.id)
+          const checked = doc.visible.includes(sig.id)
           return (
             <div className="signal-row" key={sig.id}>
               <button
@@ -213,22 +211,14 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
                 aria-checked={checked}
                 {...signalDrag.bind(sig.id)}
                 title={[
-                  checked === 'mixed'
-                    ? 'Shown on some states. Click to show on all.'
-                    : sig.description || sig.name,
+                  sig.description || sig.name,
                   signalDrag.sortable && 'Drag or press Alt + ↑ / ↓ to reorder',
                 ]
                   .filter(Boolean)
                   .join('\n')}
                 onClick={() => commit(toggleSignal(doc, sig.id))}
               >
-                <span className="checkbox">
-                  {checked === 'mixed' ? (
-                    <Minus size={13} strokeWidth="3" />
-                  ) : (
-                    checked && <Check size={13} strokeWidth="3" />
-                  )}
-                </span>
+                <span className="checkbox">{checked && <Check size={13} strokeWidth="3" />}</span>
                 <span className="code truncate">{sig.name}</span>
               </button>
               <button
@@ -509,16 +499,19 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
         ? 'This name is already in use.'
         : ''
   const hidden = doc.hiddenNotes.includes(item.id)
-  const [code, setCode] = useState(null)
-  const codeError = code === null ? '' : stateCodeError(doc.states, item.id, code)
+  const [codeError, setCodeError] = useState('')
   function updateCode(value) {
-    setCode(value)
-    if (!stateCodeError(doc.states, item.id, value) && value.trim() !== item.code)
-      patch({ code: value.trim(), manualCode: true }, 'code')
+    try {
+      const next = editStateNumber(doc, item, value)
+      setCodeError('')
+      if (next !== doc) commit(next, item.id + '-code')
+    } catch (error) {
+      setCodeError(error.message)
+    }
   }
   function updateName(v) {
     setTyped(v)
-    if (!nameError(v)) patch({ name: v.trim() }, 'name')
+    if (!nameError(v) && v.trim() !== item.name) patch({ name: v.trim(), autoName: false }, 'name')
   }
   return (
     <>
@@ -529,9 +522,11 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
             <button
               className="text-btn"
               onClick={() => {
-                setCode(null)
+                setCodeError('')
                 const states = doc.states.map((s, i) =>
-                  s.id === item.id ? { ...s, manualCode: undefined, code: 'S' + i } : s,
+                  s.id === item.id
+                    ? { ...s, manualCode: undefined, code: 'S' + i, autoName: followsNumber(s) }
+                    : s,
                 )
                 commit({ ...doc, states: numberByPosition(states) })
               }}
@@ -540,19 +535,12 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
             </button>
           )}
         </div>
-        <input
-          id="state-code"
-          aria-label="State ID"
-          className="field code"
-          value={code ?? item.code}
-          spellCheck={false}
-          maxLength={64}
-          onChange={(e) => updateCode(e.target.value)}
-          onBlur={() => setCode(null)}
-          aria-invalid={!!codeError}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
-          }}
+        <StateNumber
+          sidebar
+          item={item}
+          onEdit={updateCode}
+          onBlur={() => setCodeError('')}
+          error={codeError}
         />
         {codeError && (
           <p className="err" role="alert">
@@ -640,18 +628,16 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
               data-expanded={value.length > 8 || value.includes('\n') || undefined}
             >
               <button
-                className="toggle-output"
-                aria-pressed={outputShown(doc, item, sig.id)}
-                aria-label={'Toggle ' + sig.name + ' for this state'}
+                className="output-name"
+                aria-label={'Edit output for ' + sig.name}
                 {...signalDrag.bind(sig.id)}
                 title={
-                  (outputShown(doc, item, sig.id) ? 'Hide for this state' : 'Show for this state') +
-                  (signalDrag.sortable ? '. Drag or press Alt + ↑ / ↓ to reorder signals for all states.' : '')
+                  sig.name +
+                  (signalDrag.sortable ? '\nDrag or press Alt + ↑ / ↓ to reorder signals for all states.' : '')
                 }
-                onClick={() => commit(toggleSignal(doc, sig.id, item.id))}
+                onClick={(event) => event.currentTarget.nextElementSibling.focus()}
               >
                 <span className="code truncate">{sig.name}</span>
-                <span className="push output-action">{outputShown(doc, item, sig.id) ? 'Hide' : 'Show'}</span>
               </button>
               <textarea
                 rows={Math.min(value.split('\n').length, 6)}

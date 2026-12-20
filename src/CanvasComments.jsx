@@ -78,7 +78,7 @@ function commentPins(doc, graph, view, hovered, width, height) {
   return pins
 }
 
-function Preview({ pin, renderNote }) {
+function Preview({ pin, children }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     const box = ref.current
@@ -105,10 +105,15 @@ function Preview({ pin, renderNote }) {
     box.style.left = clamp(x, 8, w - width - 8) + 'px'
     const last = h - box.offsetHeight - 8
     box.style.top = clamp(y, Math.min(72, last), last) + 'px'
-  }, [pin, renderNote])
+  }, [pin, children])
   return (
-    <div className="comment-preview" role="tooltip" data-comment-key={pin.key} ref={ref}>
-      {renderNote?.(pin.item) ?? pin.item.note}
+    <div
+      className={pin.key ? 'comment-preview' : 'comment-preview clock-preview'}
+      role="tooltip"
+      data-comment-key={pin.key}
+      ref={ref}
+    >
+      {children}
     </div>
   )
 }
@@ -129,6 +134,14 @@ export default function CanvasComments({ doc, graph, view, enabled, onEdit, rend
     [visible, doc, graph, view, hovered, size],
   )
   const active = pins.find((pin) => pin.key === hovered && pin.saved)
+  // Confirmation is independent of note visibility. Give its tooltip priority
+  // while the pointer is on the mark, even if the edge also has a note.
+  const clock =
+    enabled &&
+    hovered?.startsWith('clock:') &&
+    graph.edges.find((e) => e.clockWidth && 'clock:' + e.id === hovered)
+  const x = clock && view.x + clock.mid.x * view.z
+  const y = clock && view.y + clock.mid.y * view.z
 
   useEffect(() => {
     setPreview(null)
@@ -139,7 +152,7 @@ export default function CanvasComments({ doc, graph, view, enabled, onEdit, rend
 
   useEffect(() => {
     setHovered(null)
-    if (!visible) return
+    if (!enabled) return
     const workspace = layer.current.parentElement
     // Give the pointer time to cross the narrow gap. An invisible bridge
     // would steal clicks from the connection points and line handles.
@@ -154,6 +167,14 @@ export default function CanvasComments({ doc, graph, view, enabled, onEdit, rend
       if (e.type === 'pointermove' && (e.buttons || e.pointerType === 'touch')) return
       const trigger = e.target.closest('[data-comment-key]')
       if (e.type === 'pointerdown' && !trigger && e.pointerType !== 'touch') return clear()
+      const clock = e.target.closest('[data-clock-edge]')?.dataset.clockEdge
+      if (clock) {
+        clearTimeout(leave)
+        leave = null
+        setHovered('clock:' + clock)
+        return
+      }
+      if (!visible) return clear()
       const state = e.target.closest('.node')?.dataset.state
       const edge = e.target.closest('.edge')
       let key = trigger?.dataset.commentKey
@@ -167,18 +188,27 @@ export default function CanvasComments({ doc, graph, view, enabled, onEdit, rend
         setHovered(key)
       } else if (!leave) leave = setTimeout(clear, 160)
     }
+    function focus(e) {
+      if (!e.target.closest('[data-clock-edge]')) return
+      if (e.type === 'focusin') move(e)
+      else clear()
+    }
+    workspace.addEventListener('focusin', focus)
+    workspace.addEventListener('focusout', focus)
     workspace.addEventListener('pointermove', move)
     workspace.addEventListener('pointerdown', move)
     workspace.addEventListener('pointerleave', clear)
     window.addEventListener('blur', clear)
     return () => {
       clearTimeout(leave)
+      workspace.removeEventListener('focusin', focus)
+      workspace.removeEventListener('focusout', focus)
       workspace.removeEventListener('pointermove', move)
       workspace.removeEventListener('pointerdown', move)
       workspace.removeEventListener('pointerleave', clear)
       window.removeEventListener('blur', clear)
     }
-  }, [visible, view])
+  }, [enabled, visible, view])
 
   return (
     <div className="canvas-comments" ref={layer}>
@@ -202,7 +232,24 @@ export default function CanvasComments({ doc, graph, view, enabled, onEdit, rend
           {saved ? <FileText size={13} /> : <Plus size={13} />}
         </button>
       ))}
-      {active && preview === active.key && <Preview pin={active} renderNote={renderNote} />}
+      {active && preview === active.key && (
+        <Preview pin={active}>{renderNote?.(active.item) ?? active.item.note}</Preview>
+      )}
+      {clock && (
+        <Preview
+          pin={{
+            x,
+            y,
+            left: x - (clock.labelWidth * view.z) / 2,
+            right: x + (clock.labelWidth * view.z) / 2,
+            top: y - (clock.labelHeight * view.z) / 2,
+            bottom: y + (clock.labelHeight * view.z) / 2,
+          }}
+        >
+          Condition unchanged. The default is One Clock.
+          <small>double click to confirm the “One Clock” Condition.</small>
+        </Preview>
+      )}
     </div>
   )
 }

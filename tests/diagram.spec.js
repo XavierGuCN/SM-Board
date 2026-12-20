@@ -51,7 +51,7 @@ test('手动设置颜色、修改编号和名称、切换主题、恢复默认�
   await field(page, 'State name').fill('自定义状态')
   await click(page, 'Dark theme')
   await page.reload()
-  await expect(n2.locator('.state-code')).toHaveText('05')
+  await expect(n2.locator('.state-code')).toHaveText('S05')
   await expect(n2.locator('.state-name')).toHaveText('自定义状态')
   await expect(border).toHaveAttribute('stroke', '#345678')
   await n2.click()

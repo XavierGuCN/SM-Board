@@ -62,19 +62,25 @@ function checkRows(before, after) {
   for (const id of Object.keys(before)) expect(after[id].left).toBe(before[id].left)
 }
 
-async function toggle(page, id, ...indices) {
-  await state(page, id).click()
-  for (const i of indices) await click(page, 'Toggle out' + i + ' for this state')
+async function toggle(page, ...indices) {
+  for (const i of indices) await page.getByRole('checkbox', { name: 'out' + i, exact: true }).click()
   return boxes(page)
 }
 
-test('单独展开 S1 同步下移两列，拖动右列、刷新和反复收放后不漂移', async ({ page }) => {
+async function editOutput(page, id, lines) {
+  await state(page, id).click()
+  await page.getByLabel('out0 output', { exact: true }).fill(Array(lines).fill('1').join('\n'))
+  await click(page, 'Back to display settings')
+  return boxes(page)
+}
+
+test('展开输出 同步下移两列，拖动右列、刷新和反复收放后不漂移', async ({ page }) => {
   const before = await boxes(page)
   const signals = [0, 1, 2, 3, 4]
-  const expanded = await toggle(page, 'S1', ...signals)
+  const expanded = await toggle(page, ...signals)
   expect(expanded.S1.bottom).toBeGreaterThan(before.S2.top)
   checkRows(before, expanded)
-  expect(expanded.S5.top - before.S5.top).toBe(expanded.S1.bottom - before.S1.bottom)
+  expect(expanded.S5.top - before.S5.top).toBe(2 * (expanded.S1.bottom - before.S1.bottom))
 
   const r = await state(page, 'S4').boundingBox()
   const x = r.x + r.width / 2
@@ -87,29 +93,29 @@ test('单独展开 S1 同步下移两列，拖动右列、刷新和反复收放�
   expect(moved.S4.left).toBeGreaterThan(expanded.S4.left)
   await page.reload()
   expect(await boxes(page)).toEqual(moved)
-  const collapsed = await toggle(page, 'S1', ...signals)
+  const collapsed = await toggle(page, ...signals)
   checkRows(moved, collapsed)
   expect(collapsed.S5).toEqual(before.S5)
-  expect(await toggle(page, 'S1', ...signals)).toEqual(moved)
-  expect(await toggle(page, 'S1', ...signals)).toEqual(collapsed)
+  expect(await toggle(page, ...signals)).toEqual(moved)
+  expect(await toggle(page, ...signals)).toEqual(collapsed)
 })
 
 test('中间块以最下沿为准，两列轮流增高时下方两列保持原间距', async ({ page }) => {
   const before = await boxes(page)
-  const right = await toggle(page, 'S4', 0, 1)
-  expect(right.S2).toEqual(before.S2)
-  expect(right.S4.bottom).toBeGreaterThan(before.S4.bottom)
+  const one = await toggle(page, 0)
+  const right = await editOutput(page, 'S4', 4)
+  expect(right.S2).toEqual(one.S2)
+  expect(right.S4.bottom).toBeGreaterThan(one.S4.bottom)
   checkRows(before, right)
-  const shorter = await toggle(page, 'S2', 0)
+  const shorter = await editOutput(page, 'S2', 2)
   expect(shorter.S3).toEqual(right.S3)
   expect(shorter.S5).toEqual(right.S5)
-  const left = await toggle(page, 'S2', 1, 2, 3)
+  const left = await editOutput(page, 'S2', 6)
   expect(left.S4).toEqual(right.S4)
   expect(left.S3.top).toBeGreaterThan(right.S3.top)
   checkRows(before, left)
-  const both = await toggle(page, 'S1', 0, 1)
+  const both = await editOutput(page, 'S1', 2)
   checkRows(before, both)
-  await click(page, 'Back to display settings')
   await click(page, 'Select all')
   checkRows(before, await boxes(page))
   await click(page, 'Clear all')
@@ -125,7 +131,7 @@ test('分块参考线可隐藏，隐藏后布局继续联动，显示时也不�
   await show.click()
   await expect(lines).toHaveCount(0)
   expect(await boxes(page)).toEqual(before)
-  const expanded = await toggle(page, 'S1', 0, 1)
+  const expanded = await toggle(page, 0, 1)
   checkRows(before, expanded)
   await page.reload()
   await expect(show).not.toBeChecked()

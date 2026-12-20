@@ -40,11 +40,8 @@ function titleColor(hex) {
 }
 
 function NodeBox({ n, selected, reference, inScope, interactive, connecting, source, tones, index }) {
-  const { contentW: w, contentH: h, tint } = n
-  const insetX = (n.w - w) / 2,
-    insetY = (n.h - h) / 2
+  const { w, h, tint } = n
   const clip = 'sf-node-' + index
-  const titleX = n.shape === 'rounded' || n.shape === 'rect' ? 0 : Math.max(0, (w - n.titleWidth) / 2)
   const strong = selected || source
   const color = strong ? tones.ink : tones.nodeLine
   return (
@@ -96,8 +93,8 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
           </defs>
           <g clipPath={'url(#' + clip + ')'} pointerEvents="none">
             {tint && <rect width={n.w} height={n.h} fill={tint} opacity=".06" />}
-            <rect width={n.w} height={insetY + 49.5} fill={tint || tones.nodeHeader} />
-            <path d={`M0 ${insetY + 49.5}h${n.w}`} stroke={tones.nodeRule} />
+            <rect width={n.w} height={49.5} fill={tint || tones.nodeHeader} />
+            <path d={`M0 49.5h${n.w}`} stroke={tones.nodeRule} />
           </g>
           <Outline
             node={n}
@@ -118,19 +115,8 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
           pointerEvents="none"
         />
       )}
-      {n.shape === 'doubleCircle' && (
-        <Outline
-          node={n}
-          expand={-7}
-          fill="none"
-          stroke={tint ? tones.ink : color}
-          strokeOpacity={tint ? 0.7 : 1}
-          strokeWidth={strong ? 1.8 : 1.3}
-          pointerEvents="none"
-        />
-      )}
-      <g transform={`translate(${insetX} ${insetY})`}>
-        <g transform={`translate(${titleX} 0)`} fontFamily={mono} fill={tint ? titleColor(tint) : tones.ink}>
+      <g>
+        <g fontFamily={mono} fill={tint ? titleColor(tint) : tones.ink}>
           <Lines
             data-field="code"
             rich={n.rich?.code}
@@ -375,18 +361,18 @@ function GlobalBox({ n, active, reference, interactive, connecting, tones }) {
     </g>
   )
 }
-// Leave the grid visible through an unshaded label, without drawing the
-// transition through its text. Hit areas stay outside the clipped paint.
-function LabelCutout({ id, graph, edge, label }) {
-  const { left, top, width, height } = graph.bounds
-  const w = edge.labelWidth,
-    h = edge.labelHeight
+// A wire rendered later must never own a click inside another wire's
+// text. Cut all labels out of the paint and the transparent hit strokes.
+// The active editing handles still render above this layer.
+function LabelCutout({ id, bounds, labels }) {
+  const { left, top, width, height } = bounds
+  let path = `M${left - 32} ${top - 32}h${width + 64}v${height + 64}h${-width - 64}Z`
+  for (const [{ labelWidth: w, labelHeight: h }, { x, y }] of labels) {
+    path += ` M${x - w / 2} ${y - h / 2}h${w}v${h}h${-w}Z`
+  }
   return (
     <clipPath id={id}>
-      <path
-        clipRule="evenodd"
-        d={`M${left - 32} ${top - 32}h${width + 64}v${height + 64}h${-width - 64}Z M${label.x - w / 2} ${label.y - h / 2}h${w}v${h}h${-w}Z`}
-      />
+      <path clipRule="evenodd" d={path} />
     </clipPath>
   )
 }
@@ -474,6 +460,16 @@ export function Drawing({
   tones = live,
 }) {
   const { edges, nodes, junctions = [] } = graph
+  const cutout = React.useId()
+  const labels = new Map()
+  for (const e of edges) {
+    if (!e.labelWidth) continue
+    const label = measurement
+      ? besideMeasurement(e.mid, e.labelWidth, e.labelHeight, measurement, nodes, zoom)
+      : e.mid
+    labels.set(e, label)
+  }
+  const clip = labels.size ? 'url(#' + cutout + ')' : undefined
   const selected = new Set(idsOf(selection))
   const conditions = new Map(nodes.filter((n) => n.kind === 'text' && n.role !== 'note').map((n) => [n.id, n]))
   const activeCondition = selection?.kind === 'text' && conditions.get(selection.id)
@@ -491,6 +487,7 @@ export function Drawing({
   return (
     <g fontFamily={sans}>
       <defs>
+        {!!labels.size && <LabelCutout id={cutout} bounds={graph.bounds} labels={labels} />}
         {[tones.edge, tones.ink].map((color, i) => (
           <marker
             key={i}
@@ -511,7 +508,7 @@ export function Drawing({
       {junctions.map((j) => {
         const active = selection?.kind === 'edge' && j.edgeIds.includes(selection.id)
         return (
-          <g key={j.key}>
+          <g key={j.key} clipPath={clip}>
             <path
               className="junction-stem"
               data-direction={j.incoming ? 'incoming' : 'outgoing'}
@@ -538,14 +535,11 @@ export function Drawing({
       })}
       {[...edges]
         .sort((a, b) => a.labelHeight - b.labelHeight)
-        .map((e, index) => {
+        .map((e) => {
           const highlight = selection?.kind === 'edge' && selection.id === e.id
           const selectedLabel = highlight && selection.label
           const color = highlight ? tones.ink : tones.edge
-          const label = measurement
-            ? besideMeasurement(e.mid, e.labelWidth, e.labelHeight, measurement, nodes, zoom)
-            : e.mid
-          const cutout = !graph.labelBackground && e.labelWidth ? 'sf-label-' + index : null
+          const label = labels.get(e)
           return (
             <g
               className={'edge' + (highlight ? ' active' : '')}
@@ -554,8 +548,7 @@ export function Drawing({
               role={interactive ? 'button' : undefined}
               aria-label={[e.priority, e.text].filter(Boolean).join(' ') || 'Transition'}
             >
-              {cutout && <LabelCutout id={cutout} graph={graph} edge={e} label={label} />}
-              <g clipPath={cutout ? 'url(#' + cutout + ')' : undefined}>
+              <g clipPath={clip}>
                 <path
                   className="edge-line"
                   d={e.path}
@@ -578,13 +571,13 @@ export function Drawing({
                     pointerEvents="none"
                   />
                 )}
+                {interactive &&
+                  (e.segments.length ? (
+                    <SegmentTargets edge={e} zoom={zoom} />
+                  ) : (
+                    <path d={e.path} fill="none" stroke="transparent" strokeWidth="16" />
+                  ))}
               </g>
-              {interactive &&
-                (e.segments.length ? (
-                  <SegmentTargets edge={e} zoom={zoom} />
-                ) : (
-                  <path d={e.path} fill="none" stroke="transparent" strokeWidth="16" />
-                ))}
               {!!e.labelWidth && (
                 <g
                   className={'edge-label' + (selectedLabel ? ' active' : '')}
@@ -628,13 +621,32 @@ export function Drawing({
                       rich={e.oneClock ? undefined : e.rich?.label}
                       lines={e.lines}
                       className="edge-condition"
-                      x={e.lines.length === 1 ? e.pw / 2 : e.pw - e.labelWidth / 2 + 8.5}
+                      x={e.lines.length === 1 ? (e.pw - e.clockWidth) / 2 : e.pw - e.labelWidth / 2 + 8.5}
                       y={16.3 - e.labelHeight / 2}
                       textAnchor={e.lines.length === 1 ? 'middle' : 'start'}
                       fontSize={13}
                       fontFamily={mono}
                       fill={selectedLabel ? tones.ink : e.oneClock ? tones.muted : tones.text}
                     />
+                  )}
+                  {!!e.clockWidth && (
+                    <g
+                      className="clock-flag"
+                      data-clock-edge={interactive ? e.id : undefined}
+                      transform={`translate(${e.labelWidth / 2 - 12} 0)`}
+                      role={interactive ? 'button' : undefined}
+                      tabIndex={interactive ? 0 : undefined}
+                      aria-label={interactive ? 'Confirm One Clock' : 'Unconfirmed One Clock'}
+                      stroke={tones.soft}
+                      strokeWidth="1.3"
+                      fill="none"
+                    >
+                      {interactive && (
+                        <rect x="-10" y="-11" width="21" height="22" fill="transparent" stroke="none" />
+                      )}
+                      <circle r="6" />
+                      <path d="M0 -3V.7M0 3v.1" strokeLinecap="round" strokeWidth="1.8" />
+                    </g>
                   )}
                 </g>
               )}

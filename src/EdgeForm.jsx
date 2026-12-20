@@ -7,6 +7,7 @@ import { edgeDetails } from './geometry'
 import { junctionPreference, setJunction } from './junctions.js'
 import { LineChoices, changeLineStyle } from './LineChoices'
 import { NoteField } from './NoteForm'
+import { GlobalTarget } from './ConditionFields'
 
 const ports = { auto: 'Auto', top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' }
 const routes = {
@@ -298,31 +299,41 @@ export default function EdgeForm({ doc, item, commit, remove, choose, selection,
           return (
             <div key={key} className="edge-end">
               <div className="end-pair">
-                <label className="stack">
-                  {start ? (fromText ? 'Global condition' : 'Source state') : 'Target state'}
-                  <select
-                    aria-label={start ? 'Source state' : 'Target state'}
-                    className="field code"
-                    value={item[key]}
-                    onChange={(e) => patch({ [key]: e.target.value, route: 'auto' })}
-                  >
-                    {doc.states.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.code} · {s.name}
-                      </option>
-                    ))}
-                    {start && texts.length > 0 && (
-                      <optgroup label="Global condition">
-                        {texts.map((t, i) => (
-                          <option key={t.id} value={t.id}>
-                            Global condition {i + 1} ·{' '}
-                            {t.text.trim().replace(/\s+/g, ' ') || 'No condition entered'}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
-                </label>
+                {!start && fromText ? (
+                  <GlobalTarget
+                    doc={doc}
+                    item={fromText}
+                    commit={commit}
+                    to={item.to}
+                    onChange={(to) => patch({ to, route: 'auto' })}
+                  />
+                ) : (
+                  <label className="stack">
+                    {start ? (fromText ? 'Global condition' : 'Source state') : 'Target state'}
+                    <select
+                      aria-label={start ? 'Source state' : 'Target state'}
+                      className="field code"
+                      value={item[key]}
+                      onChange={(e) => patch({ [key]: e.target.value, route: 'auto' })}
+                    >
+                      {doc.states.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.code} · {s.name}
+                        </option>
+                      ))}
+                      {start && texts.length > 0 && (
+                        <optgroup label="Global condition">
+                          {texts.map((t, i) => (
+                            <option key={t.id} value={t.id}>
+                              Global condition {i + 1} ·{' '}
+                              {t.text.trim().replace(/\s+/g, ' ') || 'No condition entered'}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  </label>
+                )}
                 <label className="stack">
                   {name} side
                   <select

@@ -972,7 +972,7 @@ textarea.field {
   gap: 12px;
   margin-top: 8px;
 }
-.toggle-output,
+.output-name,
 .route-row {
   display: flex;
   align-items: center;
@@ -982,13 +982,6 @@ textarea.field {
   flex: 1;
   font-size: 13px;
 }
-.toggle-output[aria-pressed='false'] .code {
-  color: var(--muted);
-}
-.toggle-output:hover {
-  color: var(--ink);
-}
-
 .value-row input {
   width: 84px;
   min-height: 32px;
@@ -1452,11 +1445,6 @@ kbd {
 .name-label {
   margin-top: 14px;
 }
-.output-action {
-  font-size: 12px;
-  color: var(--muted);
-}
-.toggle-output:hover .output-action,
 .text-btn:hover,
 .note-eye:hover {
   color: var(--ink);

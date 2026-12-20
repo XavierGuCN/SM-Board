@@ -25,7 +25,6 @@ async function open(page, states, extra = {}) {
       code: 'S' + i,
       note: '',
       values: { out: value || '0' },
-      hiddenSignals: value ? [] : ['out'],
     })),
     ...extra,
   }
@@ -128,7 +127,7 @@ test('A group can snap to a row and a column together without changing its inter
     page,
     [
       ['ref', 0, 0],
-      ['above', 290, -128],
+      ['above', 290, -170],
       ['drag', 350, 100],
       ['peer', 365, 240],
     ],
@@ -166,7 +165,7 @@ test('A group can snap to a row and a column together without changing its inter
 test('A row snap cannot pull the moving state into another card', async ({ page }) => {
   await open(page, [
     ['ref', 0, 0],
-    ['above', 290, -47],
+    ['above', 290, -89],
     ['drag', 350, 100],
   ])
   const ref = await box(page, 'ref')

@@ -214,8 +214,7 @@ for (const horizontal of [false, true]) {
         x: horizontal ? i * 500 : 0,
         y: horizontal ? 0 : i * 180,
         note: '',
-        values: {},
-        hiddenSignals: i === 0 ? [] : ['signal'],
+        values: { signal: i === 0 ? 'a\nb\nc\nd' : '0' },
       })),
       groups: horizontal ? [] : [{ id: 'g1', name: 'Group 1', ids: ['s1', 's2'] }],
       transitions: [

@@ -1,6 +1,6 @@
 import { defaultVerticalGap, maxVerticalGap, neutralColor, priorityModes, stateCodeError } from './model.js'
 import { priorityMode } from './priorities.js'
-import { shapeNames } from './shapes.js'
+import { readShape } from './shapes.js'
 import { readRich } from './richData.js'
 
 // Build a fresh document from known fields. Imported IDs become object keys in the editor.
@@ -277,15 +277,14 @@ export function parseProject(rawString) {
   const states = items(input.states, 'State', (s, field) => {
     let code
     if (s.code !== undefined) {
-      const error = stateCodeError([], s.id, s.code)
+      const error = stateCodeError([], s.id, s.code, true)
       check(!error, field + '. ' + error)
       code = s.code.trim()
       check(!codes.has(code), field + ' has a duplicate state ID.')
       codes.add(code)
     }
-    if (s.shape !== undefined) {
-      check(typeof s.shape === 'string' && Object.hasOwn(shapeNames, s.shape), field + ' has an invalid shape.')
-    }
+    const shape = readShape(s.shape)
+    check(shape, field + ' has an invalid shape.')
     const source = record(s.values, field + ' output values')
     check(
       Object.keys(source).every((key) => signalIds.has(key)),
@@ -300,15 +299,17 @@ export function parseProject(rawString) {
     const item = {
       code,
       ...(s.manualCode === true ? { manualCode: true } : {}),
-      // Old files omitted the shape for a rounded rectangle.
-      shape: s.shape ?? 'rounded',
+      ...(s.autoName === false ? { autoName: false } : {}),
+      ...(s.autoName === true && /^S\d+$/.test(code) && s.name === 'STATE_' + code.slice(1)
+        ? { autoName: true }
+        : {}),
+      shape,
       ...(s.tint == null ? {} : { tint: tint(s.tint, field) }),
       ...geometry(s, field),
       name: name(s.name, field + ' name'),
       icon: s.icon === undefined ? 'circle' : id(s.icon, field + ' icon'),
       color: color(s.color, field),
       note: text(s.note, field + ' note', 32768),
-      hiddenSignals: references(s.hiddenSignals ?? [], signalIds, field + ' hidden signals'),
       values,
     }
     return readRich(s, item, stateFields, field)

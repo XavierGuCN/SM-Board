@@ -7,7 +7,7 @@ A finite-state machine editor for digital IC design. See transition conditions, 
 - **Shared transitions**  Select the source states, press `G` to place a condition, then choose a destination. The box fits the longest line. Press Enter to break the expression across lines. Check `From all following states` to keep the sources in sync with the states after the target.
 - **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to add a source. Shift-drag a dot onto a state to anchor it in place, or onto an alignment guide to anchor it at the snapped position. Double-click to reset.
 - **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram. Drag a condition along its line to reposition it. Release at `Center` to keep it centered between the boxes as they move. Hold `Alt` to bypass snapping.
-- **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below move together across columns. Multiline conditions expand the gap to leave about 20 px above and below the text. The gap shrinks as the text gets shorter.
+- **Adaptive layout**  One set of visible signals applies to all states. Choose `Auto layout` to center selected states in a column. When a state changes height, the rows below move together across columns. Multiline conditions expand the gap to leave about 20 px above and below the text. The gap shrinks as the text gets shorter.
 - **State groups**  Select states and press `Ctrl+G`. Edit objects individually or click the title, border, or empty space to select and style the whole group. The gap between frames adjusts to fit the condition centered between them.
 - **Alignment**  Align a state or global condition with the row of one box and the column of another. Snap to their intersection to see both gaps. Ctrl-click boxes in order, then right-click to align them to the first one.
 
@@ -29,7 +29,7 @@ Signals appear in columns and states in rows by default. Swap the axes, filter s
 
 ## Transition table
 
-Global conditions appear first. Each outgoing transition is indented under its state and shows the priority, destination, and condition, with the note below. Leave a condition blank to transition on the next clock edge. The table and diagram display `One Clock` while the saved condition stays empty.
+Global conditions appear first. Each outgoing transition is indented under its state and shows the priority, destination, and condition, with the note below. A blank condition shows a gray `One Clock` placeholder in the table and an exclamation mark on the diagram. Double-click the mark to save `One Clock` as the actual condition.
 
 Add or delete states, global conditions, and outgoing transitions in the table. Choose an existing destination or create one as you add a transition. Drag the handles on the left to reorder states or change priorities within one state (`P`) or across the diagram (`G`). Click a destination ID or a label such as `G1` to jump to its entry.
 

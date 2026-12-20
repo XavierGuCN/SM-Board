@@ -80,7 +80,7 @@ test('选择工具直接框选，Shift 点击追加，双击空白处仍可新�
   const { width, height } = await drawing(page).boundingBox()
   await drawing(page).dblclick({ position: { x: width * 0.7, y: height * 0.9 } })
   await expect(drawing(page).locator('.node')).toHaveCount(9)
-  await expect(page.getByLabel('State ID', { exact: true })).toHaveValue('S8')
+  await expect(page.getByLabel('State ID', { exact: true })).toHaveValue('8')
 })
 
 test('空格拖动、中键拖动和手形工具都平移画布，不改变状态位置', async ({ page }) => {

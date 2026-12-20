@@ -135,7 +135,7 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
       reserve(between(frame, other), 24)
     }
   }
-  const multiline = []
+  const verticalLabels = []
   const dots = new Map()
   for (const port of ports) {
     if (port.disabled) continue
@@ -163,7 +163,7 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
       if (!viaStem && !vertical(edge.fromPort) && !vertical(edge.toPort) && edge.route !== 'vertical') continue
     }
     const label = measureLabel(edge, a, b, crossing)
-    if (!crossing && label.lines.length < 2) continue
+    if (!crossing && !label.lines.length) continue
     if (!label.labelWidth) continue
     // Keep the midpoint on the private leg even if a fork or merge sits
     // outside the frame. Its shared stem must stay clear of the label.
@@ -190,18 +190,20 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
     // a group (or outside all groups) it sits on its own private branch.
     const stems = crossing ? 2 * Math.max(before, after) : before + after
     if (crossing) reserve(channel, (channel.axis === y ? 24 : label[size]) + 32 + stems)
-    if (channel.axis === y && label.lines.length > 1) {
-      multiline.push({ a, b, crossing, height: label.labelHeight + 40 + stems })
+    if (channel.axis === y && label.lines.length) {
+      // Leave room for the arrow even in a very tight manually stacked row.
+      const padding = label.lines.length > 1 ? 40 : 24
+      verticalLabels.push({ a, b, crossing, height: label.labelHeight + padding + stems })
     }
   }
   for (const axis of [y, x]) expand(states, axis, requests[axis.coord])
 
   // This second pass is reversible. Measure the remaining shortfall after
   // group frames and shared stems have reserved their ordinary spacing.
-  if (!multiline.length) return
+  if (!verticalLabels.length) return
   const updated = frameIndex(groupFrames(doc.groups, lookup))
   requests.y = []
-  for (const { a, b, crossing, height } of multiline) {
+  for (const { a, b, crossing, height } of verticalLabels) {
     const from = crossing ? (updated.get(a.id) ?? a) : a
     const to = crossing ? (updated.get(b.id) ?? b) : b
     reserve(gap(from, to, y), height)

@@ -33,7 +33,7 @@ function removeSignal(doc, id) {
     states: doc.states.map((s) => {
       const values = { ...s.values }
       delete values[id]
-      return { ...s, values, hiddenSignals: s.hiddenSignals?.filter((key) => key !== id) }
+      return { ...s, values }
     }),
   }
 }

@@ -1,5 +1,37 @@
 .condition-target {
+  position: relative;
   margin-top: 14px;
+}
+.condition-target-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  justify-content: space-between;
+}
+.condition-target-heading button {
+  min-height: 22px;
+  padding-inline: 0;
+}
+.condition-anchor-hint {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  left: 0;
+  pointer-events: none;
+  max-width: 100%;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px #0002;
+  padding: 6px 9px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.condition-target:hover .condition-anchor-hint {
+  display: block;
 }
 .condition-scope {
   margin-top: 18px;
@@ -17,6 +49,20 @@
 }
 .condition-scope h3 {
   font-size: 13px;
+}
+.source-count {
+  gap: 3px;
+}
+.source-count:enabled:hover,
+.source-count[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.source-count[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.source-list[data-expanded] {
+  max-height: none;
 }
 .condition-scope .text-btn {
   padding-inline: 3px;

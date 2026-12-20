@@ -7,6 +7,8 @@ import { conditionSummary, oneClockLabel } from './conditionText'
 import { useTableOrder } from './useTableOrder'
 import { matchRows, transitionRows } from './transitionRows'
 import { appendTableState } from './tableCreation'
+import { editStateNumber } from './model.js'
+import { StateNumber } from './StateNumber'
 import TableCondition from './TableCondition'
 import TextInspector from './TextInspector'
 import './transition-table.css'
@@ -73,7 +75,11 @@ function Field({ kind, item, field, occurrence = '', placeholder, oneClock }) {
     >
       {active ? (
         <>
-          <div className="td-editor formatted-text" ref={ui.host} />
+          {field === 'code' ? (
+            <StateNumber ref={ui.host} item={item} error={ui.error} />
+          ) : (
+            <div className="td-editor formatted-text" ref={ui.host} />
+          )}
           {ui.error && (
             <p className="td-error" role="alert">
               {ui.error}
@@ -380,6 +386,7 @@ export default function TransitionTable({
   const [current, setCurrent] = useState('global')
   const [edit, setEdit] = useState(null)
   const [editor, setEditor] = useState(null)
+  const isNumber = edit?.info.field === 'code'
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(null)
   const [pending, setPending] = useState(null)
@@ -405,6 +412,12 @@ export default function TransitionTable({
   }, [doc])
   useLayoutEffect(() => {
     if (!edit) return
+    if (isNumber) {
+      host.current.focus()
+      host.current.select()
+      host.current.scrollIntoView({ block: 'nearest' })
+      return
+    }
     const instance = createEditor(host.current, edit.info)
     setEditor(instance)
     const target = edit.newState ? host.current.closest('.td-state') : host.current
@@ -420,13 +433,16 @@ export default function TransitionTable({
   function finish() {
     if (!edit) return doc
     try {
-      const next = applyInlineEdit(doc, edit.info, editor.getJSON())
+      const next = isNumber
+        ? editStateNumber(doc, edit.info.item, host.current.value)
+        : applyInlineEdit(doc, edit.info, editor.getJSON())
       if (next !== doc) commit(next)
       discard()
       return next
     } catch (err) {
       setError(err.message)
-      editor.view.focus()
+      if (isNumber) host.current.focus()
+      else editor.view.focus()
       return null
     }
   }
@@ -643,7 +659,7 @@ export default function TransitionTable({
               <Sections rows={rows} filter={filter} />
             </Table.Provider>
           </div>
-          {edit ? (
+          {edit && !isNumber ? (
             <TextInspector
               editor={editor}
               advanced={edit.info.advanced}

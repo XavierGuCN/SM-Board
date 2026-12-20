@@ -42,7 +42,7 @@ async function download(page, format) {
   return readFile(await file.path(), 'utf8')
 }
 
-test('八种外形使用不同轮廓，切换和撤销保留编号、名称、颜色、备注、输出及转移', async ({ page }) => {
+test('直角与圆角矩形使用不同轮廓，切换和撤销保留编号、名称、颜色、备注、输出及转移', async ({ page }) => {
   const n2 = state(page, 'n2')
   await n2.click()
   await click(page, 'Mist blue')
@@ -51,13 +51,8 @@ test('八种外形使用不同轮廓，切换和撤销保留编号、名称、�
   const shapes = {
     Rectangle: 'rect',
     'Rounded rectangle': 'rounded',
-    Capsule: 'capsule',
-    Hexagon: 'hexagon',
-    Circle: 'circle',
-    'Double circle': 'doubleCircle',
-    Ellipse: 'ellipse',
-    Diamond: 'diamond',
   }
+  await expect(page.getByRole('group', { name: 'Shape' }).getByRole('button')).toHaveCount(2)
   const outlines = new Set()
   for (const [label, shape] of Object.entries(shapes)) {
     await click(page, label)
@@ -72,15 +67,15 @@ test('八种外形使用不同轮廓，切换和撤销保留编号、名称、�
     await expect(n2.locator('.output')).toHaveCount(before.visible.length)
     await expect(state(page, 'n0')).toHaveAttribute('data-shape', 'rect')
   }
-  expect(outlines.size).toBe(8)
+  expect(outlines.size).toBe(2)
   await click(page, 'Undo')
-  await expect(n2).toHaveAttribute('data-shape', 'ellipse')
+  await expect(n2).toHaveAttribute('data-shape', 'rect')
   await click(page, 'Redo')
   await page.reload()
-  await expect(n2).toHaveAttribute('data-shape', 'diamond')
+  await expect(n2).toHaveAttribute('data-shape', 'rounded')
   const after = await saved(page)
   expect(after.states.find((s) => s.id === 'n2')).toMatchObject({
-    shape: 'diamond',
+    shape: 'rounded',
     code,
     name,
     note,
@@ -146,9 +141,9 @@ test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文�
   await formatNote(page)
   const n2 = state(page, 'n2')
   await n2.click()
-  await click(page, 'Hexagon')
+  await click(page, 'Rounded rectangle')
   const svg = await download(page, /SVG/)
-  expect(svg).toContain('data-shape="hexagon"')
+  expect(svg).toContain('data-shape="rounded"')
   expect(svg).toContain('阶段说明')
   expect(svg).toContain('第二行文字')
   const csv = await download(page, /CSV/)
@@ -156,7 +151,7 @@ test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文�
   expect(csv).not.toContain('阶段说明')
   const json = await download(page, /JSON/)
   const project = JSON.parse(json)
-  expect(project.states.find((s) => s.id === 'n2').shape).toBe('hexagon')
+  expect(project.states.find((s) => s.id === 'n2').shape).toBe('rounded')
   expect(project.texts.find((t) => t.role === 'note')).toMatchObject(formatted)
   await click(page, 'Rectangle')
   await box.click()
@@ -166,12 +161,12 @@ test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文�
     .locator('input[type=file]')
     .setInputFiles({ name: 'shapes.json', mimeType: 'application/json', buffer: Buffer.from(json) })
   await click(page, 'Import project')
-  await expect(n2).toHaveAttribute('data-shape', 'hexagon')
+  await expect(n2).toHaveAttribute('data-shape', 'rounded')
   await expect(box).toBeVisible()
   expect((await saved(page)).texts.find((t) => t.role === 'note')).toMatchObject(formatted)
 })
 
-test('多选批量切换双圆形，保留状态间距和转移端点，撤销可恢复原形状', async ({ page }) => {
+test('多选批量切换圆角矩形，保留状态间距和转移端点，撤销可恢复原形状', async ({ page }) => {
   const n0 = state(page, 'n0'),
     n1 = state(page, 'n1')
   const dimensions = async () =>
@@ -191,13 +186,13 @@ test('多选批量切换双圆形，保留状态间距和转移端点，撤销�
   const before = await dimensions()
   await n0.click()
   await n1.click({ modifiers: ['Shift'] })
-  await click(page, 'Double circle')
+  await click(page, 'Rounded rectangle')
   for (const selected of [n0, n1]) {
-    await expect(selected).toHaveAttribute('data-shape', 'doubleCircle')
+    await expect(selected).toHaveAttribute('data-shape', 'rounded')
     const frame = await selected
       .locator('.node-base')
       .evaluate((n) => n.getBBox().toJSON?.() || { w: n.getBBox().width, h: n.getBBox().height })
-    expect(frame.width ?? frame.w).toEqual(frame.height ?? frame.h)
+    expect(frame.width ?? frame.w).toBeGreaterThan(frame.height ?? frame.h)
   }
   const after = await dimensions()
   expect(after.gap).toBeCloseTo(before.gap, 1)

@@ -1,12 +1,59 @@
-import React, { useState } from 'react'
-import { Search } from 'lucide-react'
+import React, { useId, useState } from 'react'
+import { ChevronDown, Search } from 'lucide-react'
 import { followingLabel, setFollowing, setSources, sourceSet, updateSources } from './conditionSources.js'
+import { setTextAnchor } from './annotations.js'
 import { uid } from './model.js'
 import { changedEdge } from './editing.js'
 import './condition-fields.css'
 
+// The target belongs to a wire, the anchor to its source box. Rebinding is
+// explicit so changing a target never silently replaces a manually chosen pin.
+export function GlobalTarget({ doc, item, commit, to, onChange }) {
+  const inputId = useId()
+  const anchor = item.anchor && doc.states.find((s) => s.id === item.anchor.id)
+  return (
+    <div className="stack condition-target">
+      <div className="condition-target-heading">
+        <label htmlFor={inputId}>Target state</label>
+        {to && (
+          <button
+            className="text-btn"
+            type="button"
+            disabled={anchor?.id === to}
+            onClick={() => commit(setTextAnchor(doc, item.id, to))}
+          >
+            Follow target
+          </button>
+        )}
+      </div>
+      <select
+        id={inputId}
+        aria-label="Target state"
+        className="field code"
+        aria-describedby={inputId + '-hint'}
+        disabled={!doc.states.length}
+        value={to ?? ''}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {!to && (
+          <option value="" disabled>
+            {doc.states.length ? 'Choose a target' : 'Add a state first'}
+          </option>
+        )}
+        {doc.states.map((s) => (
+          <option value={s.id} key={s.id}>
+            {s.code} · {s.name}
+          </option>
+        ))}
+      </select>
+      <span className="condition-anchor-hint" id={inputId + '-hint'} role="tooltip">
+        {anchor ? 'Anchored to ' + anchor.code + ' · ' + anchor.name : 'Free position'}
+      </span>
+    </div>
+  )
+}
+
 export function ConditionFields({ doc, item, commit }) {
-  const { states } = doc
   const outgoing = doc.transitions.filter((edge) => edge.from === item.id)
 
   function changeTarget(to) {
@@ -17,25 +64,7 @@ export function ConditionFields({ doc, item, commit }) {
   return (
     <>
       {outgoing.length <= 1 ? (
-        <label className="stack condition-target">
-          Target state
-          <select
-            className="field code"
-            aria-label="Target state"
-            disabled={!states.length}
-            value={outgoing[0]?.to ?? ''}
-            onChange={(e) => changeTarget(e.target.value)}
-          >
-            <option value="" disabled>
-              {states.length ? 'Choose a target' : 'Add a state first'}
-            </option>
-            {states.map((s) => (
-              <option value={s.id} key={s.id}>
-                {s.code} · {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <GlobalTarget {...{ doc, item, commit }} to={outgoing[0]?.to} onChange={changeTarget} />
       ) : (
         <p className="helper">Edit the {outgoing.length} targets under Outgoing transitions.</p>
       )}
@@ -51,10 +80,13 @@ export function SourceFields({
   hint = 'Shift-click a state on the canvas to add or remove it.',
 }) {
   const [query, setQuery] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const { states } = doc
   const following = item.sourceMode === 'following'
   const selected = sourceSet(doc, item)
   const count = selected?.size ?? states.length
+  const viewingSources = expanded && count > 0
+  const toggleLabel = viewingSources ? 'Show all states' : 'Show selected sources'
   const term = query.trim().toLowerCase()
   const matches = term ? states.filter((s) => (s.code + ' ' + s.name).toLowerCase().includes(term)) : states
   const matchedCount = selected ? matches.filter((s) => selected.has(s.id)).length : matches.length
@@ -74,10 +106,19 @@ export function SourceFields({
     <div className="condition-scope" role="group" aria-label="Source states">
       <div className="section-heading">
         <h3>Source states</h3>
-        <span className="count">
+        <button
+          type="button"
+          className="count source-count"
+          title={toggleLabel}
+          aria-label={toggleLabel + ' (' + count + '/' + states.length + ')'}
+          aria-expanded={viewingSources}
+          disabled={!count}
+          onClick={() => setExpanded(!viewingSources)}
+        >
           {count}/{states.length}
-        </span>
-        {!following && (
+          <ChevronDown size={12} />
+        </button>
+        {!following && !viewingSources && (
           <div className="source-actions">
             <button
               className="text-btn"
@@ -114,7 +155,7 @@ export function SourceFields({
       )}
       {states.length > 0 && (
         <div className="source-picker">
-          {(states.length > 5 || query) && (
+          {!viewingSources && (states.length > 5 || query) && (
             <label className="source-search">
               <Search size={14} />
               <input
@@ -126,8 +167,8 @@ export function SourceFields({
               />
             </label>
           )}
-          <div className="source-list">
-            {matches.map((s) => (
+          <div className="source-list" data-expanded={viewingSources || undefined}>
+            {(viewingSources ? states.filter((s) => !selected || selected.has(s.id)) : matches).map((s) => (
               <label key={s.id} title={s.code + ' · ' + s.name} className="source-choice">
                 <input
                   type="checkbox"
@@ -140,7 +181,7 @@ export function SourceFields({
                 <span className="truncate">{s.name}</span>
               </label>
             ))}
-            {!matches.length && <p className="helper">No matching states</p>}
+            {!viewingSources && !matches.length && <p className="helper">No matching states</p>}
           </div>
         </div>
       )}

@@ -1,0 +1,27 @@
+label.state-number {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  cursor: text;
+}
+.state-number.field:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--hover);
+}
+.state-number.field span {
+  color: var(--soft);
+  margin-right: 2px;
+}
+.state-number input {
+  border: 0;
+  padding: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.state-number.field input {
+  flex: 1;
+}

@@ -1,4 +1,3 @@
-import { stateCodeError } from './model.js'
 import { richText, validateRich } from './richData.js'
 
 const tables = { state: 'states', edge: 'transitions', text: 'texts', group: 'groups', signal: 'signals' }
@@ -81,10 +80,6 @@ function checkField(doc, info, value) {
   const { single, field, id, title, limit, table } = info
   if (value.length > limit) throw Error(title + ' can have up to ' + limit + ' characters.')
   if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value)) throw Error('Remove invalid control characters.')
-  if (field === 'code') {
-    const error = stateCodeError(doc.states, id, value)
-    if (error) throw Error(error)
-  }
   if (!single) return
   if (!value || /[\t\r\n\u2028\u2029]/.test(value)) throw Error('Enter a single line of text.')
   if (doc[table].some((item) => item.id !== id && item[field] === value))
@@ -100,7 +95,6 @@ function formatField(item, field, value, format) {
   else next[field] = value
   if (Object.keys(rich).length) next.rich = rich
   else delete next.rich
-  if (field === 'code' && value !== item.code) next.manualCode = true
   return next
 }
 
@@ -127,6 +121,7 @@ export function hasStyles(doc) {
 
 export function applyInlineEdit(doc, info, content) {
   const { item, table, field, single } = info
+  if (field === 'code') throw Error('Use the state number input to change this ID.')
   const data = validateRich(content)
   let value = richText(data)
   if (single && value !== value.trim()) {
@@ -147,7 +142,11 @@ export function applyInlineEdit(doc, info, content) {
   checkField(doc, info, value)
   const rich = value && hasStyles(data) ? data : undefined
   if (value === info.value && JSON.stringify(rich) === JSON.stringify(info.rich)) return doc
-  const update = (row, key) => formatField(row, key, value, rich)
+  const update = (row, key) => {
+    const changed = formatField(row, key, value, rich)
+    if (table === 'states' && key === 'name' && value !== row.name) changed.autoName = false
+    return changed
+  }
   const next = { ...doc, [table]: doc[table].map((row) => (row.id === item.id ? update(row, field) : row)) }
   if (table === 'states' && field === 'note') {
     next.texts = doc.texts.map((t) => (t.noteFor === item.id ? update(t, 'text') : t))

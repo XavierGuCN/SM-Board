@@ -16,7 +16,7 @@
 .shape-strip,
 .note-border {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 3px;
   margin-top: 7px;
   gap: 2px;
@@ -123,10 +123,9 @@
 }
 
 .shape-strip button {
-  flex-direction: column;
-  gap: 3px;
-  height: 54px;
-  font-size: 11.5px;
+  gap: 6px;
+  height: 36px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .shape-strip button svg {

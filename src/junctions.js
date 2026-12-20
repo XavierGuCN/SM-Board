@@ -219,6 +219,16 @@ export function junctionPosition(group, nodes, gap = defaultVerticalGap) {
   if (vertical(side) && peers.some((n) => n.role === 'global')) {
     length = Math.min(length, Math.max(10, Math.min(...room) / 2))
   }
+  // If a note sits next to the shared port, leave room to turn before
+  // reaching it. A hand-placed junction keeps its explicit position.
+  if (!manual && !lane) {
+    for (const n of nodes.values()) {
+      if (n.role !== 'note' || n.hidden) continue
+      const inLine = axis === 'x' ? port.y > n.top && port.y < n.bottom : port.x > n.left && port.x < n.right
+      const clearance = d * (n[opposite[side]] - port[axis])
+      if (inLine && clearance > 0 && clearance < length + 10) length = Math.max(5, clearance / 2)
+    }
+  }
   let dx = manual ? preference.dx : axis === 'x' ? d * length : lane
   let dy = manual ? preference.dy : axis === 'y' ? d * length : lane
   const target = manual && preference.anchor && nodes.get(preference.anchor.id)

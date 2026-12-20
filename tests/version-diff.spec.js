@@ -140,11 +140,11 @@ test('同名同编号状态替换后可区分连接目标，调整端口、折�
     style: 'polyline',
     tracks: { first: 'h', offsets: [10, 53] },
   })
-  next.states[0].hiddenSignals = ['sig_0']
+  next.visible = next.visible.filter((id) => id !== 'sig_0')
   const rows = diffProjects(fixture, next)
   const edges = values(rows, 'Transition')
   expect(edges).toContainEqual(['S1 STATE_1 · n1', 'S1 STATE_1 · another-n1'])
   expect(edges).toContainEqual(['Auto', 'Right 25%'])
   expect(edges.some(([, after]) => after?.includes('10, 53'))).toBe(true)
-  expect(values(rows, 'Output signal')).toContainEqual([null, 'S0 STATE_0'])
+  expect(values(rows, 'Output signal')).toContainEqual(['Visible', 'Hidden'])
 })

@@ -20,9 +20,7 @@ async function openColumn(page, count, outputs = signals) {
     y,
     note: ['', '备注一', '第一行\n第二行'][i % 3],
     // Vary the card heights with a multiline output now that notes float outside.
-    values: Object.fromEntries(
-      outputs.map((s, j) => [s.id, j === 1 && i % 2 ? '0\n1' : String((i + j) % 2)]),
-    ),
+    values: Object.fromEntries(outputs.map((s, j) => [s.id, j === 1 && i % 2 ? '0\n1' : String((i + j) % 2)])),
   }))
   const legacy = {
     name: '手动排列的状态机',
@@ -76,7 +74,7 @@ async function checkColumn(page, baseline, visibleOutputs) {
   return current
 }
 
-test('纵向手动布局在切换全部、部分、单个状态的输出和备注时保持各自的边缘间距', async ({ page }) => {
+test('纵向手动布局在切换全部、部分信号和单个状态的备注时保持各自的边缘间距', async ({ page }) => {
   const n = centers.length
   const initial = await openColumn(page, n)
   await button(page, 'Select all')
@@ -102,11 +100,11 @@ test('纵向手动布局在切换全部、部分、单个状态的输出和备�
   await expect(markers).toHaveCount(8)
   await checkColumn(page, initial, n * subset.length)
 
-  await page.locator('.nav-state .code').filter({ hasText: /^S7$/ }).click()
-  await button(page, 'Toggle signal_1 for this state')
-  await checkColumn(page, initial, n * subset.length - 1)
-  await button(page, 'Toggle signal_17 for this state')
+  await toggle(page, 'signal_1')
+  await checkColumn(page, initial, n * (subset.length - 1))
+  await toggle(page, 'signal_17')
   await checkColumn(page, initial, n * subset.length)
+  await page.locator('.nav-state .code').filter({ hasText: /^S7$/ }).click()
   const seventhNote = page.locator('[data-comment-state=step7]')
   await expect(seventhNote).toBeVisible()
   await button(page, 'Toggle note')
@@ -116,7 +114,7 @@ test('纵向手动布局在切换全部、部分、单个状态的输出和备�
   const mixed = await checkColumn(page, initial, n * subset.length)
   await page.reload()
   expect(await checkColumn(page, initial, n * subset.length)).toEqual(mixed)
-  await expect(page.locator('svg.drawing text', { hasText: 'signal_17' })).toHaveCount(1)
+  await expect(page.locator('svg.drawing text', { hasText: 'signal_17' })).toHaveCount(n)
   await button(page, 'Show note for S7')
   await checkColumn(page, initial, n * subset.length)
   await button(page, 'Select all')

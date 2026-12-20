@@ -144,9 +144,9 @@ function Shortcuts({ close }) {
       <div className="help-text">
         <h3>States</h3>
         <p>
-          Double-click the canvas to add a rectangular state. Click a state to edit its ID, name, shape or
-          color. Hover over a state and click an arrow on any free side to insert the next state and connect it.
-          Ctrl Z undoes both changes at once.
+          Double-click the canvas to add a state. Edit the number after S to change its ID. The default name
+          follows that number until you give it a custom name. Click an arrow on any free side to insert the
+          next state and connect it. Ctrl Z undoes both changes at once.
         </p>
         <p>
           Ctrl-click states or global conditions (⌘-click on Mac). The first box has a double outline and stays
@@ -154,10 +154,10 @@ function Shortcuts({ close }) {
           empty space to select an area.
         </p>
         <p>
-          Right-click a state to change its shape or delete it. With multiple states selected, right-click any
-          of them to align, group or ungroup them. Select at least three to distribute them evenly. Click or
-          drag a state to work with it individually. Use the title, border or empty space inside a group to
-          select or move the whole group.
+          Right-click a state to switch between square and rounded corners or delete it. With multiple states
+          selected, right-click any of them to align, group or ungroup them. Select at least three to distribute
+          them evenly. Click or drag a state to work with it individually. Use the title, border or empty space
+          inside a group to select or move the whole group.
         </p>
         <p>
           Select a group to change its border and fill in Group frame. Conditions crossing a frame sit in the
@@ -227,7 +227,8 @@ function Shortcuts({ close }) {
         <p>
           Select the source states, press G and click the canvas to place the condition. Enter the condition and
           choose a target state. To change the sources, select the condition and check states in the sidebar or
-          Shift-click them on the canvas. A condition without sources is inactive.
+          Shift-click them on the canvas. The table counts a condition without sources as a record. It
+          contributes no pairs to coverage.
         </p>
         <p>
           “From S2~S5、S8” means S2 through S5 plus S8. Check “From all following states” to include every state
@@ -249,8 +250,9 @@ function Shortcuts({ close }) {
         <p>
           Drag a state by its handle to change its order. Drag a condition to change its priority, or focus a
           handle and use Alt + ↑ or ↓. Global priorities are shared. Each state has its own outgoing priorities.
-          An empty condition displays as One Clock. Deleting a state also removes its incoming and outgoing
-          transitions. Use Undo to restore them.
+          A gray One Clock is a placeholder. Double-click the exclamation mark on the diagram to save One Clock
+          as the actual condition, or type a condition in the table. Deleting a state also removes its incoming
+          and outgoing transitions. Use Undo to restore them.
         </p>
         <h3>Transition coverage</h3>
         <p>
@@ -261,8 +263,8 @@ function Shortcuts({ close }) {
         <h3>Output signals</h3>
         <p>
           Signals appear in columns by default. Switch to rows or filter signals to change the table view. Drag
-          signal or state headers to reorder them, then save your changes. Use the sidebar to show or hide
-          signals on the canvas or in a single state.
+          signal or state headers to reorder them, then save your changes. The sidebar controls which signals
+          appear on all states. Hiding a signal keeps its values.
         </p>
         <p>
           Press Enter to add line breaks in default values and state outputs. Long values wrap on the canvas.
@@ -291,7 +293,7 @@ function Shortcuts({ close }) {
         </p>
         <h3>Text and notes</h3>
         <p>
-          Double-click a state ID, name, output, condition, group title or text box to select its text. Format a
+          Double-click a state name, output, condition, group title or text box to select its text. Format a
           selection in the Text panel. Click outside to save or press Escape to cancel. Enter saves a single
           line. In multiline fields, use Ctrl Enter or ⌘ Enter to finish.
         </p>
@@ -967,7 +969,7 @@ function App({ initial }) {
         {!editing && sidebar && compact && (
           <button aria-label="Close sidebar" className="scrim" onClick={() => setSidebar(false)} />
         )}
-        {!editing && sidebar && <Sidebar {...sidebarProps} />}
+        {sidebar && (!editing || (!compact && editing.field === 'code')) && <Sidebar {...sidebarProps} />}
       </div>
       <VersionBar {...tabs.props} />
       {modal?.type === 'tab-action' && (

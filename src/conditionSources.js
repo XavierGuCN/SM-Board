@@ -66,34 +66,29 @@ export function sourceLabel(states, box, transitions) {
       return followingLabel
   }
 
-  // Normal S numbers are ordered numerically (including S10 and above).
-  // Custom labels retain the order shown in the state list.
-  const ordered = states.every((s) => /^S\d+$/i.test(s.code) && Number.isSafeInteger(Number(s.code.slice(1))))
-    ? [...states].sort((a, b) => Number(a.code.slice(1)) - Number(b.code.slice(1)))
-    : states
+  // Legacy numeric IDs and S-numbers each have their own number line.
+  // Keep arbitrary custom codes in state-list order.
+  const ordered = states
+    .filter((s) => ids.has(s.id))
+    .map(({ code }) => {
+      const match = /^([a-zA-Z_]*)(\d+)$/.exec(code)
+      return { code, prefix: match?.[1], value: match && BigInt(match[2]) }
+    })
+  if (ordered.every((s) => s.prefix === '' || /^S$/i.test(s.prefix))) {
+    ordered.sort((a, b) => a.prefix.localeCompare(b.prefix) || Number(a.value - b.value))
+  }
   const parts = []
   let last
   let first
   for (const state of ordered) {
-    if (!ids.has(state.id)) {
-      last = undefined
-      continue
-    }
-    const code = state.code
-    const match = /^([a-zA-Z_]+)(\d+)$/.exec(code)
-    if (
-      last &&
-      match &&
-      last[1] === match[1] &&
-      Number.isSafeInteger(Number(match[2])) &&
-      Number(match[2]) === Number(last[2]) + 1
-    )
+    const { code, prefix, value } = state
+    if (value !== null && prefix === last?.prefix && value === last.value + 1n)
       parts[parts.length - 1] = first + '~' + code
     else {
       first = code
       parts.push(code)
     }
-    last = match
+    last = state
   }
   return 'From ' + parts.join('、')
 }

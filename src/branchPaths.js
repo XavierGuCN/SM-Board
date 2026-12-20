@@ -1,3 +1,4 @@
+import { avoidText, crosses } from './textRouting.js'
 import { describeSegments, trackPath } from './segments.js'
 
 const axis = (side) => (side === 'left' || side === 'right' ? 'x' : 'y')
@@ -69,12 +70,7 @@ function route(start, side, { end, endPort, to, lane, toDot, crossesDiagonal }, 
       cost += Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
       for (const n of obstacles) {
         if (n === target && i === points.length - 1) continue
-        if (
-          Math.max(a.x, b.x) > n.left &&
-          Math.min(a.x, b.x) < n.right &&
-          Math.max(a.y, b.y) > n.top &&
-          Math.min(a.y, b.y) < n.bottom
-        ) {
+        if (crosses(a, b, n)) {
           blocked.add(n)
           cost += 1e6
         }
@@ -145,9 +141,9 @@ function route(start, side, { end, endPort, to, lane, toDot, crossesDiagonal }, 
     for (const x of [left, right]) tryPath({ x, y: start.y }, { x, y: tail.y })
     for (const y of [top, bottom]) tryPath({ x: start.x, y }, { x: tail.x, y })
   }
-  return (
+  const points =
     best ?? (toDot ? [start, { x: end.x, y: start.y }, end] : [start, { x: tail.x, y: start.y }, tail, end])
-  )
+  return avoidText(points, obstacles, side, endPort, null, target)
 }
 
 export function branchPath(junction, edge, obstacles = []) {

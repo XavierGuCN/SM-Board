@@ -1,3 +1,5 @@
+import { wrapNote } from './noteWrap.js'
+
 // Use the same text metrics on the canvas and in SVG and PNG exports.
 export const mono = '"SFMono-Regular", Consolas, "Liberation Mono", monospace'
 export const sans =
@@ -115,9 +117,7 @@ export function layoutRichBox(ctx, box, width, baseSize) {
     const align = attrs.textAlign || box.align || 'left'
     const left = Math.min(indent + (attrs.indent || 0) * 20, Math.max(0, width - size))
     const available = width - left
-    let parts = [],
-      used = 0
-    function flush(wrapped = false) {
+    function flush(parts, used, wrapped) {
       const largest = parts.reduce((n, p) => Math.max(n, p.style.size), size)
       const h = Math.ceil(largest * 1.45)
       const trailing = wrapped && parts.at(-1)?.space ? parts.at(-1) : null
@@ -148,40 +148,18 @@ export function layoutRichBox(ctx, box, width, baseSize) {
       })
       height += h
       marker = ''
-      parts = []
-      used = 0
     }
-    for (const span of content) {
-      if (span.type === 'hardBreak') {
-        flush()
-        continue
-      }
+    const spans = content.map((span) => {
+      if (span.type === 'hardBreak') return { text: '\n', style: { font: size + 'px ' + sans } }
       const style = styleOf(span, true)
       style.size ||= size
       style.family = code || style.code ? mono : style.family || sans
       style.weight = heading || style.bold ? 700 : box.bold ? 600 : 400
       const px = style.size * (style.shift ? 0.75 : 1)
-      ctx.font = (style.italic ? 'italic ' : '') + style.weight + ' ' + px + 'px ' + style.family
-      function add(text) {
-        const w = ctx.measureText(text).width
-        const space = text.startsWith(' ')
-        if (w > available && Array.from(text).length > 1) {
-          for (const ch of text) add(ch)
-          return
-        }
-        if (parts.length && used + w > available && (!space || parts.at(-1).space)) flush(true)
-        parts.push({ text, style, width: w, space })
-        used += w
-      }
-      for (const word of span.text
-        .replace(/\r\n?/g, '\n')
-        .replace(/\t/g, '    ')
-        .match(/\n| +|[^ \n]+/gu)) {
-        if (word === '\n') flush()
-        else add(word)
-      }
-    }
-    flush()
+      style.font = (style.italic ? 'italic ' : '') + style.weight + ' ' + px + 'px ' + style.family
+      return { text: span.text.replace(/\r\n?/g, '\n').replace(/\t/g, '    '), style }
+    })
+    wrapNote(ctx, spans, available, flush)
   }
   for (const block of box.rich.text.content) visit(block)
   return { rows, height }
