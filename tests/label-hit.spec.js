@@ -4,14 +4,15 @@ import { blank } from '../src/model.js'
 test.use({ viewport: { width: 1440, height: 900 } })
 
 async function open(page, layout, label, settings = {}) {
-  const horizontal = layout === 'horizontal'
+  const horizontal = layout === 'horizontal' || layout === 'short'
+  const horizontalX = layout === 'short' ? 346 : 410
   const polyline = layout === 'polyline'
   const doc = {
     ...blank(),
     initial: 's1',
     priorityMode: 'always',
     ...settings,
-    states: [[0, 0], horizontal ? [410, 0] : [polyline ? 160 : 0, 150]].map(([x, y], i) => ({
+    states: [[0, 0], horizontal ? [horizontalX, 0] : [polyline ? 160 : 0, 150]].map(([x, y], i) => ({
       id: 's' + (i + 1),
       code: 'S' + (i + 1),
       name: 'STATE_' + (i + 1),
@@ -84,6 +85,18 @@ for (const layout of ['vertical', 'horizontal', 'polyline']) {
     await expect(line).toHaveAttribute('d', original)
   })
 }
+
+test('One Clock plus priority leaves a short horizontal line selectable and draggable', async ({ page }) => {
+  const { edge, line } = await open(page, 'short', '')
+  const original = await line.getAttribute('d')
+  await edge.locator('.edge-condition').click()
+  await expect(edge.locator('.edge-label.active')).toBeVisible()
+  const box = await line.boundingBox()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page.locator('[data-editor=wire] .line-midpoint')).toBeVisible()
+  await dragCenter(page, box, 0, 42)
+  await expect(line).not.toHaveAttribute('d', original)
+})
 
 test('An unshaded, borderless label stays clickable outside a raised grip', async ({ page }) => {
   const { edge, line, bg, box, selectLine } = await open(page, 'horizontal', 'data_ready', {

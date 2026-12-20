@@ -87,7 +87,7 @@ export default function TableCondition({ doc, from, save, cancel }) {
               rows={2}
               value={condition}
               maxLength={4096}
-              placeholder={global ? 'Enter a global condition' : 'Leave blank for an unconditional transition'}
+              placeholder={global ? 'Enter a global condition' : 'Leave blank for One Clock'}
               onChange={(e) => setCondition(e.target.value)}
             />
           </label>

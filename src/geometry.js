@@ -6,6 +6,7 @@ import {
   routeJunctions,
   junctionPosition,
 } from './junctions.js'
+import { isOneClock, oneClockLabel } from './conditionText.js'
 import { sourceLabel } from './conditionSources.js'
 import { anchor, routeAnchor } from './outline.js'
 import { outlineSize } from './shapes.js'
@@ -475,7 +476,9 @@ export function graphOf(doc, drag = null) {
     const a = lookup.get(e.from),
       b = lookup.get(e.to)
     const priority = labels.get(e.id) ?? ''
-    const text = doc.showLabels === false ? '' : e.label
+    const oneClock = isOneClock(e, a)
+    const label = e.label?.trim() ? e.label : ''
+    const text = doc.showLabels === false ? '' : oneClock ? oneClockLabel : label
     const pw = priority ? Math.ceil(measure(priority, 12)) + 16 : 0
     const room = Math.abs(a.x - b.x) - (a.w + b.w) / 2
     const horizontal = room > 0 && Math.abs(a.y - b.y) < (a.h + b.h) / 2
@@ -501,6 +504,7 @@ export function graphOf(doc, drag = null) {
       ...e,
       ...result,
       text,
+      oneClock,
       lines,
       priority,
       pw,

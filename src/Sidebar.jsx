@@ -18,6 +18,7 @@ import {
   Table2,
   ChevronRight,
 } from 'lucide-react'
+import { conditionSummary, isOneClock } from './conditionText.js'
 import { isAutoCode, numberByPosition } from './numbering'
 import { priorityMode, transitionPriorities } from './priorities.js'
 import { applyVerticalGap } from './geometry'
@@ -463,8 +464,9 @@ function Outgoing({ doc, item, choose }) {
       </div>
       {outgoing.map((edge) => {
         const target = targets.get(edge.to)
-        const condition =
-          [shared.get(edge.from)?.text ?? item.text, edge.label].filter(Boolean).join(' · ') || 'Unconditional'
+        const box = shared.get(edge.from) ?? item
+        const oneClock = isOneClock(edge, box)
+        const condition = conditionSummary(edge, box)
         const priority = priorities.get(edge.id).label
         return (
           <button
@@ -475,7 +477,9 @@ function Outgoing({ doc, item, choose }) {
           >
             <span className="count">{priority}</span>
             <span className="route-summary">
-              <span className="truncate code">{condition}</span>
+              <span className="truncate code" style={oneClock ? { color: 'var(--muted)' } : undefined}>
+                {condition}
+              </span>
               <span className="route-target">
                 <ArrowRight size={13} />
                 <span className="truncate code">{target.code}</span>

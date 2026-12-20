@@ -67,11 +67,18 @@ export function placeLabels(edges, nodes, ports) {
     const w = e.labelWidth,
       h = e.labelHeight
     let blocked = false
-    const siblings = neighbours
-      .get(e.id)
-      ?.flat()
-      .filter((line) => line.id !== e.id)
-    for (const n of siblings?.length ? occupied.concat(siblings) : occupied) {
+    const nearby =
+      neighbours
+        .get(e.id)
+        ?.flat()
+        .filter((line) => line.id !== e.id) ?? []
+    // Leave a clickable section between the placeholder and each port.
+    // On short wires, keep the midpoint clear and use the usual leader.
+    const run = e.segments.length === 1 && e.segments[0]
+    if (e.oneClock && e.text && run && run.length < (run.axis === 'h' ? w : h) + 40) {
+      nearby.push({ x, y, w: 0, h: 0 })
+    }
+    for (const n of nearby.length ? occupied.concat(nearby) : occupied) {
       const dx = (n.w + w) / 2 + 5,
         dy = (n.h + h) / 2 + 5
       const overX = Math.abs(n.x - x) < dx,

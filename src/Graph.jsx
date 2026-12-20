@@ -612,7 +612,7 @@ export function Drawing({
                   {e.text && (
                     <Lines
                       data-field="label"
-                      rich={e.rich?.label}
+                      rich={e.oneClock ? undefined : e.rich?.label}
                       lines={e.lines}
                       className="edge-condition"
                       x={e.lines.length === 1 ? e.pw / 2 : e.pw - e.labelWidth / 2 + 8.5}
@@ -620,7 +620,7 @@ export function Drawing({
                       textAnchor={e.lines.length === 1 ? 'middle' : 'start'}
                       fontSize={13}
                       fontFamily={mono}
-                      fill={selectedLabel ? tones.ink : tones.text}
+                      fill={selectedLabel ? tones.ink : e.oneClock ? tones.muted : tones.text}
                     />
                   )}
                 </g>

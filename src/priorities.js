@@ -1,3 +1,4 @@
+import { conditionSummary } from './conditionText.js'
 import { sourceSet } from './conditionSources.js'
 
 // Older projects stored a single on/off switch. Preserve their display on import.
@@ -56,7 +57,7 @@ export function canvasPriorities(doc) {
       continue
     }
     const sources = sourceSet(doc, box, edge.to) ?? states.keys()
-    const condition = [box.text, edge.label].filter(Boolean).join(' · ')
+    const condition = conditionSummary(edge, box)
     const rule = { id: edge.id, boxId: box.id, label: priority.label, condition, target: states.get(edge.to) }
     for (const id of sources) {
       if (id === edge.to || !states.has(id)) continue

@@ -27,11 +27,11 @@ Signals appear in columns and states in rows by default. Swap the axes, filter s
 
 ## Transition table
 
-Global conditions appear first, followed by each state’s notes and outgoing transitions. Click a destination ID to jump to that state, or a label such as `G1` to review the global condition.
+Global conditions appear first. Each outgoing transition is indented under its state and shows the priority, destination, and condition, with the note below. Leave a condition blank to transition on the next clock edge. The table and diagram display `One Clock` while the saved condition stays empty.
 
-Add states and global conditions directly in the table. Under any state, add a transition condition and choose an existing destination or create a new state.
+Add or delete states, global conditions, and outgoing transitions in the table. Choose an existing destination or create one as you add a transition. Drag the handles on the left to reorder states or change priorities within one state (`P`) or across the diagram (`G`). Click a destination ID or a label such as `G1` to jump to its entry.
 
-Edit state IDs, names, conditions, and rich-text notes in place. Changes sync both ways between the table and the diagram. Search for specific entries, print the full table, or save it as a PDF.
+Edit state IDs, names, conditions, and rich-text notes in place. Changes sync both ways with the diagram. Search the table, print it, or save it as a PDF.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/transitions-dark.png">

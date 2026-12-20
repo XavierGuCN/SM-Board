@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
+import { conditionSummary } from './conditionText.js'
 import { transitionPriorities } from './priorities.js'
 import { includesSource, sourceSet } from './conditionSources.js'
 import './transition-coverage.css'
@@ -30,8 +31,7 @@ function indexEdges(doc) {
     const column = columns.get(edge.to)
     if (!column || edge.from === edge.to) continue
     const source = sources.get(edge.from)
-    const text = [source?.text, edge.label].filter(Boolean).join(' · ')
-    const label = priorities.get(edge.id).label + '  ' + (text || 'No condition')
+    const label = priorities.get(edge.id).label + '  ' + conditionSummary(edge, source)
     if (source) {
       column.rules.push({ ids: sourceSet(doc, source, edge.to), label })
       hasGlobal = true

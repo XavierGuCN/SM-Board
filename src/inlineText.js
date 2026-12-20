@@ -23,8 +23,11 @@ export function describeField(doc, target) {
   const advanced = comment || item.role === 'note'
   const single = field === 'name' || field === 'code'
   const signal = field.startsWith('value:') ? field.slice(6) : null
-  const value = signal ? item.values[signal] : (item[field] ?? '')
-  const rich = item.rich?.[field]
+  // Compare edits to the blank display value so closing an untouched
+  // whitespace-only condition leaves the original project unchanged.
+  const blankLabel = field === 'label' && !item.label?.trim()
+  const value = blankLabel ? '' : signal ? item.values[signal] : (item[field] ?? '')
+  const rich = blankLabel ? undefined : item.rich?.[field]
   const title = comment
     ? kind === 'edge'
       ? 'Transition note'

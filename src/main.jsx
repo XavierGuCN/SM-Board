@@ -220,6 +220,12 @@ function Shortcuts({ close }) {
           when you leave the field or choose Done. Click a target ID to find that state. Print the complete
           table to paper or PDF.
         </p>
+        <p>
+          Drag a state by its handle to change its order. Drag a condition to change its priority, or focus a
+          handle and use Alt + ↑ or ↓. Global priorities are shared. Each state has its own outgoing priorities.
+          An empty condition displays as One Clock. Deleting a state also removes its incoming and outgoing
+          transitions. Use Undo to restore them.
+        </p>
         <h3>Transition coverage</h3>
         <p>
           Read across each source row to find its targets. A green check marks a transition. A blank cell means
@@ -501,27 +507,30 @@ function App({ initial }) {
     setCurrent(previous)
   }
   function remove() {
-    if (!selection) return
-    const id = selection.id
-    if (selection.kind === 'text') {
+    if (selection) deleteItem(selection)
+  }
+  // The table and canvas delete the same records, including affected
+  // connections, source lists, group members and annotation anchors.
+  function deleteItem(item) {
+    const id = item.id
+    let message
+    if (item.kind === 'text') {
       const text = doc.texts.find((t) => t.id === id)
       commit({
         ...doc,
         texts: doc.texts.filter((t) => t.id !== id),
         transitions: doc.transitions.filter((t) => t.from !== id),
       })
-      notify(
-        text?.noteFor
-          ? 'Hover over the state to see its note.'
-          : text?.role === 'note'
-            ? 'Text box deleted.'
-            : 'Global condition and its transitions deleted.',
-      )
-    } else if (selection.kind === 'edge') {
+      message = text?.noteFor
+        ? 'Hover over the state to see its note.'
+        : text?.role === 'note'
+          ? 'Text box deleted.'
+          : 'Global condition and its transitions deleted.'
+    } else if (item.kind === 'edge') {
       commit({ ...doc, transitions: doc.transitions.filter((t) => t.id !== id) })
-      notify('Transition deleted.')
+      message = 'Transition deleted.'
     } else {
-      const deleting = new Set(idsOf(selection))
+      const deleting = new Set(idsOf(item))
       const states = doc.states.filter((s) => !deleting.has(s.id))
       commit({
         ...doc,
@@ -534,8 +543,9 @@ function App({ initial }) {
         transitions: doc.transitions.filter((e) => !deleting.has(e.from) && !deleting.has(e.to)),
         hiddenNotes: doc.hiddenNotes.filter((s) => !deleting.has(s)),
       })
-      notify('Selection and related transitions deleted.')
+      message = 'Selection and related transitions deleted.'
     }
+    if (modal?.type !== 'transitions') notify(message)
     choose(null)
   }
   function manage(id) {
@@ -947,6 +957,10 @@ function App({ initial }) {
           commit={commit}
           close={close}
           compact={compact}
+          remove={deleteItem}
+          history={history}
+          canUndo={!!undoRef.current.length}
+          canRedo={!!redoRef.current.length}
           onCreate={(next, id) => {
             commit(next)
             if (id)

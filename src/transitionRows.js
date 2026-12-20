@@ -1,3 +1,4 @@
+import { isOneClock, oneClockLabel } from './conditionText.js'
 import { sourceLabel, sourceSet } from './conditionSources.js'
 import { transitionPriorities } from './priorities.js'
 
@@ -12,7 +13,8 @@ export function transitionRows(doc) {
   for (const edge of doc.transitions) {
     const box = boxes.get(edge.from)
     const target = states.get(edge.to)?.state
-    const row = { edge, box, target, priority: priorities.get(edge.id).label }
+    const { label } = priorities.get(edge.id)
+    const row = { edge, box, target, priority: label, oneClock: isOneClock(edge, box) }
     if (!box) {
       states.get(edge.from)?.outgoing.push(row)
       continue
@@ -36,10 +38,18 @@ export function matchRows(index, query, editing) {
   const matches = (...values) => values.some((s) => s?.toLowerCase().includes(term))
   // A previous edit can remove the search match as the user clicks another
   // field in that section. Keep its editor mounted until the user leaves.
-  const rowMatches = ({ box, edge, target, priority, sources }) =>
+  const rowMatches = ({ box, edge, target, priority, sources, oneClock }) =>
     (editing?.kind === 'edge' && editing.id === edge?.id) ||
     (editing?.kind === 'text' && editing.id === box?.id) ||
-    matches(box?.text, edge?.label, edge?.note, target?.code, target?.name, priority, sources)
+    matches(
+      box?.text,
+      oneClock ? oneClockLabel : edge?.label,
+      edge?.note,
+      target?.code,
+      target?.name,
+      priority,
+      sources,
+    )
   return {
     globals: index.globals.filter(rowMatches),
     sections: index.sections.filter(

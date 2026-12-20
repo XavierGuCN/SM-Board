@@ -2,6 +2,7 @@ import React, { useMemo } from 'react'
 import { ArrowDownUp, Trash2 } from 'lucide-react'
 import { transitionPriorities, movePriority } from './priorities'
 import { changedEdge, reversePatch } from './editing'
+import { oneClockLabel } from './conditionText.js'
 import { edgeDetails } from './geometry'
 import { setJunction } from './junctions.js'
 import { LineChoices, changeLineStyle } from './LineChoices'
@@ -189,7 +190,7 @@ export default function EdgeForm({ doc, item, commit, remove, choose, selection,
           aria-label="Transition condition"
           className="field code"
           value={item.label}
-          placeholder="Enter a condition. Press Enter for a new line."
+          placeholder={fromText?.text?.trim() ? 'Optional edge condition' : oneClockLabel}
           maxLength={4096}
           spellCheck={false}
           onChange={(e) => patch({ label: e.target.value }, 'label')}
