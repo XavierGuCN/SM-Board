@@ -1,3 +1,4 @@
+import { frameIndex, frameMidpoint } from './groupLayout.js'
 import { labelPoint } from './labelPosition.js'
 
 // A multi-line condition can exceed the gap between the two endpoints.
@@ -39,7 +40,9 @@ function clearCrossing(edge, runs) {
   }
 }
 
-export function placeLabels(edges, nodes, ports) {
+export function placeLabels(edges, nodes, ports, groups) {
+  const frames = frameIndex(groups)
+  const byNode = groups.length ? new Map(nodes.map((node) => [node.id, node])) : null
   const occupied = nodes.slice()
   // Even if sharing is disabled, one port's wires can hit another
   // transition's label. Reserve the other legs at both ends of each wire.
@@ -62,7 +65,10 @@ export function placeLabels(edges, nodes, ports) {
   const moved = runs.filter((s) => s.sliding)
   const labels = edges.filter((e) => e.labelWidth).sort((a, b) => a.labelHeight - b.labelHeight)
   for (const e of labels) {
+    const from = frames.get(e.from)
+    const to = frames.get(e.to)
     if (e.labelRatio !== undefined) e.mid = labelPoint(e)
+    else if (from !== to) e.mid = frameMidpoint(e, from ?? byNode.get(e.from), to ?? byNode.get(e.to))
     else if (runs.length) clearCrossing(e, sliding(e) ? runs : moved)
     const { x, y } = e.mid
     const horizontal = [],
@@ -75,6 +81,12 @@ export function placeLabels(edges, nodes, ports) {
         .get(e.id)
         ?.flat()
         .filter((line) => line.id !== e.id) ?? []
+    // A condition belongs inside a frame only if both states belong to it.
+    // During manual label placement retain the wire anchor for the leader.
+    for (const g of groups) {
+      if (from === g && to === g) nearby.push({ x: g.x, y: g.top + 17, w: g.w, h: 34 })
+      else nearby.push(g)
+    }
     // Leave a clickable section between the placeholder and each port.
     // On short wires, keep the midpoint clear and use the usual leader.
     const run = e.segments.length === 1 && e.segments[0]

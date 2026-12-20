@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   AlignStartVertical,
   AlignCenterVertical,
@@ -71,6 +71,87 @@ function GroupName({ doc, group, commit }) {
         </p>
       )}
     </>
+  )
+}
+
+function FrameColor({ label, color, disabled, onChange }) {
+  return (
+    <label className="frame-color code" title={label}>
+      <span style={{ backgroundColor: disabled ? 'transparent' : (color ?? 'var(--soft)') }} />
+      {disabled ? 'None' : (color?.toUpperCase() ?? 'Theme')}
+      <input
+        type="color"
+        aria-label={label}
+        disabled={disabled}
+        value={color ?? '#888888'}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  )
+}
+
+function GroupFrame({ doc, group, commit }) {
+  const { border = 'dashed', borderColor, fill } = group
+  const previousFill = useRef()
+  const custom = group.border !== undefined || borderColor !== undefined || fill !== undefined
+  function update(change, picker) {
+    const groups = doc.groups.map((g) => (g.id === group.id ? { ...g, ...change } : g))
+    commit({ ...doc, groups }, picker && group.id + '-' + picker)
+  }
+  function reset() {
+    previousFill.current = undefined
+    update({ border: undefined, borderColor: undefined, fill: undefined })
+  }
+  function toggleFill() {
+    if (fill !== 'none') previousFill.current = fill
+    update({ fill: fill === 'none' ? previousFill.current : 'none' })
+  }
+  return (
+    <div className="group-appearance">
+      <div className="section-heading">
+        <h3>Group frame</h3>
+        <button className="text-btn push" disabled={!custom} aria-label="Reset group style" onClick={reset}>
+          Reset
+        </button>
+      </div>
+      <div className="frame-lines" role="radiogroup" aria-label="Group border">
+        {['solid', 'dashed', 'dotted', 'none'].map((style) => (
+          <label key={style}>
+            <input
+              type="radio"
+              name="group-border"
+              checked={border === style}
+              onChange={() => update({ border: style === 'dashed' ? undefined : style })}
+            />
+            <span>
+              <i style={{ borderTopStyle: style }} />
+              {style[0].toUpperCase() + style.slice(1)}
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className="frame-property">
+        Border color
+        <FrameColor
+          label="Group border color"
+          color={borderColor}
+          disabled={border === 'none'}
+          onChange={(borderColor) => update({ borderColor }, 'borderColor')}
+        />
+      </div>
+      <div className="frame-property">
+        <label>
+          <input type="checkbox" aria-label="Group fill" checked={fill !== 'none'} onChange={toggleFill} />
+          Fill color
+        </label>
+        <FrameColor
+          label="Group fill color"
+          color={fill === 'none' ? undefined : fill}
+          disabled={fill === 'none'}
+          onChange={(fill) => update({ fill }, 'fill')}
+        />
+      </div>
+    </div>
   )
 }
 
@@ -172,8 +253,26 @@ export function Arrange({ doc, selection, commit, choose, notify }) {
     commit,
     notify,
   })
+  const ungroup = (
+    <button
+      className="outline-btn"
+      title="Ungroup (Ctrl+Shift+G)"
+      aria-keyshortcuts="Control+Shift+G Meta+Shift+G"
+      onClick={() => regroup(true)}
+    >
+      <Ungroup size={16} />
+      Ungroup
+    </button>
+  )
   return (
     <>
+      {group && (
+        <section className="form-group arrange" key={group.id}>
+          <GroupName doc={doc} group={group} commit={commit} />
+          <GroupFrame doc={doc} group={group} commit={commit} />
+          <div className="arrange-groups named">{ungroup}</div>
+        </section>
+      )}
       <section className="form-group arrange">
         <AlignmentGrid reference={reference} arrange={arrange} />
         <div className="section-heading arrange-spacing">
@@ -200,33 +299,20 @@ export function Arrange({ doc, selection, commit, choose, notify }) {
         )}
         {statesOnly && <ShapePicker value={shape} onChange={setShape} />}
       </section>
-      {statesOnly && (
+      {statesOnly && !group && (
         <section className="form-group arrange">
-          {group && <GroupName key={group.id} doc={doc} group={group} commit={commit} />}
-          <div className={'arrange-groups' + (group ? ' named' : '')}>
-            {!group && (
-              <button
-                className="outline-btn"
-                title="Group (Ctrl+G)"
-                aria-keyshortcuts="Control+G Meta+G"
-                disabled={items.length < 2}
-                onClick={() => regroup(false)}
-              >
-                <Group size={16} />
-                Group
-              </button>
-            )}
-            {grouped && (
-              <button
-                className="outline-btn"
-                title="Ungroup (Ctrl+Shift+G)"
-                aria-keyshortcuts="Control+Shift+G Meta+Shift+G"
-                onClick={() => regroup(true)}
-              >
-                <Ungroup size={16} />
-                Ungroup
-              </button>
-            )}
+          <div className="arrange-groups">
+            <button
+              className="outline-btn"
+              title="Group (Ctrl+G)"
+              aria-keyshortcuts="Control+G Meta+G"
+              disabled={items.length < 2}
+              onClick={() => regroup(false)}
+            >
+              <Group size={16} />
+              Group
+            </button>
+            {grouped && ungroup}
           </div>
         </section>
       )}

@@ -23,7 +23,11 @@ export function groupSelection(doc, ids, ungroup = false) {
       if (members.length > 1) remaining.push({ ...group, ids: members })
     }
   }
-  if (ungroup) return changed ? { ...doc, groups: remaining } : doc
+  if (ungroup) {
+    // Removing a frame keeps the layout the user sees, including any
+    // extra clearance that its conditions needed after the last move.
+    return changed ? { ...recordPositions(doc, placedNodes(doc)), groups: remaining } : doc
+  }
   const names = new Set(groups.map((g) => g.name))
   let i = 1
   while (names.has('Group ' + i)) i++

@@ -157,6 +157,10 @@ function Shortcuts({ close }) {
           of them to align, group or ungroup them. Select at least three to distribute them evenly. Drag a group
           by its title. Double-click a state in a group to edit it separately.
         </p>
+        <p>
+          Select a group to change its border and fill in Group frame. Conditions crossing a frame sit in the
+          space between the boxes. The gap grows to fit the label and shrinks again when the text is shorter.
+        </p>
         <h3>Transitions</h3>
         <p>
           Drag a handle from one state to another, or choose Add transition and click the source and target.

@@ -1,0 +1,194 @@
+import { vertices } from './labelPosition.js'
+import { junctionPosition, maxSideStem } from './junctions.js'
+
+// The header takes more room than the other three edges. Always measure
+// the gap from the painted frames, even if just one endpoint is grouped.
+const inset = { left: 18, right: 18, top: 42, bottom: 18 }
+const x = { coord: 'x', start: 'left', end: 'right', size: 'labelWidth' }
+const y = { coord: 'y', start: 'top', end: 'bottom', size: 'labelHeight' }
+const pad = (box, side) => (box.ids ? inset[side] : 0)
+
+export function groupFrames(groups, lookup) {
+  const frames = []
+  for (const group of groups || []) {
+    const members = group.ids.map((id) => lookup.get(id)).filter(Boolean)
+    if (!members.length) continue
+    const left = Math.min(...members.map((n) => n.left)) - inset.left
+    const right = Math.max(...members.map((n) => n.right)) + inset.right
+    const top = Math.min(...members.map((n) => n.top)) - inset.top
+    const bottom = Math.max(...members.map((n) => n.bottom)) + inset.bottom
+    frames.push({
+      ...group,
+      left,
+      right,
+      top,
+      bottom,
+      x: (left + right) / 2,
+      y: (top + bottom) / 2,
+      w: right - left,
+      h: bottom - top,
+    })
+  }
+  return frames
+}
+
+export function frameIndex(frames) {
+  const index = new Map()
+  for (const frame of frames) for (const id of frame.ids) index.set(id, frame)
+  return index
+}
+
+// Use the inner bounds to determine which side faces the other box.
+// The frames themselves may still overlap before spacing is applied.
+function gap(a, b, axis) {
+  const { coord, start, end } = axis
+  if (a[coord] > b[coord]) [a, b] = [b, a]
+  const from = a[end] - pad(a, end)
+  const to = b[start] + pad(b, start)
+  if (to < from) return null
+  return { axis, from, to, space: b[start] - a[end], middle: (a[end] + b[start]) / 2, a, b }
+}
+
+function between(a, b) {
+  if (a === b || (!a.ids && !b.ids)) return
+  const row = gap(a, b, y)
+  const column = gap(a, b, x)
+  if (!row || !column) return row || column
+  return row.space >= column.space ? row : column
+}
+
+// Insert space at an empty row or column boundary. All members beyond it
+// move together, including the other columns of a multi-column diagram.
+// Parallel requests at the same cut share space. Count any earlier cuts
+// between the same two endpoints towards the requested minimum.
+function expand(nodes, axis, requests) {
+  if (!requests.length) return
+  const { coord, start, end } = axis
+  const ordered = [...nodes].sort((a, b) => a[start] - b[start])
+  // A shorter neighbour may begin partway through the same row or column.
+  // Move that band as one, up to the trailing edge of the preceding box.
+  const starts = new Map()
+  let first,
+    last = -Infinity
+  for (const n of ordered) {
+    if (n[start] >= last) first = n[start]
+    starts.set(n[start], first)
+    last = Math.max(last, n[end])
+  }
+  for (const r of requests) r.to = Math.max(r.from, starts.get(r.to) ?? r.to)
+  const cuts = []
+  let offset = 0
+  for (const { from, to, extra } of requests.sort((a, b) => a.to - b.to)) {
+    let i = cuts.length - 1
+    while (i >= 0 && cuts[i].at >= from) i--
+    const needed = (cuts[i]?.offset ?? 0) + extra
+    if (needed <= offset) continue
+    offset = needed
+    cuts.push({ at: to, offset })
+  }
+  let i = 0
+  for (const node of ordered) {
+    while (cuts[i] && cuts[i].at <= node[start]) i++
+    if (!i) continue
+    const delta = cuts[i - 1].offset
+    node[coord] += delta
+    node[start] += delta
+    node[end] += delta
+  }
+}
+
+export function reserveGroupSpace(doc, nodes, ports, measureLabel) {
+  const states = nodes.filter((n) => n.kind !== 'text')
+  const lookup = new Map(states.map((n) => [n.id, n]))
+  const frames = groupFrames(doc.groups, lookup)
+  const byState = frameIndex(frames)
+  const requests = { x: [], y: [] }
+  function reserve(channel, minimum) {
+    if (!channel || channel.space >= minimum) return
+    requests[channel.axis.coord].push({ from: channel.from, to: channel.to, extra: minimum - channel.space })
+  }
+  // Leave a narrow gutter even if the priorities and labels are hidden.
+  const boxes = frames.concat(states.filter((n) => !byState.has(n.id)))
+  for (const [i, frame] of frames.entries()) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const other = boxes[j]
+      if (
+        frame.right + 24 <= other.left ||
+        other.right + 24 <= frame.left ||
+        frame.bottom + 24 <= other.top ||
+        other.bottom + 24 <= frame.top
+      )
+        continue
+      reserve(between(frame, other), 24)
+    }
+  }
+  const dots = new Map()
+  for (const port of ports) {
+    if (port.disabled) continue
+    const dot = junctionPosition(port, lookup, doc.verticalGap)
+    for (const id of dot.edgeIds) {
+      if (!dots.has(id)) dots.set(id, [])
+      dots.get(id).push(dot)
+    }
+  }
+  for (const edge of doc.transitions) {
+    const a = lookup.get(edge.from)
+    const b = lookup.get(edge.to)
+    if (!a || !b) continue
+    const channel = between(byState.get(a.id) ?? a, byState.get(b.id) ?? b)
+    if (!channel) continue
+    const label = measureLabel(edge, a, b)
+    if (!label.labelWidth) continue
+    // Keep the midpoint on the private leg even if a fork or merge sits
+    // outside the frame. Its shared stem must stay clear of the label.
+    const { coord, start, end, size } = channel.axis
+    let stem = 0
+    for (const dot of dots.get(edge.id) ?? []) {
+      const owner = dot.to ?? dot.from
+      const state = lookup.get(owner)
+      const box = byState.get(owner) ?? state
+      // A horizontal stem grows as the gutter opens. Allow for its final
+      // length so another layout pass won't need to expand it again.
+      const flexible = channel.axis === x && !dot.manual
+      if (box === channel.a && dot.side === end) {
+        const position = flexible ? state[end] + maxSideStem : dot[coord]
+        stem = Math.max(stem, position - box[end])
+      }
+      if (box === channel.b && dot.side === start) {
+        const position = flexible ? state[start] - maxSideStem : dot[coord]
+        stem = Math.max(stem, box[start] - position)
+      }
+    }
+    reserve(channel, label[size] + 2 * (16 + stem))
+  }
+  for (const axis of [y, x]) expand(states, axis, requests[axis.coord])
+}
+
+// Pick the point on the actual route in the middle of the free space.
+// A bend can run along this line or cross it more than once. Prefer the
+// crossing nearest the router's label, and never leave the private leg.
+export function frameMidpoint(edge, a, b) {
+  const channel = between(a, b)
+  if (!channel || channel.space < edge[channel.axis.size]) return edge.mid
+  const { axis, middle } = channel
+  const coord = axis.coord
+  const cross = axis === y ? 'x' : 'y'
+  let best = Infinity
+  let point = edge.mid
+  const path = vertices(edge)
+  for (let i = 1; i < path.length; i++) {
+    const p = path[i - 1],
+      q = path[i]
+    if (middle < Math.min(p[coord], q[coord]) || middle > Math.max(p[coord], q[coord])) continue
+    const span = q[coord] - p[coord]
+    const value = span
+      ? p[cross] + ((q[cross] - p[cross]) * (middle - p[coord])) / span
+      : Math.max(Math.min(p[cross], q[cross]), Math.min(edge.mid[cross], Math.max(p[cross], q[cross])))
+    const distance = Math.abs(value - edge.mid[cross])
+    if (distance < best) {
+      point = { [coord]: middle, [cross]: value }
+      best = distance
+    }
+  }
+  return point
+}

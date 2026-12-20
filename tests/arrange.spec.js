@@ -74,14 +74,18 @@ test('拖框选择、水平等距与对齐、分组命名、整体移动、取�
   await title.blur()
   const group = page.locator('[data-group]')
   await expect(group).toContainText('中间分组')
+  // Grouping reserves extra space for incoming conditions above the header.
+  const grouped = await frames(page)
+  expect(grouped.n1.y).toBeGreaterThan(initial.n1.y)
   await page.reload()
   await expect(group).toContainText('中间分组')
+  expect(await frames(page)).toEqual(grouped)
   await move(page, state(page, 'n6'), 30, 24)
   const moved = await frames(page)
-  const offset = [moved.n1.x - initial.n1.x, moved.n1.y - initial.n1.y]
+  const offset = [moved.n1.x - grouped.n1.x, moved.n1.y - grouped.n1.y]
   expect(offset[0]).toBeGreaterThan(10)
   for (const id of ['n6', 'n5'])
-    expect([moved[id].x - initial[id].x, moved[id].y - initial[id].y]).toEqual(offset)
+    expect([moved[id].x - grouped[id].x, moved[id].y - grouped[id].y]).toEqual(offset)
   expect(moved.n0).toEqual(initial.n0)
   await state(page, 'n6').click()
   await expect(title).toHaveValue('中间分组')
@@ -90,8 +94,9 @@ test('拖框选择、水平等距与对齐、分组命名、整体移动、取�
   expect(await frames(page)).toEqual(moved)
   await button(page, 'Undo')
   await expect(group).toContainText('中间分组')
+  expect(await frames(page)).toEqual(moved)
   await button(page, 'Undo')
-  expect(await frames(page)).toEqual(initial)
+  expect(await frames(page)).toEqual(grouped)
 })
 test('分组快捷键、单独编辑组员和删除状态后清理分组', async ({ page }) => {
   await pick(page, ['n1', 'n2'])

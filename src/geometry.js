@@ -15,6 +15,7 @@ import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.j
 import { pinAt, pinnedPoint, nearestState } from './anchors.js'
 import { clamp, defaultShape, defaultVerticalGap } from './model.js'
 import { canvasPriorities } from './priorities.js'
+import { groupFrames, reserveGroupSpace } from './groupLayout.js'
 import { placeLabels, globalBadges } from './labels.js'
 import { mono, sans, layoutRichBox } from './richLayout.js'
 export { mono, sans }
@@ -410,11 +411,48 @@ export function edgeDetails(doc, edgeId) {
   }
 }
 
+// Use the same rendered dimensions for frame clearance, routing and export.
+// A label between frames wraps at a stable width so its own gap cannot
+// change its line breaks on the next layout pass.
+function measureCondition(doc, e, a, b, priority = '', crossing = false) {
+  const oneClock = isOneClock(e, a)
+  const label = e.label?.trim() ? e.label : ''
+  const text = doc.showLabels === false ? '' : oneClock ? oneClockLabel : label
+  const pw = priority ? Math.ceil(measure(priority, 12)) + 16 : 0
+  const room = Math.abs(a.x - b.x) - (a.w + b.w) / 2
+  const horizontal = room > 0 && Math.abs(a.y - b.y) < (a.h + b.h) / 2
+  const gapY = Math.abs(a.y - b.y) - (a.h + b.h) / 2
+  const available = horizontal && !crossing ? clamp(room - pw - 35, 88, 340) : 314
+  let lines = text ? wrap(text, available, 13) : []
+  // Prefer a slightly wider label over pushing a long expression away
+  // from a short vertical connection. Keep room for the arrow tip.
+  if (!crossing && !horizontal && gapY > 0 && lines.length > 2) {
+    for (const width of [388, 464]) {
+      if (lines.length * 18 + 6 <= gapY - 18) break
+      const wider = wrap(text, width, 13)
+      if (wider.length < lines.length) lines = wider
+    }
+  } else if (lines.length > 8 && available < 300) lines = wrap(text, 320, 13)
+  const tw = text ? Math.ceil(Math.max(...lines.map((line) => measure(line, 13)))) + 17 : 0
+  const labelHeight = 24 + Math.max(0, lines.length - 1) * 18
+  const labelWidth = pw + tw
+  return { text, oneClock, lines, priority, pw, tw, labelWidth, labelHeight }
+}
+
 // Place annotations only after resolving the state rows and any in-progress
 // drag. This keeps previews, committed moves and exports on the same geometry.
-export function placedNodes(doc, drag = null) {
+export function placedNodes(doc, drag = null, labels, measured) {
   const nodes = positioned(nodeRects(doc), doc.verticalGap)
-  reserveJunctionSpace(nodes, portGroups(doc, nodes), doc.verticalGap)
+  const ports = portGroups(doc, nodes)
+  reserveJunctionSpace(nodes, ports, doc.verticalGap)
+  if (doc.groups?.length) {
+    labels ??= canvasPriorities(doc).labels
+    reserveGroupSpace(doc, nodes, ports, (edge, a, b) => {
+      const condition = measureCondition(doc, edge, a, b, labels.get(edge.id), true)
+      measured?.set(edge.id, condition)
+      return condition
+    })
+  }
   const lookup = new Map(nodes.map((n) => [n.id, n]))
   for (const n of nodes) {
     const move = drag?.positions?.get(n.id) ?? (n.id === drag?.id ? drag : null)
@@ -432,33 +470,15 @@ export function placedNodes(doc, drag = null) {
 }
 
 export function graphOf(doc, drag = null) {
-  const nodes = placedNodes(doc, drag).filter((n) => !n.hidden)
+  const { labels, globals } = canvasPriorities(doc)
+  const measured = new Map()
+  const nodes = placedNodes(doc, drag, labels, measured).filter((n) => !n.hidden)
   const movingStates = !!drag && nodes.some((n) => n.kind !== 'text' && drag.positions?.has(n.id))
   const dividers = dividersOf(nodes, movingStates)
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const lookup = new Map(nodes.map((n) => [n.id, n]))
-  const groups = []
-  for (const group of doc.groups || []) {
-    const members = group.ids.map((id) => lookup.get(id)).filter(Boolean)
-    if (!members.length) continue
-    const left = Math.min(...members.map((n) => n.left)) - 18
-    const right = Math.max(...members.map((n) => n.right)) + 18
-    const top = Math.min(...members.map((n) => n.top)) - 42
-    const bottom = Math.max(...members.map((n) => n.bottom)) + 18
-    groups.push({
-      ...group,
-      left,
-      right,
-      top,
-      bottom,
-      x: (left + right) / 2,
-      y: (top + bottom) / 2,
-      w: right - left,
-      h: bottom - top,
-    })
-  }
+  const groups = groupFrames(doc.groups, lookup)
   const parallel = parallelGroups(doc)
-  const { labels, globals } = canvasPriorities(doc)
   const lanes = { left: [], right: [] }
   // Only re-evaluate wires whose endpoints move relative to each other.
   // A rigid group move, a curve or a hand-routed path keeps its own geometry.
@@ -479,42 +499,23 @@ export function graphOf(doc, drag = null) {
     const group = parallel.get([e.from, e.to].sort().join('/'))
     const a = lookup.get(e.from),
       b = lookup.get(e.to)
-    const priority = labels.get(e.id) ?? ''
-    const oneClock = isOneClock(e, a)
-    const label = e.label?.trim() ? e.label : ''
-    const text = doc.showLabels === false ? '' : oneClock ? oneClockLabel : label
-    const pw = priority ? Math.ceil(measure(priority, 12)) + 16 : 0
-    const room = Math.abs(a.x - b.x) - (a.w + b.w) / 2
-    const horizontal = room > 0 && Math.abs(a.y - b.y) < (a.h + b.h) / 2
-    const gapY = Math.abs(a.y - b.y) - (a.h + b.h) / 2
-    const available = horizontal ? clamp(room - pw - 35, 88, 340) : 314
-    let lines = text ? wrap(text, available, 13) : []
-    // Prefer a slightly wider label over pushing a long expression away
-    // from a short vertical connection. Keep room for the arrow tip.
-    if (!horizontal && gapY > 0 && lines.length > 2) {
-      for (const width of [388, 464]) {
-        if (lines.length * 18 + 6 <= gapY - 18) break
-        const wider = wrap(text, width, 13)
-        if (wider.length < lines.length) lines = wider
-      }
-    } else if (lines.length > 8 && available < 300) lines = wrap(text, 320, 13)
-    const tw = text ? Math.ceil(Math.max(...lines.map((line) => measure(line, 13)))) + 17 : 0
-    const labelHeight = 24 + Math.max(0, lines.length - 1) * 18
-    const labelWidth = pw + tw
-    const automatic = routeEdge(e, a, b, obstacles, group.indexOf(edge), group.length, lanes, labelWidth)
+    const condition = measured.get(e.id) ?? measureCondition(doc, e, a, b, labels.get(e.id))
+    const automatic = routeEdge(
+      e,
+      a,
+      b,
+      obstacles,
+      group.indexOf(edge),
+      group.length,
+      lanes,
+      condition.labelWidth,
+    )
     const result = edgePath(e, a, b, automatic, obstacles, follow.has(e.id))
     if (edge.style === 'straight' && result.canStraighten) e = edge
     return {
       ...e,
       ...result,
-      text,
-      oneClock,
-      lines,
-      priority,
-      pw,
-      tw,
-      labelWidth,
-      labelHeight,
+      ...condition,
       global: a.kind === 'text',
     }
   })
@@ -541,7 +542,7 @@ export function graphOf(doc, drag = null) {
       })
     }
   }
-  placeLabels(edges, occupied, ports)
+  placeLabels(edges, occupied, ports, groups)
   const badges = globalBadges(nodes, globals, edges, groups, occupied)
   let left = Infinity,
     right = -Infinity,

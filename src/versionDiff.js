@@ -12,6 +12,7 @@ const px = (value) => value + ' px'
 const onOff = (on) => (on ? 'On' : 'Off')
 const color = (hex = neutralColor) => (hex.length === 4 ? hex.replace(/[\da-f]/gi, '$&$&') : hex).toLowerCase()
 const styles = { auto: 'Auto', straight: 'Straight', polyline: 'Polyline', curve: 'Curve' }
+const borders = { none: 'None', solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' }
 const routes = {
   auto: 'Auto',
   horizontal: 'Horizontal',
@@ -263,7 +264,7 @@ function textFields(box, ctx, other, extra) {
       Width: extra(px(box.width ?? 224), '224 px'),
       Bold: extra(onOff(box.bold), 'Off'),
       Alignment: extra({ left: 'Left', center: 'Center', right: 'Right' }[box.align ?? 'left'], 'Left'),
-      Border: extra({ none: 'None', solid: 'Solid', dashed: 'Dashed' }[box.border ?? 'none'], 'None'),
+      Border: extra(borders[box.border ?? 'none'], 'None'),
     })
   else if (box.sourceMode === 'following') fields.Sources = { key: '*following', text: followingLabel }
   else if (box.sourceIds === undefined) fields.Sources = { key: '*', text: 'All states' }
@@ -357,10 +358,13 @@ export function diffProjects(before, after) {
     'groups',
     'State group',
     (g) => g.name,
-    (g, ctx) => ({
+    (g, ctx, other, extra) => ({
       'Group name': g.name,
       'Name formatting': formatting(g.rich?.name),
       Members: ctx.refs(g.ids),
+      Border: extra(borders[g.border ?? 'dashed'], 'Dashed'),
+      'Border color': extra(g.borderColor ? color(g.borderColor) : 'Default', 'Default'),
+      Fill: extra(g.fill === 'none' ? 'None' : g.fill ? color(g.fill) : 'Default', 'Default'),
     }),
   )
   return changes

@@ -323,6 +323,16 @@ export function parseProject(rawString) {
         grouped.add(key)
       }
       const item = { name: name(group.name, field + ' name', 80), ids }
+      if (group.border !== undefined) {
+        check(
+          ['none', 'solid', 'dashed', 'dotted'].includes(group.border),
+          field + ' has an invalid border style.',
+        )
+        item.border = group.border
+      }
+      if (group.borderColor !== undefined) item.borderColor = tint(group.borderColor, field + ' border')
+      if (group.fill !== undefined)
+        item.fill = group.fill === 'none' ? 'none' : tint(group.fill, field + ' fill')
       return readRich(group, item, ['name'], field)
     },
     { uniqueNames: false },

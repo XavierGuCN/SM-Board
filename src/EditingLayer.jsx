@@ -10,6 +10,8 @@ export function Frames({ groups, selection, tones, interactive }) {
   return (groups || []).map((g) => {
     const active = g.ids.every((id) => ids.has(id))
     const color = active ? tones.ink : tones.soft
+    const { border = 'dashed', borderColor, fill } = g
+    const stroke = border === 'none' ? 'none' : borderColor
     const r = { width: g.w, height: g.h, rx: 14 }
     return (
       <g
@@ -18,17 +20,19 @@ export function Frames({ groups, selection, tones, interactive }) {
         className={'group-frame' + (active ? ' active' : '')}
         transform={`translate(${g.left} ${g.top})`}
         role={interactive ? 'button' : undefined}
-        aria-label={g.name + ', ' + g.ids.length + ' states'}
+        aria-label={g.name}
       >
         <title>{g.name}</title>
         <rect
           {...r}
-          fill={tones.soft}
-          fillOpacity={active ? 0.055 : 0.025}
-          stroke={color}
+          fill={fill ?? tones.soft}
+          fillOpacity={fill ? 0.16 : active ? 0.055 : 0.025}
+          stroke={stroke ?? color}
+          style={interactive && stroke ? { stroke } : undefined}
           strokeWidth={active ? 1.8 : 1.2}
-          strokeOpacity={active ? 1 : 0.68}
-          strokeDasharray="7 5"
+          strokeOpacity={active || borderColor ? 1 : 0.68}
+          strokeDasharray={border === 'dashed' ? '7 5' : border === 'dotted' ? '1 5' : undefined}
+          strokeLinecap={border === 'dotted' ? 'round' : undefined}
           pointerEvents="none"
         />
         {interactive && (
@@ -40,16 +44,13 @@ export function Frames({ groups, selection, tones, interactive }) {
         <Lines
           data-field="name"
           rich={g.rich?.name}
-          lines={[fitText(g.name, g.w - 108, 14, sans)]}
+          lines={[fitText(g.name, g.w - 34, 14, sans)]}
           x="17"
           y="24"
           fontWeight="500"
           fontSize="14"
           fill={color}
         />
-        <text x={g.w - 16} y="24" textAnchor="end" fontSize="12" fill={color}>
-          {g.ids.length} states
-        </text>
       </g>
     )
   })

@@ -125,6 +125,7 @@ export function sharedPorts(doc, nodes, autoPort) {
 }
 
 const stemLength = (gap) => Math.max(12, gap / 2)
+export const maxSideStem = 70
 
 // Reserve space only where a branch crosses an adjacent row boundary. Apply
 // a minimum to the current gap, not an increment to stored positions. Wider
@@ -173,7 +174,7 @@ export function junctionPosition(group, nodes, gap = defaultVerticalGap) {
   // A side return along the outside of a column has room to keep
   // conditions on the horizontal runs beside the source states.
   const outside = group.incoming && !room.length
-  const horizontal = outside ? 140 : Math.min(70, Math.min(...room) / (group.facing ? 4 : 2))
+  const horizontal = outside ? 140 : Math.min(maxSideStem, Math.min(...room) / (group.facing ? 4 : 2))
   let length = vertical(side) ? stemLength(gap) : horizontal
   let lane = 0
   if (group.returnPeers) {

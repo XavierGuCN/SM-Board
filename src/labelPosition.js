@@ -4,7 +4,7 @@ import { clamp } from './model.js'
 // Work on the final, private path of a transition. A polyline already has
 // every vertex we need. Flatten a cubic at sub-pixel resolution so that
 // 50% means half the arc length even when its control points are asymmetric.
-function vertices(edge) {
+export function vertices(edge) {
   if (!edge.handles.length) return edge.points
   const [a, b, c, d] = edge.points
   const bend = (p, q, r) => Math.hypot(p.x - 2 * q.x + r.x, p.y - 2 * q.y + r.y)
