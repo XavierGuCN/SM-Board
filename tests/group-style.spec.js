@@ -4,6 +4,7 @@ import { parseProject } from '../src/files.js'
 import { blank } from '../src/model.js'
 import { diffProjects } from '../src/versionDiff.js'
 import { readProjectFile } from '../src/versionStore.js'
+import { saveProjectJSON } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -107,7 +108,7 @@ test('Frame styles apply per group, persist after reload and export with no visi
   await expect(frame(page)).toHaveAttribute('stroke', custom.borderColor)
   await expect(frame(page)).toHaveAttribute('stroke-dasharray', '1 5')
   await expect(frame(page)).toHaveAttribute('fill', custom.fill)
-  expect(parseProject(await exported(page, /JSON/)).groups).toEqual(project(custom).groups)
+  expect(parseProject(await saveProjectJSON(page)).groups).toEqual(project(custom).groups)
   const svg = await exported(page, /SVG/)
   await page.setContent(svg)
   await expect(page.locator('[data-group=g1]')).not.toContainText('2 states')

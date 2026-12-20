@@ -89,7 +89,7 @@ export default function InlineEditor({
   compact,
   commit,
   close,
-  download,
+  saveProject,
   previewGlobal,
 }) {
   const info = useMemo(() => describeField(doc, target), [doc, target])
@@ -166,7 +166,7 @@ export default function InlineEditor({
     }
   }, [canvas, view, info, editor, isGlobal])
 
-  function done(exportFile = false, clear = false) {
+  function done(writeFile = false, clear = false, saveAs = false) {
     try {
       const next = isNumber
         ? editStateNumber(doc, item, body.current.value)
@@ -177,7 +177,7 @@ export default function InlineEditor({
           )
       if (next !== doc) commit(next)
       close()
-      if (exportFile) download(next)
+      if (writeFile) saveProject(next, saveAs)
       return true
     } catch (err) {
       setError(err.message)
@@ -203,7 +203,7 @@ export default function InlineEditor({
       e.preventDefault()
       e.stopPropagation()
       if (e.key === 'Escape') close()
-      else done(save)
+      else done(save, false, e.shiftKey)
     }
     document.addEventListener('pointerdown', outside, true)
     document.addEventListener('keydown', key, true)

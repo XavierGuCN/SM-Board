@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { blank } from '../src/model.js'
+import { saveProjectJSON } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
@@ -64,7 +65,7 @@ test('Empty conditions render at normal size in both themes and in SVG without c
     )
     expect(color).toBe(muted)
   }
-  expect(JSON.parse(await exported(page, /JSON/)).transitions.map((t) => t.label)).toEqual(['', ' \n ', ''])
+  expect(JSON.parse(await saveProjectJSON(page)).transitions.map((t) => t.label)).toEqual(['', ' \n ', ''])
   await button(page, 'Always').click()
   const show = page.getByRole('switch', { name: 'Show conditions' })
   await show.click()

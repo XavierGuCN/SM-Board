@@ -280,7 +280,7 @@ test('重命名项目不改变历史，退出删除确认后可继续对比并�
   await button(page, 'Project menu').click()
   await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
   await field(page, 'Project name').fill('改名后的项目')
-  await button(page, 'Save').click()
+  await button(page.getByRole('dialog'), 'Save').click()
   await page.reload()
   await openVersions(page)
   await expect(rows(dialog)).toHaveCount(1)

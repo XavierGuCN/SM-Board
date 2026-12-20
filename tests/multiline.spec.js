@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { seedCanvas } from './fixtures.js'
+import { saveProjectJSON, seedCanvas } from './fixtures.js'
 import { readFile } from 'node:fs/promises'
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -77,7 +77,7 @@ test('长转移条件自动折行且保留手动换行，刷新与导出时显�
   await expect(label.first()).toBeVisible()
   expect(await height()).toBeGreaterThan(initialHeight)
   await checkDiagram(page, condition, value)
-  const doc = JSON.parse(await download(page, /JSON/))
+  const doc = JSON.parse(await saveProjectJSON(page))
   expect(doc.transitions.find((t) => t.id === 'e0').label).toBe(value)
 })
 
@@ -108,7 +108,7 @@ test('侧栏和信号表可双向编辑多行输出，保留缩进、空行、�
       .evaluate((el) => el.getBBox().height),
   ).toBeGreaterThan(before)
   await checkDiagram(page, outputs, value)
-  const doc = JSON.parse(await download(page, /JSON/))
+  const doc = JSON.parse(await saveProjectJSON(page))
   expect(doc.states.find((s) => s.id === 'n0').values.sig_0).toBe(value)
   const csv = await download(page, /CSV/)
   expect(csv.replace(/\r\n/g, '\n')).toContain('"' + value.replace(/"/g, '""') + '"')
@@ -127,7 +127,7 @@ test('新增信号的多行默认值不提前提交，已有状态、侧栏和�
   await page.reload()
   await firstState(page).click()
   await expect(field(page, 'permit_out output')).toHaveValue(value)
-  const doc = JSON.parse(await download(page, /JSON/))
+  const doc = JSON.parse(await saveProjectJSON(page))
   const signal = doc.signals.find((s) => s.name === 'permit_out')
   expect(signal.defaultValue).toBe(value)
   for (const state of doc.states) expect(state.values[signal.id]).toBe(value)

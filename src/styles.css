@@ -225,12 +225,15 @@ h3 {
 }
 .project {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 .project-title {
   font-weight: 500;
   font-size: 15px;
   gap: 9px;
-  height: 34px;
+  height: 26px;
   padding: 0 7px;
   max-width: 100%;
 }
@@ -254,13 +257,15 @@ h3 {
 .save-status {
   display: flex;
   align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 12px;
+  gap: 4px;
+  margin-left: 7px;
+  color: var(--soft);
+  line-height: 16px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
-.save-status svg {
-  color: var(--muted);
+.save-status .short-status {
+  display: none;
 }
 .save-status.warning,
 .warning svg {
@@ -316,6 +321,15 @@ h3 {
 .export {
   gap: 8px;
   padding: 0 13px;
+}
+.import-destination {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: var(--raised);
+  line-height: 1.55;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .export svg:last-child {
   margin-left: 2px;
@@ -1228,12 +1242,7 @@ kbd {
     padding-inline: 0;
   }
 }
-@media (max-width: 1235px) {
-  .save-status {
-    display: none;
-  }
-}
-@media (max-width: 1090px) {
+@media (max-width: 1140px) {
   .brand span,
   .top .brand-split {
     display: none;
@@ -1271,13 +1280,13 @@ kbd {
   }
 }
 /* Keep the project name and all three diagram views reachable. */
-@media (min-width: 891px) and (max-width: 1350px) {
+@media (min-width: 991px) and (max-width: 1350px) {
   .top .manage {
     padding-inline: 10px;
     font-size: 13px;
   }
 }
-@media (min-width: 891px) and (max-width: 1090px) {
+@media (min-width: 991px) and (max-width: 1250px) {
   .top .manage {
     padding-inline: 9px;
     font-size: 12.5px;
@@ -1286,12 +1295,24 @@ kbd {
     display: none;
   }
 }
-@media (max-width: 890px) {
+@media (max-width: 990px) {
   .top .manage {
     width: 34px;
     padding: 0;
   }
   .manage span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .save-project,
+  .export {
+    padding: 0;
+    width: 34px;
+  }
+  .export span,
+  .save-project span,
+  .export svg:last-child {
     display: none;
   }
 }
@@ -1311,15 +1332,20 @@ kbd {
     gap: 5px;
     min-width: 0;
   }
-  .manage,
-  .export {
-    padding: 0;
-    width: 34px;
-    height: 33px;
+  .save-status {
+    margin-left: 4px;
+    font-size: 11px;
   }
-  .export span,
-  .export svg:last-child {
+  .save-status span:first-child {
     display: none;
+  }
+  .save-status .short-status {
+    display: inline;
+  }
+  .manage,
+  .save-project,
+  .export {
+    height: 33px;
   }
   .right-split {
     margin: 0 3px 0 1px;
@@ -1485,21 +1511,31 @@ kbd {
     padding-inline: 7px;
   }
   .top .manage,
+  .top .save-project,
   .top .export {
     width: 31px;
     min-width: 27px;
   }
 }
-@media (max-width: 373px) {
+@media (max-width: 416px) {
   .top .brand {
     display: none;
+  }
+  .project .popup {
+    left: 0;
   }
 }
 @media (max-width: 355px) {
   .top {
     gap: 2px;
   }
-  .history .square-btn {
+  .top .manage,
+  .top .save-project,
+  .top .export {
+    width: 27px;
+  }
+  .history .square-btn,
+  .themes button {
     width: 26px;
   }
 }

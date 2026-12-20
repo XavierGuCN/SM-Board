@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { fixture, seedCanvas } from './fixtures.js'
+import { fixture, saveProjectJSON, seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
@@ -97,7 +97,7 @@ test('状态属性中拖动隐藏信号，重新显示后各状态和导出顺�
   }
   const csv = await download(/CSV/)
   expect(csv.split('\n')[0]).toContain('"sig_2","sig_0","sig_1"')
-  const project = JSON.parse(await download(/JSON/))
+  const project = JSON.parse(await saveProjectJSON(page))
   expect(project.signals.map((s) => s.name)).toEqual(['sig_2', 'sig_0', 'sig_1', ...order.slice(3)])
   const svg = await download(/SVG/)
   expect(svg).toMatch(/sig_2[\s\S]+sig_0[\s\S]+sig_1/)

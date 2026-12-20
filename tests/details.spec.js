@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { seedCanvas } from './fixtures.js'
+import { saveProjectJSON, seedCanvas } from './fixtures.js'
 import fs from 'node:fs/promises'
 
 test.use({ viewport: { width: 1366, height: 768 } })
@@ -53,7 +53,7 @@ test('可编辑单个状态的备注和输出，单独隐藏备注，设为初�
   await marker.hover()
   await expect(page.getByRole('tooltip')).toContainText('备注的第二行')
 })
-test('导出 SVG、PNG、CSV、JSON 并在新项目中重新导入', async ({ page }) => {
+test('导出 SVG、PNG、CSV，保存 JSON 并在新项目中重新导入', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'sig_6' }).click()
   await page.getByRole('checkbox', { name: 'sig_0' }).click()
   const svg = await download(page, /SVG/)
@@ -70,8 +70,8 @@ test('导出 SVG、PNG、CSV、JSON 并在新项目中重新导入', async ({ pa
   const csv = await download(page, /CSV/)
   expect(csv.toString()).toContain('sig_2')
   expect(csv.toString()).toContain('sig_0')
-  const project = await download(page, /JSON/)
-  expect(JSON.parse(project.toString()).visible).toEqual(['sig_1', 'sig_6'])
+  const project = await saveProjectJSON(page)
+  expect(JSON.parse(project).visible).toEqual(['sig_1', 'sig_6'])
   await clickButton(page, 'Project menu')
   await page.getByRole('menuitem', { name: 'New project' }).click()
   await page.getByLabel('Project name').fill('第二个项目')
@@ -80,7 +80,7 @@ test('导出 SVG、PNG、CSV、JSON 并在新项目中重新导入', async ({ pa
   await expect(page.locator('[data-text]')).toHaveCount(0)
   await page
     .locator('input[type=file]')
-    .setInputFiles({ name: 'saved.json', mimeType: 'application/json', buffer: project })
+    .setInputFiles({ name: 'saved.json', mimeType: 'application/json', buffer: Buffer.from(project) })
   await clickButton(page, 'Import project')
   await expect(page.locator('.node')).toHaveCount(8)
   await expect(page.locator('.edge')).toHaveCount(11)

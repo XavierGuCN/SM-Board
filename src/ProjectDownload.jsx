@@ -17,7 +17,7 @@ async function findProject(storageKey, name) {
   }
   if (raw) {
     const doc = parseProject(raw)
-    if (doc.name === name) return { doc, source: 'Current canvas · Saved locally' }
+    if (doc.name === name) return { doc, source: 'Current canvas · Autosaved in browser' }
   }
 
   // The history is newest first. Keep projects with identical names separate.

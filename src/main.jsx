@@ -9,7 +9,6 @@ import {
   ListTree,
   Undo2,
   Redo2,
-  CheckCheck,
   CircleHelp,
   FileJson2,
   PencilLine,
@@ -34,11 +33,12 @@ import VersionHistory, { VersionAction } from './VersionHistory'
 import VersionBar from './VersionBar'
 import { useVersionTabs } from './useVersionTabs'
 import ProjectDownload from './ProjectDownload'
-import { identify, readProjectFile, saveVersions } from './versionStore'
+import { identify, readProjectFile, saveVersions, recallFile, rememberFile } from './versionStore'
+import { canSaveFiles, fileTarget, pickProject, saveProjectFile } from './projectFiles'
 import { blank, uid } from './model'
 import { isUntouchedAutosave } from './legacyCanvas'
 import { maintainSequence } from './numbering'
-import { parseProject, exportProject, exportCSV, download } from './files'
+import { parseProject, exportCSV, download } from './files'
 import { prepareFrames, layoutStates } from './geometry'
 import { reconcileRich } from './richData.js'
 import { releaseDeleted } from './annotations'
@@ -71,7 +71,8 @@ async function load() {
       }
       const doc = parseProject(raw)
       const tab = saved._activeVersionId
-      return { doc, activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0 }
+      const target = await recallFile(STORAGE, saved._fileToken).catch(() => undefined)
+      return { doc, activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0, target }
     }
     const doc = embedded ? parseProject(decodeURIComponent(embedded.content)) : blank()
     return { doc, activeId: 0 }
@@ -307,6 +308,12 @@ function Shortcuts({ close }) {
           nearest state by default. Drag to adjust the offset, change the anchor in the sidebar or switch to
           free placement.
         </p>
+        <h3>Saving projects</h3>
+        <p>
+          Autosave keeps a draft in this browser only. Save writes the current canvas to the project JSON you
+          opened, or asks where to save a new one. Use Save as… in the project menu to switch files. Browsers
+          without direct file access download a copy instead.
+        </p>
         <h3>Versions and backups</h3>
         <p>
           Click + on the bottom bar to create a version from the current canvas. Right-click a tab or open its
@@ -338,6 +345,7 @@ function Shortcuts({ close }) {
           ['Cancel', 'Esc'],
           ['Undo / Redo', 'Ctrl Z / Ctrl Shift Z'],
           ['Save project JSON', 'Ctrl S'],
+          ['Save as…', 'Ctrl Shift S'],
         ].map(([a, b]) => (
           <div key={a}>
             {a}
@@ -364,7 +372,8 @@ function ProjectForm({ name, create, close, save }) {
         </label>
         {create && (
           <p className="helper">
-            A new project replaces the current project in this browser. Export a JSON file first to keep a copy.
+            A new project replaces the current project in this browser. Save it to a JSON file first to keep a
+            copy.
           </p>
         )}
         <div className="actions">
@@ -444,11 +453,19 @@ function App({ initial }) {
       localStorage.setItem(THEME_KEY, theme)
     } catch {}
   }, [theme])
-  const [{ doc, activeId }, setCurrent] = useState(() => {
-      return { doc: prepareFrames(identify(initial.doc)), activeId: initial.activeId }
+  const [{ doc, activeId, session }, setCurrent] = useState(() => {
+      return { doc: prepareFrames(identify(initial.doc)), activeId: initial.activeId, session: uid() }
     }),
     [saved, setSaved] = useState(!recovery)
   const firstDoc = useRef(doc)
+  // Undo across an import must restore its file too. Separate sessions even
+  // when two imported copies have the same project ID.
+  const [targets, setTargets] = useState(() => new Map([[session, initial.target]]))
+  const target = targets.get(session)
+  const [writing, setWriting] = useState(false)
+  useEffect(() => {
+    if (target) rememberFile(STORAGE, target).catch(() => {})
+  }, [target])
   const [menu, setMenu] = useState(''),
     [modal, setModal] = useState(null)
   const [selection, setSelection] = useState(null),
@@ -501,31 +518,31 @@ function App({ initial }) {
     redoRef.current = stored?.redo || []
     memory.delete(id)
     last.current = {}
-    setCurrent({ doc: prepareFrames(next), activeId: id })
+    setCurrent({ doc: prepareFrames(next), activeId: id, session })
     choose(null)
     canvas.current.cancel()
     requestAnimationFrame(() => canvas.current.fit(true))
   }
-  function commit(next, group, version = activeId) {
+  function commit(next, group, version = activeId, nextSession = session) {
     if (next === doc && version === activeId) return
     next = reconcileRich(doc, next)
     const now = Date.now()
     if (!group || group !== last.current.group || now - last.current.time > 1100) {
-      undoRef.current = [...undoRef.current.slice(-79), { doc, activeId }]
+      undoRef.current = [...undoRef.current.slice(-79), { doc, activeId, session }]
     }
     last.current = { group, time: now }
     redoRef.current = []
-    setCurrent({ doc: prepareFrames(next), activeId: version })
+    setCurrent({ doc: prepareFrames(next), activeId: version, session: nextSession })
   }
   function history(redo) {
     const from = redo ? redoRef : undoRef,
       to = redo ? undoRef : redoRef
     if (!from.current.length) return
     last.current = {}
-    to.current.push({ doc, activeId })
+    to.current.push({ doc, activeId, session })
     const previous = from.current.pop()
     const next = previous.doc
-    if (next.projectId !== doc.projectId) tabHistory.current.clear()
+    if (previous.session !== session) tabHistory.current.clear()
     if (selection?.kind === 'multi') {
       const available = new Set([...next.states, ...next.texts].map((n) => n.id))
       const retained = selection.ids.filter((id) => available.has(id))
@@ -597,25 +614,26 @@ function App({ initial }) {
   function close() {
     setModal(null)
   }
-  function replace(next, version = 0) {
+  function replace(next, version = 0, nextSession = uid()) {
     close()
     tabHistory.current.clear()
-    commit(identify(next), undefined, version)
+    commit(identify(next), undefined, version, nextSession)
     choose(null)
     canvas.current.cancel()
     requestAnimationFrame(() => canvas.current.fit(true))
   }
-  async function importFile(e) {
-    const f = e.target.files[0]
-    if (!f) return
-    e.target.value = ''
+  async function importFile(inputFile) {
+    setMenu('')
     try {
-      const { next, versions } = await readProjectFile(f)
+      const picked = inputFile ? { file: inputFile } : await pickProject(file.current)
+      if (!picked) return
+      const { next, versions } = await readProjectFile(picked.file)
       popup('confirm', {
         title: 'Import project',
         text: versions
           ? `Import “${next.name}” with ${versions.length} saved ${versions.length === 1 ? 'version' : 'versions'} as a separate project? This replaces the current canvas and keeps existing versions.`
-          : `Opening “${next.name}” will replace this project. Export the current project first if you want to keep it.`,
+          : `Opening “${next.name}” replaces the current project in this browser. Save your work first to keep a copy.`,
+        target: !versions && picked.handle ? fileTarget(picked.handle, picked.file) : null,
         next,
         versions,
       })
@@ -633,13 +651,34 @@ function App({ initial }) {
         return
       }
     }
-    replace(modal.next)
+    const id = uid()
+    if (modal.target) setTargets((old) => new Map(old).set(id, modal.target))
+    replace(modal.next, 0, id)
+  }
+  async function saveProject(snapshot = doc, saveAs = false) {
+    if (writing) return
+    setMenu('')
+    setWriting(true)
+    try {
+      const result = await saveProjectFile(snapshot, saveAs ? null : target)
+      if (!result) return
+      if (result.target) setTargets((old) => new Map(old).set(session, result.target))
+      notify(result.message)
+    } catch (err) {
+      notify(
+        'Save failed. ' +
+          (err.name === 'NotFoundError'
+            ? 'File not found. Use Save as… to choose a new location.'
+            : err.message),
+      )
+    } finally {
+      setWriting(false)
+    }
   }
   async function save(type) {
     setMenu('')
     try {
-      if (type === 'json') exportProject(doc)
-      else if (type === 'csv') exportCSV(doc)
+      if (type === 'csv') exportCSV(doc)
       else if (type === 'source') {
         const res = await fetch('./SM-Board-source.zip')
         if (!res.ok) throw Error('Source archive not found.')
@@ -690,7 +729,7 @@ function App({ initial }) {
         return
       }
       // Store the tab and document atomically. This local marker is never exported.
-      const raw = JSON.stringify(activeId ? { ...doc, _activeVersionId: activeId } : doc)
+      const raw = JSON.stringify({ ...doc, _activeVersionId: activeId || undefined, _fileToken: target?.token })
       localStorage.setItem(STORAGE, raw)
       recovery = false
       setSaved(true)
@@ -698,7 +737,7 @@ function App({ initial }) {
       setSaved(false)
     }
     document.title = doc.name + ' · SM Board'
-  }, [doc, activeId])
+  }, [doc, activeId, target])
   useEffect(() => {
     const key = (e) => {
       if (editing || e.isComposing || modal || tabs.busy) return
@@ -706,7 +745,7 @@ function App({ initial }) {
       const k = e.key.toLowerCase()
       if (mod && k === 's') {
         e.preventDefault()
-        save('json')
+        saveProject(doc, e.shiftKey)
         return
       }
       if (e.target.closest('.version-bar') && !mod && ['Backspace', 'Delete', ' '].includes(e.key)) return
@@ -769,6 +808,11 @@ function App({ initial }) {
     return () => window.removeEventListener('keydown', key)
   })
   const synced = saved && !tabs.writeFailed
+  const fileAction = target
+    ? 'Save to ' + target.handle.name
+    : canSaveFiles()
+      ? 'Save as a JSON file'
+      : 'Download a JSON copy'
   const sidebarProps = {
     ...flow,
     editNote: editText,
@@ -800,6 +844,27 @@ function App({ initial }) {
             <span className="truncate">{doc.name}</span>
             <ChevronDown size={15} />
           </button>
+          <span
+            className={'save-status' + (!synced ? ' warning' : '')}
+            title={
+              synced
+                ? 'Autosave only updates this browser. ' + fileAction + ' with Ctrl S or ⌘ S.'
+                : 'Browser storage is unavailable or full. Use Save to keep a JSON copy.'
+            }
+            aria-live="polite"
+          >
+            {synced ? (
+              <>
+                <span>Autosaved in browser</span>
+                <span className="short-status">Browser only</span>
+              </>
+            ) : (
+              <>
+                <TriangleAlert size={13} />
+                Unsaved
+              </>
+            )}
+          </span>
           {menu === 'project' && (
             <div className="popup" role="menu">
               <MenuItem icon={FilePlus2} action={() => popup('new')}>
@@ -808,17 +873,11 @@ function App({ initial }) {
               <MenuItem icon={PencilLine} action={() => popup('rename')}>
                 Rename
               </MenuItem>
-              <MenuItem
-                icon={FolderOpen}
-                action={() => {
-                  setMenu('')
-                  file.current.click()
-                }}
-              >
+              <MenuItem icon={FolderOpen} action={() => importFile()}>
                 Import project <small>JSON</small>
               </MenuItem>
-              <MenuItem icon={Save} action={() => save('json')} end="Ctrl S">
-                Save project
+              <MenuItem icon={FileJson2} action={() => saveProject(doc, true)} end="Ctrl Shift S">
+                Save as…
               </MenuItem>
               <MenuItem icon={History} action={() => popup('versions')}>
                 Version history
@@ -835,16 +894,17 @@ function App({ initial }) {
             </div>
           )}
         </div>
-        <input type="file" hidden ref={file} accept=".json,application/json" onChange={importFile} />
-        <span
-          className={'save-status' + (!synced ? ' warning' : '')}
-          title={
-            synced ? 'Saved in this browser' : 'Browser storage is unavailable or full. Export a JSON backup.'
-          }
-        >
-          {synced ? <CheckCheck size={16} /> : <TriangleAlert size={15} />}
-          {synced ? 'Autosaved' : 'Unsaved'}
-        </span>
+        <input
+          type="file"
+          hidden
+          ref={file}
+          accept=".json,application/json"
+          onChange={(event) => {
+            const selected = event.target.files[0]
+            event.target.value = ''
+            if (selected) importFile(selected)
+          }}
+        />
         <div className="push" />
         <div className="themes" role="group" aria-label="Theme">
           <button
@@ -914,9 +974,19 @@ function App({ initial }) {
           <Table2 size={16} />
           <span>Output signals</span>
         </button>
+        <button
+          className="primary save-project"
+          aria-label="Save"
+          title={fileAction + ' (Ctrl S)'}
+          disabled={writing}
+          onClick={() => saveProject()}
+        >
+          <Save size={16} />
+          <span>{writing ? 'Saving…' : 'Save'}</span>
+        </button>
         <div className="menu-host">
           <button
-            className="primary export"
+            className="outline-btn export"
             aria-label="Export"
             aria-expanded={menu === 'export'}
             onClick={() => setMenu(menu === 'export' ? '' : 'export')}
@@ -927,9 +997,6 @@ function App({ initial }) {
           </button>
           {menu === 'export' && (
             <div className="popup export-menu" role="menu">
-              <MenuItem icon={FileJson2} action={() => save('json')} end="JSON">
-                Project file
-              </MenuItem>
               <MenuItem icon={Image} action={() => save('png')} end="PNG">
                 State diagram
               </MenuItem>
@@ -957,6 +1024,7 @@ function App({ initial }) {
           ref={canvas}
           editing={editing}
           editText={editText}
+          saveProject={saveProject}
           closeEditor={() => setEditing(null)}
           notify={notify}
           compact={compact}
@@ -989,7 +1057,8 @@ function App({ initial }) {
           doc={doc}
           close={close}
           restore={(snapshot) => {
-            replace(snapshot, snapshot.projectId === doc.projectId ? activeId : 0)
+            if (snapshot.projectId === doc.projectId) replace(snapshot, activeId, session)
+            else replace(snapshot)
             notify('Version restored. Your previous work was saved separately.')
           }}
         />
@@ -1064,6 +1133,18 @@ function App({ initial }) {
       {modal?.type === 'confirm' && (
         <Dialog title={modal.title} close={() => !modal.busy && close()}>
           <p className="helper">{modal.text}</p>
+          <p className="import-destination">
+            {modal.target ? (
+              <>
+                Autosave keeps changes in this browser. <strong>Save</strong> writes them back to{' '}
+                <strong>{modal.target.handle.name}</strong>.
+              </>
+            ) : modal.versions ? (
+              <>Save creates a separate project file. Your history backup stays unchanged.</>
+            ) : (
+              <>The original JSON file won’t change. Save creates a new copy.</>
+            )}
+          </p>
           {modal.error && <p role="alert">{modal.error}</p>}
           <div className="actions">
             <button className="outline-btn" disabled={modal.busy} onClick={close}>

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { blank, defaultShape, defaultVerticalGap, neutralColor } from '../src/model.js'
 
 // Geometry and editing tests need a stable mix of rows, branches and output widths.
@@ -81,4 +82,16 @@ export async function seedCanvas(page) {
     },
     { project: fixture, step, portrait: width <= 650 && height > width },
   )
+}
+
+// Use Save's download fallback so round-trip tests can read the actual JSON
+// without interacting with a native file picker.
+export async function saveProjectJSON(page) {
+  await page.evaluate(() => {
+    window.showSaveFilePicker = undefined
+  })
+  const pending = page.waitForEvent('download')
+  await page.locator('header.top').getByRole('button', { name: 'Save', exact: true }).click()
+  const file = await pending
+  return readFile(await file.path(), 'utf8')
 }

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { seedCanvas } from './fixtures.js'
+import { saveProjectJSON, seedCanvas } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -149,7 +149,7 @@ test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文�
   const csv = await download(page, /CSV/)
   expect(csv).toContain('STATE_2')
   expect(csv).not.toContain('阶段说明')
-  const json = await download(page, /JSON/)
+  const json = await saveProjectJSON(page)
   const project = JSON.parse(json)
   expect(project.states.find((s) => s.id === 'n2').shape).toBe('rounded')
   expect(project.texts.find((t) => t.role === 'note')).toMatchObject(formatted)

@@ -312,3 +312,17 @@ export async function readProjectFile(file) {
   }
   return { next, versions }
 }
+
+// A browser draft can resume its file after reload. A copied project ID or a
+// history snapshot alone must never grant a new import the old destination.
+export function rememberFile(storage, target) {
+  return access('readwrite', (_, snapshots) => snapshots.put(target, 'file:' + storage))
+}
+
+export async function recallFile(storage, token) {
+  if (!token) return
+  const target = await access('readonly', (_, snapshots, done) =>
+    read(snapshots, 'file:' + storage, done, true),
+  )
+  if (target?.token === token) return target
+}

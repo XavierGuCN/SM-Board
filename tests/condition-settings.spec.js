@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { parseProject } from '../src/files.js'
 import { blank } from '../src/model.js'
 import { diffProjects } from '../src/versionDiff.js'
+import { saveProjectJSON } from './fixtures.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -70,7 +71,7 @@ test('Label appearance and priority mode survive autosave, reload and JSON round
   await background(page).uncheck()
   await border(page).check()
   await button(page, 'Always').click()
-  const project = await download(page, /JSON/)
+  const project = await saveProjectJSON(page)
   expect(JSON.parse(project)).toMatchObject({
     labelBackground: false,
     labelBorder: true,

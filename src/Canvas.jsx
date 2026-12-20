@@ -15,9 +15,9 @@ import {
   SquarePlus,
   Minus,
   Plus,
-  Scan,
-  Maximize,
-  Minimize,
+  Focus,
+  Maximize2,
+  Minimize2,
   PanelRightOpen,
   Workflow,
   Type,
@@ -39,7 +39,6 @@ import { LayoutGuides } from './LayoutGuides'
 import InlineEditor, { renderNote } from './InlineEditor'
 import { fieldAt } from './inlineText'
 import { oneClockLabel } from './conditionText.js'
-import { exportProject } from './files'
 import CanvasComments from './CanvasComments'
 import { Drawing } from './Graph'
 import { Outline } from './Shape'
@@ -185,6 +184,7 @@ const Canvas = forwardRef(function Canvas(
     showFlow,
     editing,
     editText,
+    saveProject,
     closeEditor,
   },
   ref,
@@ -1268,7 +1268,7 @@ const Canvas = forwardRef(function Canvas(
           compact={compact}
           commit={commit}
           close={closeEditor}
-          download={exportProject}
+          saveProject={saveProject}
         />
       )}
       <div className="toolbar floating" role="toolbar" aria-label="Drawing tools">
@@ -1374,7 +1374,7 @@ const Canvas = forwardRef(function Canvas(
           </button>
           <i className="split" />
           <button aria-label="Fit to view" title="Fit to view (F)" onClick={() => fit()}>
-            <Scan size={17} />
+            <Focus size={18} />
           </button>
           {document.fullscreenEnabled && (
             <button
@@ -1382,7 +1382,7 @@ const Canvas = forwardRef(function Canvas(
               aria-label="Toggle fullscreen"
               onClick={fullscreen}
             >
-              {full ? <Minimize size={16} /> : <Maximize size={16} />}
+              {full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
             </button>
           )}
         </div>

@@ -446,11 +446,15 @@ export function parseProject(rawString) {
   }
 }
 
+export function fileName(filename) {
+  return filename.replace(/[\\/:*?"<>|\x00-\x1F]/g, '_')
+}
+
 export function download(blob, filename) {
   const anchor = document.createElement('a')
   const url = URL.createObjectURL(blob)
   anchor.href = url
-  anchor.download = filename.replace(/[\\/:*?"<>|\x00-\x1F]/g, '_')
+  anchor.download = fileName(filename)
   anchor.hidden = true
   document.body.append(anchor)
   try {
@@ -461,9 +465,12 @@ export function download(blob, filename) {
   }
 }
 
+export function projectBlob(doc) {
+  return new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json;charset=utf-8' })
+}
+
 export function exportProject(doc) {
-  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json;charset=utf-8' })
-  download(blob, doc.name + '.json')
+  download(projectBlob(doc), doc.name + '.json')
 }
 
 function csvCell(value) {
