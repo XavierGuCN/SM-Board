@@ -2,8 +2,8 @@ import { alongPath } from './paths.js'
 import { clamp } from './model.js'
 
 // Work on the final, private path of a transition. A polyline already has
-// every vertex we need. Flatten a cubic at sub-pixel resolution so that
-// 50% means half the arc length even when its control points are asymmetric.
+// every vertex we need. Flatten a cubic at sub-pixel resolution to measure
+// manual positions and project the automatic anchor onto the same path.
 export function vertices(edge) {
   if (!edge.handles.length) return edge.points
   const [a, b, c, d] = edge.points
@@ -58,20 +58,14 @@ export function slideLabel(gesture, pointer, zoom, bypass) {
     y: origin.y + pointer.y - p.y,
   })
   if (!length) return null
-  // A short line must still have room to move on both sides of the snap zone.
-  const nearCenter = (d) => Math.abs(d - length / 2) * zoom <= Math.min(7, length * zoom * 0.12)
-  const snapped = !bypass && nearCenter(at)
-  const labelRatio = snapped ? 0.5 : at / length
-  // Perpendicular motion or returning to the start must not replace an
-  // automatic placement or create an empty undo step.
-  gesture.startRatio ??= edge.labelRatio ?? project(points, origin).at / length
-  // A box-centered label can already be in the snap zone because the
-  // arrow stops short of the box. Keep it automatic on a no-op drag.
-  const sameCenter =
-    edge.labelRatio === undefined && points.length === 2 && snapped && nearCenter(gesture.startRatio * length)
-  const changed =
-    !sameCenter &&
-    Math.abs(at / length - gesture.startRatio) > 1e-9 &&
-    Math.abs(labelRatio - gesture.startRatio) > 1e-9
+  // Distance along the wire keeps the magnet local, even when a return
+  // passes close by or an entire crossbar is at the target height.
+  const center = (gesture.center ??= project(points, edge.autoMid).at)
+  const snapped = !bypass && Math.abs(at - center) * zoom <= Math.min(7, length * zoom * 0.12)
+  // Dropping at center restores automatic placement, so moving a state
+  // later recomputes the gap instead of preserving today's path fraction.
+  const labelRatio = snapped ? undefined : at / length
+  const start = edge.labelRatio ?? center / length
+  const changed = snapped ? edge.labelRatio !== undefined : Math.abs(at / length - start) > 1e-9
   return { id: edge.id, label: true, snapped, vertical, changed, data: { labelRatio } }
 }

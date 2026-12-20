@@ -168,10 +168,13 @@ function Shortcuts({ close }) {
           Click the same state twice for a self-loop. Select the line to bring its handles above the label.
         </p>
         <p>
-          Conditions between stacked states sit halfway between the boxes, even on return paths. Drag a
-          condition along its line to reposition it. It snaps to 50% unless you hold Alt. On shared routes, the
-          percentage covers only the individual branch. Use Reset beside Label position to restore automatic
-          placement. Double-click the condition to edit its text.
+          Drag a condition along its line. It snaps halfway between the facing edges of the boxes. If a whole
+          segment runs through the middle of the gap, only its midpoint attracts the label. On shared routes
+          each condition stays on its own branch.
+        </p>
+        <p>
+          Release at Center to keep the condition centered as states move. Hold Alt to bypass snapping. Use
+          Reset beside Label position to restore automatic placement. Double-click the condition to edit it.
         </p>
         <p>
           In Display settings, choose Background and Border independently. Auto shows priorities when a source

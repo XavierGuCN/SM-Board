@@ -49,14 +49,20 @@ function gap(a, b, axis) {
   return { axis, from, to, space: b[start] - a[end], middle: (a[end] + b[start]) / 2, a, b }
 }
 
-function between(a, b) {
+function between(a, b, edge) {
   if (a === b) return
   const row = gap(a, b, y)
   const column = gap(a, b, x)
   if (!row || !column) return row || column
-  // Diagonal routes between two states can have a deliberately chosen
-  // lane around intervening states. Keep the router's placement there.
-  if (!a.ids && !b.ids) return
+  if (!a.ids && !b.ids) {
+    // An edited elbow can span both rows and columns. Parallel end runs
+    // tell us which gap to use. Leave automatic obstacle detours alone.
+    if (!edge?.tracks && !edge?.bends) return
+    const horizontal = (port) => port === 'left' || port === 'right'
+    if (horizontal(edge.startPort) !== horizontal(edge.endPort)) return
+    const returning = edge.startPort === edge.endPort
+    return horizontal(edge.startPort) === returning ? row : column
+  }
   return row.space >= column.space ? row : column
 }
 
@@ -174,24 +180,27 @@ export function reserveGroupSpace(doc, nodes, ports, measureLabel) {
 // A bend can run along this line or cross it more than once. Prefer the
 // crossing nearest the router's label, and never leave the private leg.
 export function gapMidpoint(edge, a, b) {
-  const channel = between(a, b)
+  const channel = between(a, b, edge)
   if (!channel || ((a.ids || b.ids) && channel.space < edge[channel.axis.size])) return edge.mid
   const { axis, middle } = channel
   const coord = axis.coord
   const cross = axis === y ? 'x' : 'y'
+  // If a whole segment lies across the center, use its own midpoint as
+  // the single target. The 3px arrow inset can offset the bar by 1.5px.
+  // Use the actual vertices since some automatic routes have no handles.
+  let bar
+  if (!edge.handles.length) {
+    for (let i = 1; i < edge.points.length; i++) {
+      const p = edge.points[i - 1],
+        q = edge.points[i]
+      if (p[coord] !== q[coord] || p[cross] === q[cross] || Math.abs(p[coord] - middle) > 1.5) continue
+      const value = (p[cross] + q[cross]) / 2
+      if (!bar || Math.abs(value - edge.mid[cross]) < Math.abs(bar[cross] - edge.mid[cross]))
+        bar = { [coord]: p[coord], [cross]: value }
+    }
+  }
+  if (bar) return bar
   if (edge.mid[coord] === middle) return edge.mid
-  // The arrow inset can shift the entire crossbar by 1.5 px. Keep its
-  // label on the bar rather than sending it all the way to the corner.
-  if (
-    Math.abs(edge.mid[coord] - middle) <= 1.5 &&
-    edge.segments.some(
-      (s) =>
-        s.axis === (axis === y ? 'h' : 'v') &&
-        s[coord] === edge.mid[coord] &&
-        Math.abs(s[cross] - edge.mid[cross]) < s.length / 2,
-    )
-  )
-    return edge.mid
   let best = Infinity
   let point = edge.mid
   const path = vertices(edge)
@@ -200,9 +209,8 @@ export function gapMidpoint(edge, a, b) {
       q = path[i]
     if (middle < Math.min(p[coord], q[coord]) || middle > Math.max(p[coord], q[coord])) continue
     const span = q[coord] - p[coord]
-    const value = span
-      ? p[cross] + ((q[cross] - p[cross]) * (middle - p[coord])) / span
-      : Math.max(Math.min(p[cross], q[cross]), Math.min(edge.mid[cross], Math.max(p[cross], q[cross])))
+    if (!span) continue
+    const value = p[cross] + ((q[cross] - p[cross]) * (middle - p[coord])) / span
     const distance = Math.abs(value - edge.mid[cross])
     if (distance < best) {
       point = { [coord]: middle, [cross]: value }

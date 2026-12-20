@@ -71,8 +71,7 @@ export function placeLabels(edges, nodes, ports, groups) {
   for (const e of labels) {
     const from = frames.get(e.from)
     const to = frames.get(e.to)
-    if (e.labelRatio !== undefined) e.mid = labelPoint(e)
-    else if (from !== to) e.mid = gapMidpoint(e, from ?? byNode.get(e.from), to ?? byNode.get(e.to))
+    if (from !== to) e.mid = gapMidpoint(e, from ?? byNode.get(e.from), to ?? byNode.get(e.to))
     else {
       // Opposite legs of a return path need not be equally long. Center the
       // condition between the facing edges of the states, not halfway along
@@ -81,6 +80,10 @@ export function placeLabels(edges, nodes, ports, groups) {
         e.mid = gapMidpoint(e, byNode.get(e.from), byNode.get(e.to))
       if (runs.length) clearCrossing(e, sliding(e) ? runs : moved)
     }
+    // Keep the automatic attachment even on a manually positioned wire.
+    // A leader may push the drawn text away from this point afterwards.
+    e.autoMid = e.mid
+    if (e.labelRatio !== undefined) e.mid = labelPoint(e)
     const { x, y } = e.mid
     const horizontal = [],
       vertical = []
