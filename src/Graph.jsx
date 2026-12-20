@@ -666,6 +666,7 @@ export function Drawing({
                     ? 'Drag to a state or global condition to add a source'
                     : 'Drag to a state to add a transition'}
                   {j.rootKey ? ' · Drag to move the shared line' : ' · Drag to empty space to move'}
+                  {' · Shift-drag to anchor to a state'}
                   {' · Double-click to reset'}
                 </title>
                 <circle cx={j.x} cy={j.y} r={Math.min(18, 11 / zoom)} fill="transparent" />

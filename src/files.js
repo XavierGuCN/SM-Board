@@ -105,14 +105,25 @@ function textBox(box, field) {
 
 const ports = ['auto', 'left', 'right', 'top', 'bottom']
 
+function readAnchor(value, field, stateIds) {
+  const { id, ax, ay, dx, dy } = record(value, field + ' anchor')
+  check(stateIds.has(id), field + ' is anchored to a missing state.')
+  check(
+    [ax, ay].every((v) => [-1, 0, 1].includes(v)) &&
+      [dx, dy].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e8),
+    field + ' has an invalid anchor position.',
+  )
+  return { id, ax, ay, dx, dy }
+}
+
 // Incoming and outgoing preferences are independent, even on the same port.
 // An unconfigured port has no entry and uses the automatic layout.
-function junctions(list, field, kind = 'junction') {
-  check(Array.isArray(list), field + ' has an invalid ' + kind + ' list.')
+function junctions(list, field, stateIds, owner) {
+  check(Array.isArray(list), field + ' list has an invalid format.')
   const seen = new Set()
   return list.map((entry, i) => {
-    const label = field + ' ' + kind + ' ' + (i + 1)
-    const { side, ratio, dx, dy, disabled } = record(entry, label)
+    const label = field + ' ' + (i + 1)
+    const { side, ratio, dx, dy, disabled, anchor } = record(entry, label)
     check(side !== 'auto' && ports.includes(side), label + ' has an invalid side.')
     check(Number.isFinite(ratio) && ratio >= 0 && ratio <= 1, label + ' ratio must be between 0 and 1.')
     const key = side + ':' + ratio
@@ -123,10 +134,16 @@ function junctions(list, field, kind = 'junction') {
       return { side, ratio, disabled }
     }
     check(
-      Object.keys(entry).length === 4 && [dx, dy].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e8),
+      Object.keys(entry).length === (anchor === undefined ? 4 : 5) &&
+        [dx, dy].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e8),
       label + ' requires valid horizontal and vertical offsets.',
     )
-    return { side, ratio, dx, dy }
+    const item = { side, ratio, dx, dy }
+    if (anchor !== undefined) {
+      item.anchor = readAnchor(anchor, label, stateIds)
+      check(item.anchor.id !== owner, label + ' cannot be anchored to its own state.')
+    }
+    return item
   })
 }
 
@@ -287,10 +304,6 @@ export function parseProject(rawString) {
       shape: s.shape ?? 'rounded',
       ...(s.tint == null ? {} : { tint: tint(s.tint, field) }),
       ...geometry(s, field),
-      ...(s.junctions === undefined ? {} : { junctions: junctions(s.junctions, field) }),
-      ...(s.incomingJunctions === undefined
-        ? {}
-        : { incomingJunctions: junctions(s.incomingJunctions, field, 'merge junction') }),
       name: name(s.name, field + ' name'),
       icon: s.icon === undefined ? 'circle' : id(s.icon, field + ' icon'),
       color: color(s.color, field),
@@ -300,16 +313,22 @@ export function parseProject(rawString) {
     }
     return readRich(s, item, stateFields, field)
   })
-  // Reserve explicit codes before filling gaps in older and partially migrated projects.
+  // A junction can refer to a state further down the list.
+  const stateIds = new Set(states.map((s) => s.id))
   let fallback = states.length
   states.forEach((state, index) => {
+    const { junctions: outgoing, incomingJunctions: incoming } = input.states[index]
+    const field = 'State ' + (index + 1)
+    if (outgoing !== undefined) state.junctions = junctions(outgoing, field + ' junction', stateIds, state.id)
+    if (incoming !== undefined)
+      state.incomingJunctions = junctions(incoming, field + ' merge junction', stateIds, state.id)
+    // Reserve explicit codes before filling gaps in older and partially migrated projects.
     if (state.code !== undefined) return
     let code = 'S' + index
     while (codes.has(code)) code = 'S' + fallback++
     state.code = code
     codes.add(code)
   })
-  const stateIds = new Set(states.map((s) => s.id))
   const { texts: textItems = [], groups: groupItems = [] } = input
   const grouped = new Set()
   const groups = items(
@@ -366,16 +385,7 @@ export function parseProject(rawString) {
       else delete item.rich
     }
     if (box.anchor === null) item.anchor = null
-    else if (box.anchor !== undefined) {
-      const { id, ax, ay, dx, dy } = record(box.anchor, field + ' anchor')
-      check(stateIds.has(id), field + ' is anchored to a missing state.')
-      check(
-        [ax, ay].every((v) => [-1, 0, 1].includes(v)) &&
-          [dx, dy].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e8),
-        field + ' has an invalid anchor position.',
-      )
-      item.anchor = { id, ax, ay, dx, dy }
-    }
+    else if (box.anchor !== undefined) item.anchor = readAnchor(box.anchor, field, stateIds)
     return item
   })
   const globalIds = new Set(texts.filter((box) => box.role !== 'note').map((box) => box.id))

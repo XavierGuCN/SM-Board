@@ -42,6 +42,7 @@ import { parseProject, exportProject, exportCSV, download } from './files'
 import { prepareFrames, layoutStates } from './geometry'
 import { reconcileRich } from './richData.js'
 import { releaseDeleted } from './annotations'
+import { releaseJunctionAnchors } from './junctions.js'
 import { StateOrder } from './StateOrder'
 import { exportDiagram } from './Graph'
 import { groupSelection } from './arrange'
@@ -205,8 +206,14 @@ function Shortcuts({ close }) {
           Drag a merge dot to a state or global condition to add a source, or draw from the source to the dot.
         </p>
         <p>
-          Drag the main dot to empty space to move it. Drag another dot to shift the shared line. Double-click
-          to reset. Select a line to adjust or disable Shared junction or Merge junction independently.
+          Drag the main dot to move it, or another dot to shift the shared line. Hold Alt to bypass alignment.
+          Shift-drag onto a state to anchor the junction without moving it, or release Shift-drag on a guide to
+          anchor at the new position. Use Anchor to in the transition panel to change the reference.
+          Double-click the dot to restore automatic routing.
+        </p>
+        <p>
+          The default vertical gap is 70 px. Multiline conditions expand the gap to leave 20 px above and below
+          the text. Shortening or hiding the condition releases the extra space.
         </p>
         <p>
           Select one or more states to see red dots follow their outgoing transitions. Click empty space to
@@ -551,7 +558,11 @@ function App({ initial }) {
       message = 'Transition deleted.'
     } else {
       const deleting = new Set(idsOf(item))
-      const states = doc.states.filter((s) => !deleting.has(s.id))
+      const states = releaseJunctionAnchors(
+        doc.states.filter((s) => !deleting.has(s.id)),
+        deleting,
+        canvas.current.getGraph().junctions,
+      )
       commit({
         ...doc,
         states: maintainSequence(doc.states, states),

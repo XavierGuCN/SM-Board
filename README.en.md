@@ -5,9 +5,9 @@
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
 - **Shared transitions**  Select the source states, press `G` to place a condition, then choose a destination. The box fits the longest line. Press Enter to break the expression across lines. Check `From all following states` to keep the sources in sync with the states after the target.
-- **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to a state or global condition to add a source.
+- **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to add a source. Shift-drag a dot onto a state to anchor it in place, or onto an alignment guide to anchor it at the snapped position. Double-click to reset.
 - **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram. Drag a condition along its line to reposition it. Release at `Center` to keep it centered between the boxes as they move. Hold `Alt` to bypass snapping.
-- **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below it move together across columns to preserve spacing.
+- **Adaptive layout**  Show or hide individual signals and notes. When a state changes height, the rows below move together across columns. Multiline conditions expand the gap to leave about 20 px above and below the text. The gap shrinks as the text gets shorter.
 - **State groups**  Select states and press `Ctrl+G`. Edit objects individually or click the title, border, or empty space to select and style the whole group. The gap between frames adjusts to fit the condition centered between them.
 - **Alignment**  Align a state or global condition with the row of one box and the column of another. Snap to their intersection to see both gaps. Ctrl-click boxes in order, then right-click to align them to the first one.
 

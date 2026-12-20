@@ -1,4 +1,5 @@
 import { anchor } from './outline.js'
+import { pinAt, pinnedPoint } from './anchors.js'
 import { defaultVerticalGap } from './model.js'
 import { clean as cleanPath, encode as encodeTracks } from './segments.js'
 import { branchPath, describeBranch, describeStem, stemPath, betweenJunctions } from './branchPaths.js'
@@ -11,6 +12,36 @@ const matches = (a, b) => a.side === b.side && a.ratio === b.ratio
 
 const preferences = (incoming) => (incoming ? 'incomingJunctions' : 'junctions')
 const owner = (j) => (j.incoming ? j.to : j.from)
+
+// Keep the normal port-relative fallback. A pin on a different state
+// measures the gap from its closest edge, just like a text annotation.
+export function junctionPreference(root, target, dx = root.dx, dy = root.dy) {
+  const result = { dx, dy }
+  if (target && target.id !== owner(root)) {
+    const point = { x: root.x + dx - root.dx, y: root.y + dy - root.dy, w: 0, h: 0 }
+    result.anchor = pinAt(point, target)
+  }
+  return result
+}
+
+export function releaseJunctionAnchors(states, deleting, junctions) {
+  return states.map((state) => {
+    let result = state
+    for (const field of ['junctions', 'incomingJunctions']) {
+      if (!state[field]?.some((p) => deleting.has(p.anchor?.id))) continue
+      const next = state[field].map((p) => {
+        if (!deleting.has(p.anchor?.id)) return p
+        const dot = junctions.find(
+          (j) => !j.rootKey && preferences(j.incoming) === field && owner(j) === state.id && matches(j, p),
+        )
+        const { side, ratio } = p
+        return { side, ratio, dx: dot?.dx ?? p.dx, dy: dot?.dy ?? p.dy }
+      })
+      result = { ...result, [field]: next }
+    }
+    return result
+  })
+}
 
 // Incoming and outgoing connections on the same port have separate settings.
 export function setJunction(doc, junction, preference) {
@@ -188,8 +219,17 @@ export function junctionPosition(group, nodes, gap = defaultVerticalGap) {
   if (vertical(side) && peers.some((n) => n.role === 'global')) {
     length = Math.min(length, Math.max(10, Math.min(...room) / 2))
   }
-  const dx = manual ? preference.dx : axis === 'x' ? d * length : lane
-  const dy = manual ? preference.dy : axis === 'y' ? d * length : lane
+  let dx = manual ? preference.dx : axis === 'x' ? d * length : lane
+  let dy = manual ? preference.dy : axis === 'y' ? d * length : lane
+  const target = manual && preference.anchor && nodes.get(preference.anchor.id)
+  if (target) {
+    const position = pinnedPoint({ anchor: preference.anchor, w: 0, h: 0 }, target)
+    dx = position.x - port.x
+    dy = position.y - port.y
+    // A moving reference cannot pull the stem back through its own port.
+    if (axis === 'x') dx = d * Math.max(10, d * dx)
+    else dy = d * Math.max(10, d * dy)
+  }
   const dot = { x: port.x + dx, y: port.y + dy }
   const tip = group.incoming ? anchor(node, side, ratio, 3) : port
   return { ...group, manual, dx, dy, lane, ...dot, ...stemPath(tip, dot, side, group.incoming, lane) }
@@ -273,9 +313,8 @@ function splitBranches(root, edges) {
   return splits
 }
 
-// A dragged leg can run backwards over its own stem. Its true meeting
-// point is the turn on that stem, not the original routing anchor. Only
-// inspect the immediately adjacent runs, never an unrelated crossing.
+// A leg can run back over its stem or continue straight beyond the
+// routing anchor. Only the adjacent run counts, never a later crossing.
 export function resolveJunction(root, edges) {
   const { incoming } = root
   const trunk = incoming ? root.points.slice().reverse() : root.points
@@ -290,17 +329,38 @@ export function resolveJunction(root, edges) {
   const limit = bent ? length : length - 12
   const levels = new Map()
   const rebase = new Map()
+  const extensions = []
+  function add(distance, edge) {
+    if (!levels.has(distance)) levels.set(distance, [])
+    levels.get(distance).push(edge)
+  }
   for (const edge of edges) {
     const points = edge.points
     const turn = points.at(incoming ? -2 : 1)
     let distance = 0
-    if (points.length > 2 && turn[cross] === anchor[cross] && limit > 0) {
+    if (turn[cross] === anchor[cross]) {
       const delta = direction * (turn[axis] - anchor[axis])
+      if (delta < -1e-6) {
+        extensions.push({ edge, delta })
+        continue
+      }
       // Protect the opposite state port on a short, two-segment leg.
-      if (delta > 1e-6 && (bent || delta <= limit || points.length > 3)) distance = Math.min(limit, delta)
+      if (points.length > 2 && limit > 0 && delta > 1e-6 && (bent || delta <= limit || points.length > 3))
+        distance = Math.min(limit, delta)
     }
-    if (!levels.has(distance)) levels.set(distance, [])
-    levels.get(distance).push(edge)
+    add(distance, edge)
+  }
+  // Negative levels are turns beyond the original dot. A direct run can
+  // continue past a turn, but its endpoint must never become a junction.
+  const turns = extensions.filter(({ edge }) => edge.points.length > 2)
+  const terminal = extensions.find(({ edge }) => edge.points.length === 2)
+  const shared =
+    extensions.length > 1 &&
+    (!terminal || (turns.length === extensions.length - 1 && turns.every((t) => t.delta > terminal.delta)))
+  for (const { delta, edge } of extensions) add(shared ? delta : 0, edge)
+  if (root.manual && shared && !levels.has(0)) {
+    // Respect an explicitly placed joint even if the next split is farther out.
+    levels.set(0, [])
   }
   if (levels.size === 1 && levels.has(0)) return [root, ...splitBranches(root, edges)]
 
@@ -315,23 +375,26 @@ export function resolveJunction(root, edges) {
     const point = { ...anchor, [axis]: anchor[axis] + direction * distance }
     const single = remaining.size === 1
     const end = single ? last : point
-    if (!last) {
+    if (!last && distance === 0) {
+      dots.push(root)
+    } else if (!last) {
       const stem = distance === length ? trunk.slice(0, -1) : [...trunk.slice(0, -1), end]
       dots.push({
         ...root,
         ...end,
         dx: root.dx + end.x - anchor.x,
         dy: root.dy + end.y - anchor.y,
-        manual: true,
+        manual: root.manual || distance > 0,
         routingRoot: root,
         rebase,
         ...describeStem(incoming ? stem.reverse() : stem),
       })
     } else if (!single) {
       dots.push({
-        ...root,
+        ...dots[0],
         ...point,
         rootKey: root.key,
+        axial: true,
         key: JSON.stringify([root.key, 'tap', group[0].id]),
         edgeIds: [...remaining].map((e) => e.id),
         ...stemPath(last, point, root.side, incoming),
@@ -365,7 +428,7 @@ export function resolveJunction(root, edges) {
         if (path.length >= 2) rebase.set(edge.id, encodeTracks(path))
       }
     }
-    if (!single) dots.push(...splitBranches({ ...root, ...point }, group))
+    if (!single) dots.push(...splitBranches({ ...dots[0], ...point }, group))
     last = end
   }
   return dots

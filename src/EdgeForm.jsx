@@ -4,7 +4,7 @@ import { transitionPriorities, movePriority } from './priorities'
 import { changedEdge, reversePatch } from './editing'
 import { oneClockLabel } from './conditionText.js'
 import { edgeDetails } from './geometry'
-import { setJunction } from './junctions.js'
+import { junctionPreference, setJunction } from './junctions.js'
 import { LineChoices, changeLineStyle } from './LineChoices'
 import { NoteField } from './NoteForm'
 
@@ -19,8 +19,11 @@ const routes = {
   right: 'Route right',
 }
 
-function JunctionFields({ junction, apply }) {
+function JunctionFields({ junction, nodes, apply }) {
   const { dx, dy, edgeIds, disabled, manual, incoming } = junction
+  const owner = junction.to ?? junction.from
+  const target = junction.preference?.anchor?.id ?? owner
+  const state = (id) => nodes.find((n) => n.id === id)
   function offset(axis, value) {
     const initial = String(Number(value.toFixed(3)))
     const [positive, negative] = axis === 'X' ? ['right', 'left'] : ['bottom', 'top']
@@ -42,7 +45,9 @@ function JunctionFields({ junction, apply }) {
               field.value = initial
               return
             }
-            apply(axis === 'X' ? { dx: next, dy } : { dx, dy: next })
+            apply(
+              junctionPreference(junction, state(target), axis === 'X' ? next : dx, axis === 'Y' ? next : dy),
+            )
           }}
           onKeyDown={(event) => {
             if (!['Enter', 'Escape'].includes(event.key)) return
@@ -72,17 +77,34 @@ function JunctionFields({ junction, apply }) {
         </button>
       </div>
       {!disabled && (
-        <div className="junction-offsets">
-          {offset('X', dx)}
-          {offset('Y', dy)}
-        </div>
+        <>
+          <label className="anchor-target">
+            Anchor to
+            <select
+              className="field"
+              aria-label={incoming ? 'Merge junction anchor' : 'Junction anchor'}
+              value={target}
+              onChange={(e) => apply(junctionPreference(junction, state(e.target.value)))}
+            >
+              {nodes
+                .filter((n) => n.kind !== 'text')
+                .map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.code} · {n.name}
+                    {n.id === owner ? ' (port)' : ''}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <div className="junction-offsets">
+            {offset('X', dx)}
+            {offset('Y', dy)}
+          </div>
+        </>
       )}
       <p className="edge-help">
         {edgeIds.length} {incoming ? 'transitions end' : 'branches start'} at this port.
-        {!disabled &&
-          (incoming
-            ? ' Drag the dot to a state or global condition to add a source, or to empty space to move the merge.'
-            : ' Drag the dot to a state to add a transition, or to empty space to move it.')}
+        {!disabled && ' Shift-drag the dot onto a state to anchor it. X and Y are measured from the port.'}
       </p>
     </section>
   )
@@ -174,7 +196,7 @@ function LineStyle({ item, patch, selectStyle, canStraighten }) {
 export default function EdgeForm({ doc, item, commit, remove, choose, selection, editNote }) {
   const texts = (doc.texts ?? []).filter((t) => t.role !== 'note')
   const fromText = texts.find((t) => t.id === item.from)
-  const { junctions, canStraighten } = useMemo(() => edgeDetails(doc, item.id), [doc, item.id])
+  const { junctions, canStraighten, nodes } = useMemo(() => edgeDetails(doc, item.id), [doc, item.id])
   const priorities = transitionPriorities(doc)
   const priority = priorities.get(item.id)
   const { siblings, rank } = priority
@@ -255,6 +277,7 @@ export default function EdgeForm({ doc, item, commit, remove, choose, selection,
         <JunctionFields
           key={junction.key}
           junction={junction}
+          nodes={nodes}
           apply={(preference) => commit(setJunction(doc, junction, preference))}
         />
       ))}

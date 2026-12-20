@@ -215,6 +215,8 @@ function automaticPath(start, end, lead, tail, u, v, a, b, obstacles, lane, forc
   if (!forceBends && a !== b && aligned(start, end, u, v)) via = []
   else if (!forceBends && !via && opposed && dot(sub(tail, lead), u) > 0) {
     const mid = mix(lead, tail)
+    // Center the crossbar between the two outlines, excluding the arrow inset.
+    if (u.y) mid.y = u.y > 0 ? (a.bottom + b.top) / 2 : (a.top + b.bottom) / 2
     via = u.x
       ? [
           { x: mid.x, y: start.y },

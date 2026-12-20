@@ -7,11 +7,10 @@ import { recordPositions } from './reflow.js'
 // visible sizes just as the canvas does when placing a state by hand.
 export function appendTableState(doc) {
   const nodes = placedNodes(doc)
-  const base = recordPositions(doc, nodes)
-  const state = makeState(base, { x: base.states.at(-1)?.x ?? 0, y: 0 })
-  const [{ w, h }] = nodeRects({ ...base, states: [state], texts: [] })
-  const gap = doc.verticalGap ?? defaultVerticalGap
   const states = nodes.filter((n) => n.kind !== 'text')
+  const state = makeState(doc, { x: states.at(-1)?.x ?? 0, y: 0 })
+  const [{ w, h }] = nodeRects({ ...doc, states: [state], texts: [] })
+  const gap = doc.verticalGap ?? defaultVerticalGap
   let top = states.length ? Math.max(...states.map((n) => n.bottom)) + gap : -h / 2
   // Annotations do not form rows but can occupy the next free slot.
   const lane = nodes.filter((n) => n.kind === 'text' && Math.abs(n.x - state.x) < (n.w + w) / 2 + 18)
@@ -21,7 +20,7 @@ export function appendTableState(doc) {
   state.y = top + h / 2
   state.frame = { w, h }
   return {
-    next: { ...base, initial: base.initial || state.id, states: [...base.states, state] },
+    next: recordPositions({ ...doc, initial: doc.initial || state.id, states: [...doc.states, state] }, nodes),
     id: state.id,
   }
 }

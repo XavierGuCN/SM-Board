@@ -114,6 +114,26 @@ export function dividersOf(nodes, moving) {
   return blocks.slice(1).map((block, i) => (blocks[i].bottom + block.top) / 2)
 }
 
+// Record manual positions without baking extra space for a tall condition
+// into future layouts. Keep a particular gap as drawn when its two rows
+// were moved apart by hand. Moving both together leaves it automatic.
+function conditionGaps(nodes) {
+  const gaps = []
+  const ordered = nodes
+    .filter((n) => n.conditionShift !== undefined)
+    .sort((a, b) => a.displayY - a.h / 2 - (b.displayY - b.h / 2))
+  let previous
+  for (const node of ordered) {
+    const extra = node.conditionShift - (previous?.conditionShift ?? 0)
+    if (extra > 0 && previous) {
+      const delta = node.y - node.displayY - (previous.y - previous.displayY)
+      if (Math.abs(delta) < 1e-7) gaps.push({ at: node.y - node.h / 2, extra })
+    }
+    previous = node
+  }
+  return gaps
+}
+
 // Rebase after an explicit placement so future toggles use the newly drawn
 // gaps. Never store temporary edge paths, measured text or signal rows.
 export function recordPositions(doc, nodes, moved) {
@@ -124,6 +144,16 @@ export function recordPositions(doc, nodes, moved) {
     return { ...s, x: box.x, y: box.y, frame: { w: box.w, h: box.h } }
   }
   const movingStates = !moved || doc.states.some((s) => moved.has(s.id))
+  const gaps = movingStates ? conditionGaps(nodes) : []
+  const saveState = (s) => {
+    const state = save(s)
+    if (!gaps.length) return state
+    // Newly added states also use visible coordinates, even though they
+    // did not exist when we measured the preceding rows.
+    const top = state.y - (byId.get(s.id)?.h ?? 0) / 2
+    const extra = gaps.reduce((sum, gap) => sum + (top >= gap.at ? gap.extra : 0), 0)
+    return extra ? { ...state, y: state.y - extra } : state
+  }
   const texts = (doc.texts || []).map((t) => {
     if (!movingStates && !moved.has(t.id)) return t
     const state = byId.get(t.anchor?.id)
@@ -134,5 +164,5 @@ export function recordPositions(doc, nodes, moved) {
     if (moved?.has(t.id)) return { ...save(t), anchor: pinAt(box, state) }
     return { ...save(t), ...pinnedPoint(box, state) }
   })
-  return { ...doc, states: movingStates ? doc.states.map(save) : doc.states, texts }
+  return { ...doc, states: movingStates ? doc.states.map(saveState) : doc.states, texts }
 }

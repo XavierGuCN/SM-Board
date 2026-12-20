@@ -29,6 +29,7 @@ import {
 import { clamp, makeState, uid } from './model'
 import { graphOf, layoutStates, previewBranch } from './geometry'
 import { setJunction } from './junctions.js'
+import { junctionDrag, junctionPorts } from './junctionDrag.js'
 import { recordPositions } from './reflow'
 import { moveText } from './annotations'
 import { followingLabel, includesSource, sourceSet, updateSources } from './conditionSources.js'
@@ -351,12 +352,15 @@ const Canvas = forwardRef(function Canvas(
           g.v = viewRef.current
           g.p = p
         } else if (g.type === 'link') setGhost((prev) => prev && { ...prev, ...p })
-        else if (g.type === 'junction') updateJunction(g, p)
+        else if (g.type === 'junction') updateJunction(g, p, e)
       }
     }
     const key = (e) => {
       const g = gesture.current
-      if (e.key === 'Alt' && g?.lastPoint) {
+      if (g?.type === 'junction' && g.lastPoint && (e.key === 'Alt' || e.key === 'Shift')) {
+        e.preventDefault()
+        updateJunction(g, g.lastPoint, e)
+      } else if (e.key === 'Alt' && g?.lastPoint) {
         e.preventDefault()
         const update = g.type === 'drag' ? updateDrag : g.grip === 'segment' ? updateSegment : updateLabel
         update(g, g.lastPoint, e.type === 'keydown')
@@ -501,9 +505,9 @@ const Canvas = forwardRef(function Canvas(
       changeMode('select')
       return
     }
-    const base = recordPositions(doc, graph.nodes)
-    const state = makeState(base, { x: Math.round(p.x), y: Math.round(p.y) })
-    commit({ ...base, states: [...base.states, state], initial: base.initial || state.id })
+    const state = makeState(doc, { x: Math.round(p.x), y: Math.round(p.y) })
+    const next = { ...doc, states: [...doc.states, state], initial: doc.initial || state.id }
+    commit(recordPositions(next, graph.nodes))
     choose({ kind: 'state', id: state.id }, true)
     changeMode('select')
   }
@@ -602,40 +606,18 @@ const Canvas = forwardRef(function Canvas(
     const pos = { x: initial.x + (p.x - g.p.x), y: initial.y + (p.y - g.p.y) }
     return controlPatch(edge, index, pos)
   }
-  function junctionOffset(g, p) {
-    let dx = Math.round(g.junction.dx + p.x - g.p.x)
-    let dy = Math.round(g.junction.dy + p.y - g.p.y)
-    const snap = 5 / viewRef.current.z
-    const { side } = g.junction
-    if (side === 'top' || side === 'bottom') {
-      if (Math.abs(dx) < snap) dx = 0
-      dy = side === 'bottom' ? Math.max(10, dy) : Math.min(-10, dy)
-    } else {
-      if (Math.abs(dy) < snap) dy = 0
-      dx = side === 'right' ? Math.max(10, dx) : Math.min(-10, dx)
-    }
-    // A derived tap stays in its target column (or row). Moving it shifts
-    // the shared run perpendicular to its length, leaving the other axis fixed.
-    if (g.junction.rootKey) {
-      if (side === 'top' || side === 'bottom') dx = g.junction.dx
-      else dy = g.junction.dy
-    }
-    return { dx, dy }
-  }
-  function updateJunction(g, p) {
-    const offset = junctionOffset(g, p)
-    if (!g.source) {
-      // Pulling the shared stem always previews a move of the whole fork.
-      setPreview({ junction: g.junction, id: g.id, data: offset })
+  function updateJunction(g, p, e) {
+    g.lastPoint = p
+    const layout = junctionDrag(g, p, viewRef.current.z, e)
+    if (!g.source && !layout.pinning) {
+      // Dragging a stem previews the new route. Keep a dot's wires still
+      // until release so they remain usable as connection targets.
+      setGhost(null)
+      setPreview({ junction: g.root, id: g.id, data: layout.data, guides: layout.guides })
       return
     }
-    // Keep the existing wires still while drawing from the dot. A hollow
-    // circle shows where the junction would land on a drop in open space.
-    const movePoint = !g.linkOnly && {
-      x: g.junction.x + offset.dx - g.junction.dx,
-      y: g.junction.y + offset.dy - g.junction.dy,
-    }
-    setGhost({ from: g.junction.to ?? g.junction.from, ...g.source, ...p, movePoint })
+    setPreview(null)
+    setGhost({ from: g.root.to ?? g.root.from, ...portOf(g.junction), ...p, ...layout })
   }
   function portOf(junction) {
     return {
@@ -722,7 +704,19 @@ const Canvas = forwardRef(function Canvas(
             : junction.edgeIds[0]
         const linkOnly = mode === 'connect'
         const source = linkOnly || hit.classList.contains('junction') ? portOf(junction) : null
-        gesture.current = { type: 'junction', p, junction, id, source, linkOnly }
+        const root = junction.rootKey ? graph.junctions.find((j) => j.key === junction.rootKey) : junction
+        const ports = junctionPorts(root, graph.edges)
+        gesture.current = {
+          type: 'junction',
+          p,
+          junction,
+          root,
+          nodes: graph.nodes,
+          ports,
+          id,
+          source,
+          linkOnly,
+        }
         lastHit.current = gesture.current
         return
       }
@@ -844,7 +838,7 @@ const Canvas = forwardRef(function Canvas(
     g.moved = true
     setHoverId(null)
     if (g.type === 'junction') {
-      updateJunction(g, p)
+      updateJunction(g, p, e)
       return
     }
     if (g.type === 'link') setGhost({ from: from || g.node, ...(from ? sourcePort.current : g.source), ...p })
@@ -875,8 +869,9 @@ const Canvas = forwardRef(function Canvas(
     setPreview(null)
     if (!g || e.type === 'pointercancel') return
     if (g.type === 'junction') {
-      const dest = g.moved && g.source && nodeAt(graph.nodes, p, viewRef.current.z, true)
-      const owner = g.junction.to ?? g.junction.from
+      const drop = g.moved && junctionDrag(g, p, viewRef.current.z, e)
+      const owner = g.root.to ?? g.root.from
+      const dest = drop?.dest
       if (dest) {
         connect(owner, dest.id, g.source, attachment(dest, p, viewRef.current.z))
       } else if (g.linkOnly) {
@@ -885,9 +880,9 @@ const Canvas = forwardRef(function Canvas(
         else if (!g.moved) beginLink(owner, g.source)
         else changeMode('select')
       } else if (g.moved) {
-        const offset = junctionOffset(g, p)
-        if (offset.dx !== g.junction.dx || offset.dy !== g.junction.dy)
-          commit(setJunction(doc, g.junction, offset))
+        if (drop.changed) commit(setJunction(doc, g.root, drop.data))
+        if (drop.anchorTarget) notify('Junction anchored to ' + drop.anchorTarget.code)
+        else if (drop.pinning && !drop.data) notify('Choose a state as the anchor.')
       } else choose({ kind: 'edge', id: g.id })
       return
     }
@@ -1021,24 +1016,30 @@ const Canvas = forwardRef(function Canvas(
   const origin = ghost && graph.nodes.find((n) => n.id === ghost.from)
   const joint = ghost?.junctionKey && graph.junctions.find((j) => j.key === ghost.junctionKey)
   const over = joint && nodeAt(graph.nodes, ghost, view.z, true)
-  const target = over && over.id !== origin.id && canJoin(over, joint.incoming) ? over : null
+  const target = !ghost?.pinning && over && over.id !== origin.id && canJoin(over, joint.incoming) ? over : null
   const originPoint = joint || (origin ? pointAt(origin, ghost.port, ghost.ratio) : ghost?.pin)
   const movePoint = !over && ghost?.movePoint
   const branch = target ? previewBranch(graph, joint, target, attachment(target, ghost, view.z)) : null
   function branchHint() {
     if (!joint) return null
+    if (ghost.pinning) {
+      if (ghost.anchorTarget)
+        return 'Anchor junction to ' + ghost.anchorTarget.code + (over ? ' · Keep current position' : '')
+      return 'Shift · Drop on a state or snap to its guide to anchor the junction'
+    }
     if (target) {
       const [source, destination] = joint.incoming ? [target, origin] : [origin, target]
       const global = source.role === 'global'
       const rank = 1 + graph.edges.filter((e) => (global ? e.global : e.from === source.id)).length
-      return `Add ${global ? 'Global' : source.code} → ${destination.code} · ${global ? 'G' : 'P'}${rank}`
+      const hint = !global && !gesture.current?.linkOnly ? ' · Shift to anchor' : ''
+      return `Add ${global ? 'Global' : source.code} → ${destination.code} · ${global ? 'G' : 'P'}${rank}${hint}`
     }
     if (over) return joint.incoming ? 'Choose another state or a global condition' : 'Choose a different state'
     if (!movePoint) return null
-    if (joint.incoming) return 'Drop on a state or global condition to add a source, or on empty space to move'
-    return joint.rootKey
-      ? 'Drop on a state to connect or drag to move the shared line'
-      : 'Drop on a state to connect or on empty space to move'
+    return (
+      (joint.incoming ? 'Drop on a state or global condition to add a source' : 'Drop on a state to connect') +
+      ' · Shift to anchor · Alt to skip snapping'
+    )
   }
   const branchTip = branchHint()
   const drawingFrom = joint || (sourcePort.current.junctionKey && sourcePort.current)
@@ -1059,6 +1060,7 @@ const Canvas = forwardRef(function Canvas(
         ? { kind: 'edge', id: preview.id, label: preview.label }
         : selection
   const selectedEdge = marquee?.kind === 'edge' && graph.edges.find((e) => e.id === marquee.id)
+  const junctionGuides = ghost?.guides ?? preview?.guides
   const measurement = measureGap(drag?.guides, view.z)
   const { bounds } = graph
   const needsMap =
@@ -1168,9 +1170,10 @@ const Canvas = forwardRef(function Canvas(
               zoom={view.z}
               connecting={mode === 'connect' || !!ghost}
               from={joint?.to || joint?.from || from}
-              branchTarget={target?.id}
+              branchTarget={ghost?.anchorTarget?.id ?? target?.id}
               drawingFork={!!drawingFrom && !drawingFrom.incoming}
             />
+            {junctionGuides && <AlignmentGuides guides={junctionGuides} zoom={view.z} />}
             {hoverNode && <QuickArrows node={hoverNode} arrows={arrows} add={quickAdd} />}
             {measurement && <GapLabel measurement={measurement} />}
             {preview?.label && selectedEdge && (
@@ -1199,11 +1202,11 @@ const Canvas = forwardRef(function Canvas(
                 pointerEvents="none"
               />
             )}
-            {originPoint && !ghost.attached && (!over || target) && (
+            {originPoint && !ghost.attached && (!over || target || ghost.anchorTarget) && (
               <path
                 pointerEvents="none"
                 fill="none"
-                className={joint ? 'branch-preview' : undefined}
+                className={ghost.pinning ? 'anchor-preview' : joint ? 'branch-preview' : undefined}
                 d={
                   branch?.path ||
                   `M${originPoint.x} ${originPoint.y} L${(movePoint || ghost).x} ${(movePoint || ghost).y}`
@@ -1211,7 +1214,7 @@ const Canvas = forwardRef(function Canvas(
                 stroke="var(--ink)"
                 strokeWidth="2"
                 strokeDasharray="6 4"
-                markerEnd={movePoint || joint?.incoming ? undefined : 'url(#tip1)'}
+                markerEnd={movePoint || joint?.incoming || ghost.pinning ? undefined : 'url(#tip1)'}
               />
             )}
             {branch?.split && (

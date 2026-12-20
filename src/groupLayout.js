@@ -70,7 +70,7 @@ function between(a, b, edge) {
 // move together, including the other columns of a multi-column diagram.
 // Parallel requests at the same cut share space. Count any earlier cuts
 // between the same two endpoints towards the requested minimum.
-function expand(nodes, axis, requests) {
+function expand(nodes, axis, requests, temporary = false) {
   if (!requests.length) return
   const { coord, start, end } = axis
   const ordered = [...nodes].sort((a, b) => a[start] - b[start])
@@ -98,15 +98,19 @@ function expand(nodes, axis, requests) {
   let i = 0
   for (const node of ordered) {
     while (cuts[i] && cuts[i].at <= node[start]) i++
-    if (!i) continue
-    const delta = cuts[i - 1].offset
+    const delta = i ? cuts[i - 1].offset : 0
+    if (temporary) {
+      node.conditionShift = delta
+      node.displayY = node.y + delta
+    }
+    if (!delta) continue
     node[coord] += delta
     node[start] += delta
     node[end] += delta
   }
 }
 
-export function reserveGroupSpace(doc, nodes, ports, measureLabel) {
+export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
   const states = nodes.filter((n) => n.kind !== 'text')
   const lookup = new Map(states.map((n) => [n.id, n]))
   const frames = groupFrames(doc.groups, lookup)
@@ -131,10 +135,13 @@ export function reserveGroupSpace(doc, nodes, ports, measureLabel) {
       reserve(between(frame, other), 24)
     }
   }
+  const multiline = []
   const dots = new Map()
   for (const port of ports) {
     if (port.disabled) continue
-    const dot = junctionPosition(port, lookup, doc.verticalGap)
+    // A user-positioned dot may be pinned to the very row being moved.
+    // Use its natural stem for clearance to avoid a feedback loop.
+    const dot = junctionPosition({ ...port, preference: undefined }, lookup, doc.verticalGap)
     for (const id of dot.edgeIds) {
       if (!dots.has(id)) dots.set(id, [])
       dots.get(id).push(dot)
@@ -146,34 +153,60 @@ export function reserveGroupSpace(doc, nodes, ports, measureLabel) {
     if (!a || !b) continue
     const from = byState.get(a.id)
     const to = byState.get(b.id)
-    if (from === to) continue
-    const channel = between(from ?? a, to ?? b)
-    if (!channel) continue
-    const label = measureLabel(edge, a, b)
+    const crossing = from !== to
+    // Separate rows, never two neighbours in the same horizontal run.
+    const channel = crossing ? between(from ?? a, to ?? b) : gap(a, b, y)
+    if (!channel || a === b) continue
+    if (!crossing && gap(a, b, x)) {
+      const vertical = (side) => side === 'top' || side === 'bottom'
+      const viaStem = dots.get(edge.id)?.some((dot) => vertical(dot.side))
+      if (!viaStem && !vertical(edge.fromPort) && !vertical(edge.toPort) && edge.route !== 'vertical') continue
+    }
+    const label = measureLabel(edge, a, b, crossing)
+    if (!crossing && label.lines.length < 2) continue
     if (!label.labelWidth) continue
     // Keep the midpoint on the private leg even if a fork or merge sits
     // outside the frame. Its shared stem must stay clear of the label.
     const { coord, start, end, size } = channel.axis
-    let stem = 0
+    let before = 0,
+      after = 0
     for (const dot of dots.get(edge.id) ?? []) {
       const owner = dot.to ?? dot.from
       const state = lookup.get(owner)
-      const box = byState.get(owner) ?? state
+      const box = crossing ? (byState.get(owner) ?? state) : state
       // A horizontal stem grows as the gutter opens. Allow for its final
       // length so another layout pass won't need to expand it again.
-      const flexible = channel.axis === x && !dot.manual
+      const flexible = channel.axis === x
       if (box === channel.a && dot.side === end) {
         const position = flexible ? state[end] + maxSideStem : dot[coord]
-        stem = Math.max(stem, position - box[end])
+        before = Math.max(before, position - box[end])
       }
       if (box === channel.b && dot.side === start) {
         const position = flexible ? state[start] - maxSideStem : dot[coord]
-        stem = Math.max(stem, box[start] - position)
+        after = Math.max(after, box[start] - position)
       }
     }
-    reserve(channel, label[size] + 2 * (16 + stem))
+    // The label between two frames is centered in the full gap. Inside
+    // a group (or outside all groups) it sits on its own private branch.
+    const stems = crossing ? 2 * Math.max(before, after) : before + after
+    if (crossing) reserve(channel, (channel.axis === y ? 24 : label[size]) + 32 + stems)
+    if (channel.axis === y && label.lines.length > 1) {
+      multiline.push({ a, b, crossing, height: label.labelHeight + 40 + stems })
+    }
   }
   for (const axis of [y, x]) expand(states, axis, requests[axis.coord])
+
+  // This second pass is reversible. Measure the remaining shortfall after
+  // group frames and shared stems have reserved their ordinary spacing.
+  if (!multiline.length) return
+  const updated = frameIndex(groupFrames(doc.groups, lookup))
+  requests.y = []
+  for (const { a, b, crossing, height } of multiline) {
+    const from = crossing ? (updated.get(a.id) ?? a) : a
+    const to = crossing ? (updated.get(b.id) ?? b) : b
+    reserve(gap(from, to, y), height)
+  }
+  expand(states, y, requests.y, true)
 }
 
 // Pick the point on the actual route in the middle of the free space.

@@ -68,18 +68,20 @@ export function addSuccessor(doc, graph, sourceId, side) {
   state.code = nextCode(doc, source.code, state.code)
   const [box] = nodeRects({ ...doc, states: [state], texts: [] })
   const { nodes, position } = makeRoom(doc, graph.nodes, source, box, side)
-  const base = recordPositions(doc, nodes)
-  const states = base.states.slice()
+  const states = doc.states.slice()
   const index = states.findIndex((s) => s.id === sourceId)
   states.splice(index + 1, 0, { ...state, ...position, frame: { w: box.w, h: box.h } })
   const edge = { id: uid(), from: sourceId, to: state.id, label: '' }
   return {
-    next: {
-      ...base,
-      states: maintainSequence(doc.states, states),
-      useStateOrder: true,
-      transitions: [...base.transitions, edge],
-    },
+    next: recordPositions(
+      {
+        ...doc,
+        states: maintainSequence(doc.states, states),
+        useStateOrder: true,
+        transitions: [...doc.transitions, edge],
+      },
+      nodes,
+    ),
     id: state.id,
   }
 }

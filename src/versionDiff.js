@@ -27,6 +27,10 @@ function port(side, ratio = 0.5) {
   return name ? name + ' ' + number(ratio * 100) + '%' : 'Auto'
 }
 
+function anchorSides({ ax, ay }) {
+  return ['Left', 'Center', 'Right'][ax + 1] + ' / ' + ['Top', 'Center', 'Bottom'][ay + 1]
+}
+
 // Compare references by ID. Renaming a state must not look like a change
 // to every transition, anchor and group that mentions it.
 function context(doc) {
@@ -171,8 +175,13 @@ function stateFields(s, ctx, other, extra) {
     for (const { side, ratio } of other.states.get(s.id)?.[key] ?? []) {
       fields[label + port(side, ratio)] = 'Auto'
     }
-    for (const { side, ratio, disabled, dx, dy } of s[key] ?? []) {
-      fields[label + port(side, ratio)] = disabled ? 'Off' : px(point({ x: dx, y: dy }))
+    for (const { side, ratio, disabled, dx, dy, anchor } of s[key] ?? []) {
+      const title = label + port(side, ratio)
+      fields[title] = disabled ? 'Off' : px(point({ x: dx, y: dy }))
+      if (anchor) {
+        fields[title + ' · Anchored to'] = ctx.ref(anchor.id)
+        fields[title + ' · Anchor'] = anchorSides(anchor) + ' · ' + px(point({ x: anchor.dx, y: anchor.dy }))
+      }
     }
   }
   // Keep non-default values on the added/removed object itself instead of
@@ -254,8 +263,7 @@ function textFields(box, ctx, other, extra) {
     'Text formatting': box.noteFor ? undefined : formatting(box.rich?.text),
     'Anchored to': anchor ? ctx.ref(anchor.id) : anchor === null ? 'Free' : 'Auto',
     Position: anchor ? undefined : point(box),
-    Anchor:
-      anchor && ['Left', 'Center', 'Right'][anchor.ax + 1] + ' / ' + ['Top', 'Center', 'Bottom'][anchor.ay + 1],
+    Anchor: anchor && anchorSides(anchor),
     Offset: anchor && point({ x: anchor.dx, y: anchor.dy }),
   }
   if (box.role === 'note')

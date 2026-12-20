@@ -16,7 +16,7 @@ import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.j
 import { pinAt, pinnedPoint, nearestState } from './anchors.js'
 import { clamp, defaultShape, defaultVerticalGap } from './model.js'
 import { canvasPriorities } from './priorities.js'
-import { groupFrames, reserveGroupSpace } from './groupLayout.js'
+import { groupFrames, reserveConditionSpace } from './groupLayout.js'
 import { placeLabels, globalBadges } from './labels.js'
 import { mono, sans, layoutRichBox, widestLine } from './richLayout.js'
 export { mono, sans }
@@ -426,8 +426,9 @@ function portGroups(doc, nodes) {
 export function edgeDetails(doc, edgeId) {
   // The inspector and the canvas must agree after a leg slides past a
   // routing anchor. Keep disabled ports available for re-enabling too.
-  const { edges, junctions, disabledJunctions } = graphOf(doc)
+  const { nodes, edges, junctions, disabledJunctions } = graphOf(doc)
   return {
+    nodes,
     canStraighten: edges.find((e) => e.id === edgeId)?.canStraighten,
     junctions: [...junctions, ...disabledJunctions].filter((j) => !j.rootKey && j.edgeIds.includes(edgeId)),
   }
@@ -467,11 +468,11 @@ export function placedNodes(doc, drag = null, labels, measured) {
   const nodes = positioned(nodeRects(doc), doc.verticalGap)
   const ports = portGroups(doc, nodes)
   reserveJunctionSpace(nodes, ports, doc.verticalGap)
-  if (doc.groups?.length) {
+  if (doc.groups?.length || doc.showLabels !== false) {
     labels ??= canvasPriorities(doc).labels
-    reserveGroupSpace(doc, nodes, ports, (edge, a, b) => {
-      const condition = measureCondition(doc, edge, a, b, labels.get(edge.id), true)
-      measured?.set(edge.id, condition)
+    reserveConditionSpace(doc, nodes, ports, (edge, a, b, crossing) => {
+      const condition = measureCondition(doc, edge, a, b, labels.get(edge.id), crossing)
+      if (crossing || !drag) measured?.set(edge.id, condition)
       return condition
     })
   }
@@ -606,7 +607,9 @@ export function graphOf(doc, drag = null) {
 // Keep the first row fixed. Translate each subsequent block as a whole,
 // measuring the gap from its current top to the preceding block's bottom.
 export function applyVerticalGap(doc, verticalGap) {
-  const nodes = placedNodes(doc)
+  // Apply a new baseline even when it happens to equal the current gap
+  // with a tall condition visible.
+  const nodes = placedNodes({ ...doc, showLabels: false })
   let previousBottom
   let changed = false
   for (const block of stateBlocks(nodes)) {
