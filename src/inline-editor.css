@@ -1,6 +1,9 @@
-.canvas .editing-field,
-.canvas .note-box:has(.editing-field) .note-base {
+.canvas .editing-field {
   opacity: 0;
+}
+.canvas .note-box:has(.editing-field) .note-base[stroke='none'] {
+  stroke: var(--nodeLine);
+  stroke-dasharray: 6 4;
 }
 .inline-editor {
   position: absolute;
@@ -19,6 +22,9 @@
   color: var(--field-color, var(--ink));
   background: transparent;
   box-shadow: none;
+}
+.box-editor {
+  padding: 12px;
 }
 .field-editor .tiptap::selection,
 .field-editor .tiptap *::selection {

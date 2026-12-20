@@ -44,11 +44,14 @@ function positionEditor(panel, canvas, info, view) {
     const py = point?.y ?? box.y
     x = px + 15 + width < w ? px + 15 : box.x - width - 16
     y = py - 18
-  } else if (advanced || info.kind === 'text') {
-    const padding = advanced ? 12 : globalBox.padding
-    x = box.x + padding * view.z - 5 * z
-    y = box.y + (advanced ? padding : globalBox.top) * view.z - 4 * z
-    width = box.width / view.z - 2 * padding + 10
+  } else if (advanced) {
+    x = box.x
+    y = box.y
+    width = box.width / view.z
+  } else if (info.kind === 'text') {
+    x = box.x + globalBox.padding * view.z - 5 * z
+    y = box.y + globalBox.top * view.z - 4 * z
+    width = box.width / view.z - 2 * globalBox.padding + 10
   } else {
     // Follow the actual glyph bounds. A changed name can grow to the right
     // without re-routing the diagram or pushing the caret out of view.
@@ -71,10 +74,11 @@ function positionEditor(panel, canvas, info, view) {
     maxWidth: maxW + 'px',
     maxHeight: maxH + 'px',
     width: comment || advanced || info.kind === 'text' ? size + 'px' : 'max-content',
-    '--inline-max': Math.min(520, maxH - (comment ? 90 : 12)) + 'px',
+    '--inline-max': Math.min(520, maxH - (comment ? 90 : advanced ? 24 : 12)) + 'px',
   })
   panel.style.left = clamp(x, 8, w - panel.offsetWidth * z - 8) + 'px'
   panel.style.top = clamp(y, 8, h - panel.offsetHeight * z - 8) + 'px'
+  return box
 }
 
 export default function InlineEditor({
@@ -129,7 +133,25 @@ export default function InlineEditor({
   }, [info, canvas, doc, isGlobal, isNumber, previewGlobal])
 
   useLayoutEffect(() => {
-    const place = () => positionEditor(panel.current, canvas, info, view)
+    const note = inlineTarget(canvas, info).scope?.querySelector('.note-base')
+    // Measure the original SVG bounds first. Follow the editor as it wraps
+    // or moves inside the viewport, without changing the saved box.
+    const restore = () => {
+      if (note) for (const key of ['x', 'y', 'width', 'height']) note.style.removeProperty(key)
+    }
+    const place = () => {
+      restore()
+      const box = positionEditor(panel.current, canvas, info, view)
+      if (!note) return
+      const area = panel.current.getBoundingClientRect()
+      const rect = canvas.getBoundingClientRect()
+      Object.assign(note.style, {
+        x: (area.x - rect.x - box.x) / view.z + 'px',
+        y: (area.y - rect.y - box.y) / view.z + 'px',
+        width: area.width / view.z + 'px',
+        height: area.height / view.z + 'px',
+      })
+    }
     place()
     const observer = new ResizeObserver(place)
     observer.observe(panel.current)
@@ -138,7 +160,10 @@ export default function InlineEditor({
       const frame = inlineTarget(canvas, info).scope?.querySelector('.text-base')
       if (frame) observer.observe(frame)
     }
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      restore()
+    }
   }, [canvas, view, info, editor, isGlobal])
 
   function done(exportFile = false, clear = false) {
@@ -191,6 +216,7 @@ export default function InlineEditor({
   const classes = [
     'inline-editor',
     comment ? 'comment-editor' : 'field-editor',
+    advanced && !comment ? 'box-editor' : '',
     !advanced && info.kind !== 'group' ? 'code-field' : '',
     isGlobal ? 'global-editor' : '',
   ].join(' ')

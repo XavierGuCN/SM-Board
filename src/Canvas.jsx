@@ -494,7 +494,7 @@ const Canvas = forwardRef(function Canvas(
         x: Math.round(p.x),
         y: Math.round(p.y),
         role: note ? 'note' : 'global',
-        ...(!note && { sourceIds: pendingSources }),
+        ...(note ? { border: 'solid' } : { sourceIds: pendingSources }),
       }
       commit({ ...doc, texts: [...doc.texts, box] })
       choose({ kind: 'text', id: box.id }, true)
