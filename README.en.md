@@ -42,7 +42,7 @@ Edit state IDs, names, conditions, and rich-text notes in place. Changes sync bo
 
 ## Transition coverage
 
-Rows show sources and columns show destinations. Hover over a green check to see the transition conditions. Blank cells mean no transition. Gray dashes exclude self-loops. The matrix includes global conditions by default for their selected sources.
+Rows show sources and columns show destinations. Hover over a green check or a blank cell to see both full state names and either the conditions in priority order or “No transition”. Click to dismiss. Gray dashes exclude self-loops. The matrix includes global conditions by default for their selected sources.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.png">

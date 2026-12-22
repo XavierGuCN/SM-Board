@@ -4,6 +4,8 @@ const title = 'Transition coverage'
 const dialog = (page) => page.getByRole('dialog', { name: title })
 const cell = (page, from, to) => dialog(page).locator(`[data-from="s${from}"] [data-to="s${to}"]`)
 const checkbox = (page) => dialog(page).getByRole('checkbox', { name: 'Include global conditions' })
+const tooltip = (page) => dialog(page).getByRole('tooltip')
+const conditions = (page) => tooltip(page).locator('.tt-condition')
 
 function project(size = 3) {
   return {
@@ -61,7 +63,7 @@ test('行是起点，列是终点，只有显式转移显示绿底勾，忽略�
   await expect(dialog(page)).toContainText('2 covered pairs')
   await expect(cell(page, 3, 3)).toHaveCSS('background-color', 'rgb(237, 237, 237)')
   await expect(cell(page, 1, 1)).toHaveAccessibleName('Self-loop, excluded')
-  await expect(cell(page, 1, 2)).toHaveAttribute('title', /P1.*cond_1\nP2.*cond_2\n&& cond_3/)
+  await expect(cell(page, 1, 2)).toHaveAccessibleName(/P1.*cond_1.*P2.*cond_2.*&& cond_3/)
   await expect(cell(page, 2, 1)).toHaveAccessibleName('No transition')
   await expect(cell(page, 2, 1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(cell(page, 1, 2)).toHaveCSS('background-color', 'rgb(225, 238, 229)')
@@ -73,6 +75,77 @@ test('行是起点，列是终点，只有显式转移显示绿底勾，忽略�
   await expect(cell(page, 3, 3)).toHaveCSS('background-color', 'rgb(68, 68, 68)')
   await expect(cell(page, 1, 2)).toHaveCSS('background-color', 'rgb(54, 72, 61)')
   await expect(cell(page, 1, 3)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
+
+test('Coverage details appear immediately, dismiss on click and follow the next cell', async ({ page }) => {
+  await open(page, project())
+  const tip = tooltip(page)
+  const covered = cell(page, 1, 2)
+  const empty = cell(page, 2, 1)
+  await expect(covered).not.toHaveAttribute('title')
+  await expect(empty).not.toHaveAttribute('title')
+
+  // No dwell time should be needed for either kind of cell.
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 5000))
+  await covered.hover()
+  await expect(tip).toBeVisible()
+  await expect(tip).toContainText(/S1.*STATE_1.*S2.*STATE_2/s)
+  await expect(conditions(page)).toHaveText([/P1.*cond_1/s, /P2.*cond_2\n&& cond_3/s])
+  await covered.click()
+  await expect(tip).toBeHidden()
+  await covered.hover({ position: { x: 5, y: 5 } })
+  await expect(tip).toBeHidden()
+  await empty.hover()
+  await expect(tip).toContainText(/S2.*STATE_2.*S1.*STATE_1.*No transition/s)
+  await expect(tip).not.toContainText('cond_1')
+  await page.clock.resume()
+
+  await cell(page, 2, 3).hover()
+  await expect(conditions(page)).toHaveText([/P1.*One Clock/s])
+  await cell(page, 3, 3).hover()
+  await expect(tip).toBeHidden()
+  await covered.hover()
+  await expect(tip).toBeVisible()
+  await dialog(page).getByRole('heading').hover()
+  await expect(tip).toBeHidden()
+})
+
+test('Long condition lists stay reachable without scrolling the matrix', async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 630 })
+  const doc = project()
+  doc.transitions = Array.from({ length: 32 }, (_, i) => ({
+    id: 't' + i,
+    from: 's1',
+    to: 's2',
+    label: 'condition_' + (i + 1),
+  }))
+  await open(page, doc)
+  await cell(page, 1, 2).hover()
+  const tip = tooltip(page)
+  await expect(tip).toBeInViewport({ ratio: 1 })
+  const box = await tip.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 })
+  await page.mouse.wheel(0, 1600)
+  const last = conditions(page).last()
+  await expect(last).toBeInViewport()
+  await expect(last).toHaveText(/P32.*condition_32/)
+  await last.click()
+  await expect(tip).toBeHidden()
+})
+
+test.describe('Touch input', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 680 } })
+  test('Tap shows details, a second tap dismisses them', async ({ page }) => {
+    await open(page, project())
+    const covered = cell(page, 1, 2)
+    await covered.tap()
+    await expect(tooltip(page)).toContainText('cond_1')
+    await covered.tap()
+    await expect(tooltip(page)).toBeHidden()
+    await cell(page, 2, 1).tap()
+    await expect(tooltip(page)).toContainText('No transition')
+  })
 })
 
 test('Compact cells, a split From/To header, target IDs and one-line source labels', async ({ page }) => {
@@ -110,14 +183,17 @@ test('旧项目默认计入所有来源，保留局部和全局优先级，取�
   await expect(checkbox(page)).toBeChecked()
   await expect(dialog(page)).toContainText('3 covered pairs')
   await expect(dialog(page).locator('td[data-to="s2"]')).toHaveText(['✓', '—', '✓'])
-  await expect(cell(page, 1, 2)).toHaveAttribute(
-    'title',
-    /P1.*cond_1[\s\S]*P2.*cond_2[\s\S]*G1.*global_1.*cond_5/,
-  )
+  await cell(page, 1, 2).hover()
+  await expect(conditions(page)).toHaveText([/P1.*cond_1/s, /P2.*cond_2/s, /G1.*global_1.*cond_5/s])
   await expect(cell(page, 3, 1)).toHaveText('')
   await checkbox(page).uncheck()
   await expect(cell(page, 1, 2)).toHaveText('✓')
   await expect(cell(page, 3, 2)).toHaveText('')
+  await cell(page, 3, 2).hover()
+  await expect(tooltip(page)).toContainText('No transition')
+  await cell(page, 1, 2).hover()
+  await expect(conditions(page)).toHaveText([/P1.*cond_1/s, /P2.*cond_2/s])
+  await cell(page, 1, 2).click()
   await expect(dialog(page)).toContainText('2 covered pairs')
   expect(await stored()).toEqual(before)
   await page.keyboard.press('Escape')
@@ -145,10 +221,12 @@ test('同一目标的全局条件按来源独立生效，空范围不生效，�
   await expect(dialog(page)).toContainText('5 covered pairs')
   await expect(dialog(page).locator('td[data-to="s2"]')).toHaveText(['', '✓', '✓', '—', '✓'])
   await expect(dialog(page).locator('td[data-to="s5"]')).toHaveText(['—', '', '', '', ''])
-  await expect(cell(page, 1, 2)).toHaveAttribute('title', /P1.*cond_1[\s\S]*G1.*first$/)
+  await cell(page, 1, 2).hover()
+  await expect(conditions(page)).toHaveText([/P1.*cond_1/s, /P2.*cond_2/s, /G1.*first/s])
   await expect(cell(page, 3, 2)).toHaveAccessibleName(/G1.*first.*G2.*second/)
   await expect(cell(page, 4, 2)).not.toHaveAccessibleName(/G1/)
-  await expect(cell(page, 4, 3)).toHaveAttribute('title', /G4.*second.*extra/)
+  await cell(page, 4, 3).hover()
+  await expect(conditions(page)).toHaveText([/G4.*second.*extra/s])
   await expect(cell(page, 3, 3)).toHaveText('—')
   await checkbox(page).uncheck()
   await expect(cell(page, 4, 3)).toHaveText('')
@@ -180,6 +258,8 @@ test('窄屏大表可滚动到末行末列，行列标题固定，返回开头�
   await page.setViewportSize({ width: 390, height: 680 })
   const doc = project(96)
   doc.transitions.push({ id: 't5', from: 's96', to: 's96', label: 'last' })
+  doc.states[95].name = 'STATE_WAIT_FOR_ACKNOWLEDGEMENT_FROM_CONTROLLER'
+  doc.transitions.push({ id: 't6', from: 's95', to: 's96', label: 'ack_received' })
   await open(page, doc)
   const scroll = dialog(page).locator('.tt-scroll')
   const corner = dialog(page).locator('thead th').first()
@@ -190,7 +270,12 @@ test('窄屏大表可滚动到末行末列，行列标题固定，返回开头�
   await expect(dialog(page).locator('tbody th').last()).toBeInViewport()
   await expect(dialog(page).locator('thead th').last()).toBeInViewport()
   expect(await corner.boundingBox()).toEqual(before)
+  await cell(page, 95, 96).hover()
+  await expect(tooltip(page)).toContainText(doc.states[95].name)
+  await expect(tooltip(page)).toContainText('ack_received')
+  await expect(tooltip(page)).toBeInViewport({ ratio: 1 })
   await scroll.evaluate((el) => el.scrollTo(0, 0))
+  await expect(tooltip(page).filter({ hasText: 'ack_received' })).toBeHidden()
   await expect(cell(page, 1, 2)).toBeInViewport()
   await expect(cell(page, 1, 2)).toHaveText('✓')
 })

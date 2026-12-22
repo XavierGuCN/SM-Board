@@ -103,10 +103,8 @@ test('Global rules precede all states in document order and local rows retain ev
   expect(doc.transitions.at(-1)).toMatchObject({ label: 'async', note: 'Local reset' })
   expect(doc.texts[0].sourceMode).toBe('following')
   await button(page, 'Transition coverage').click()
-  await expect(page.locator('[data-from=s3] [data-to=s2]')).toHaveAttribute(
-    'title',
-    /G1.*!rst_n \|\| fault.*gate/,
-  )
+  await page.locator('[data-from=s3] [data-to=s2]').hover()
+  await expect(page.getByRole('tooltip')).toContainText(/G1.*!rst_n \|\| fault.*gate/s)
 })
 
 test('State and transition edits use the same rich notes and conditions as the diagram', async ({ page }) => {

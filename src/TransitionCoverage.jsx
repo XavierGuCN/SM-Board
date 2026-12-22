@@ -1,5 +1,6 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
+import { clamp } from './model.js'
 import { conditionSummary } from './conditionText.js'
 import { transitionPriorities } from './priorities.js'
 import { includesSource, sourceSet } from './conditionSources.js'
@@ -19,7 +20,7 @@ function countSources(to, { direct, rules }, size) {
 }
 
 function indexEdges(doc) {
-  const columns = new Map(doc.states.map((state) => [state.id, { direct: new Map(), rules: [] }]))
+  const columns = new Map(doc.states.map((state) => [state.id, { state, direct: new Map(), rules: [] }]))
   const sources = new Map()
   for (const box of doc.texts) {
     if (box.role === 'note') continue
@@ -31,13 +32,13 @@ function indexEdges(doc) {
     const column = columns.get(edge.to)
     if (!column || edge.from === edge.to) continue
     const source = sources.get(edge.from)
-    const label = priorities.get(edge.id).label + '  ' + conditionSummary(edge, source)
+    const condition = { priority: priorities.get(edge.id).label, text: conditionSummary(edge, source) }
     if (source) {
-      column.rules.push({ ids: sourceSet(doc, source, edge.to), label })
+      column.rules.push({ ids: sourceSet(doc, source, edge.to), condition })
       hasGlobal = true
     } else {
       if (!column.direct.has(edge.from)) column.direct.set(edge.from, [])
-      column.direct.get(edge.from).push(label)
+      column.direct.get(edge.from).push(condition)
     }
   }
   let directCount = 0
@@ -55,10 +56,87 @@ function conditionsFor({ direct, rules }, from, includeGlobal) {
   if (!includeGlobal || !rules.length) return local
   const applicable = rules.filter((rule) => includesSource(rule.ids, from))
   if (!applicable.length) return local
-  return (local || []).concat(applicable.map((rule) => rule.label))
+  return (local || []).concat(applicable.map((rule) => rule.condition))
 }
 
 const fullName = (state) => state.code + ' · ' + state.name
+
+function Endpoint({ label, state }) {
+  return (
+    <div className="tt-endpoint">
+      <span>{label}</span>
+      <b>{state.code}</b>
+      <span>{state.name}</span>
+    </div>
+  )
+}
+
+function CellDetails({ preview, setPreview }) {
+  const { cell, from, to, conditions } = preview
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const tip = ref.current
+    const rect = cell.getBoundingClientRect()
+    const margin = 10
+    const above = rect.top - margin
+    const below = window.innerHeight - rect.bottom - margin
+    const right = window.innerWidth - margin
+    tip.style.maxHeight = ''
+    tip.scrollTop = 0
+    const { width, height } = tip.getBoundingClientRect()
+    let x = clamp(rect.left + (rect.width - width) / 2, margin, right - width)
+    let y
+    // Keep the hovered cell clear. Long lists can use the full height beside it.
+    // Leave no gap for scrollable lists so the pointer can enter them directly.
+    if (
+      height + margin > Math.max(above, below) &&
+      Math.max(rect.left - margin, right - rect.right) >= width + margin
+    ) {
+      const gap = tip.scrollHeight > tip.clientHeight ? 0 : margin
+      x = right - rect.right >= width + margin ? rect.right + gap : rect.left - width - gap
+      y = clamp(rect.top, margin, window.innerHeight - height - margin)
+    } else {
+      const down = below >= height + margin || below >= above
+      const space = down ? below : above
+      const gap = height + margin <= space ? margin : 0
+      tip.style.maxHeight = space + 'px'
+      y = down ? rect.bottom + gap : rect.top - Math.min(height, space) - gap
+    }
+    tip.style.left = x + 'px'
+    tip.style.top = y + 'px'
+    tip.toggleAttribute('data-scroll', tip.scrollHeight > tip.clientHeight)
+    cell.setAttribute('aria-describedby', tip.id)
+    return () => cell.removeAttribute('aria-describedby')
+  }, [cell])
+  return (
+    <div
+      ref={ref}
+      id="tt-details"
+      className="tt-tooltip"
+      role="tooltip"
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') setPreview(null)
+      }}
+    >
+      <div className="tt-route">
+        <Endpoint label="From" state={from} />
+        <Endpoint label="To" state={to} />
+      </div>
+      {conditions ? (
+        <div className="tt-conditions">
+          {conditions.map(({ priority, text }) => (
+            <div key={priority} className="tt-condition">
+              <b>{priority}</b>
+              <span>{text}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="tt-none">No transition</div>
+      )}
+    </div>
+  )
+}
 
 function Heading({ state, scope }) {
   return (
@@ -74,7 +152,8 @@ function Heading({ state, scope }) {
 const rowHeight = 30
 const block = 10
 
-function Matrix({ states, columns, includeGlobal }) {
+// Moving between cells should only redraw the tooltip, even in a large matrix.
+const Matrix = memo(function Matrix({ states, columns, includeGlobal, setPreview }) {
   const [start, setStart] = useState(0)
   const end =
     states.length > 60 ? Math.min(start + Math.ceil(900 / rowHeight) + 2 * block, states.length) : states.length
@@ -84,6 +163,13 @@ function Matrix({ states, columns, includeGlobal }) {
     currentHeader.current?.removeAttribute('data-active')
     currentHeader.current = header
     header?.setAttribute('data-active', '')
+  }
+  function inspect(cell, tap = false) {
+    if (!cell || cell.classList.contains('tt-ignored')) return setPreview(null)
+    const from = columns.get(cell.parentElement.dataset.from).state
+    const column = columns.get(cell.dataset.to)
+    const conditions = conditionsFor(column, from.id, includeGlobal)
+    setPreview((prev) => (tap && prev?.cell === cell ? null : { cell, from, to: column.state, conditions }))
   }
   function trackScroll(e) {
     if (states.length <= 60) return
@@ -113,8 +199,22 @@ function Matrix({ states, columns, includeGlobal }) {
           </tr>
         </thead>
         <tbody
-          onMouseOver={(event) => highlight(event.target.closest('td[data-to]'))}
-          onMouseLeave={() => highlight(null)}
+          onPointerOver={(e) => {
+            if (e.pointerType === 'touch') return
+            const cell = e.target.closest('td[data-to]')
+            highlight(cell)
+            inspect(cell)
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === 'touch') return
+            highlight(null)
+            if (!e.relatedTarget?.closest?.('.tt-tooltip')) setPreview(null)
+          }}
+          onClick={(e) => {
+            if (e.nativeEvent.pointerType !== 'touch') return
+            e.stopPropagation()
+            inspect(e.target.closest('td[data-to]'), true)
+          }}
         >
           {start > 0 && <Spacer rows={start} />}
           {states.slice(start, end).map((from, i) => (
@@ -130,14 +230,13 @@ function Matrix({ states, columns, includeGlobal }) {
                   )
                 }
                 const conditions = conditionsFor(columns.get(to.id), from.id, includeGlobal)
-                const title = conditions && fullName(from) + ' → ' + fullName(to) + '\n' + conditions.join('\n')
+                const summary = conditions?.map(({ priority, text }) => priority + ' ' + text).join(', ')
                 return (
                   <td
                     key={to.id}
                     data-to={to.id}
                     className={conditions ? 'tt-connected' : undefined}
-                    title={title}
-                    aria-label={conditions ? 'Transition, ' + conditions.join(', ') : 'No transition'}
+                    aria-label={conditions ? 'Transition, ' + summary : 'No transition'}
                   >
                     {conditions ? '✓' : ''}
                   </td>
@@ -150,7 +249,7 @@ function Matrix({ states, columns, includeGlobal }) {
       </table>
     </div>
   )
-}
+})
 
 function Spacer({ rows }) {
   return <tr aria-hidden="true" style={{ height: rows * rowHeight }} />
@@ -159,12 +258,18 @@ function Spacer({ rows }) {
 export default function TransitionCoverage({ doc, close }) {
   const dialog = useRef(null)
   const [includeGlobal, setIncludeGlobal] = useState(true)
+  const [preview, setPreview] = useState(null)
   const { columns, hasGlobal, directCount, totalCount } = useMemo(() => indexEdges(doc), [doc])
   const showGlobals = includeGlobal && hasGlobal
   useLayoutEffect(() => {
     const el = dialog.current
     el.showModal()
-    return () => el.close()
+    const hidePreview = () => setPreview(null)
+    window.addEventListener('resize', hidePreview)
+    return () => {
+      window.removeEventListener('resize', hidePreview)
+      el.close()
+    }
   }, [])
   const size = doc.states.length
   const count = showGlobals ? totalCount : directCount
@@ -179,8 +284,9 @@ export default function TransitionCoverage({ doc, close }) {
         close()
       }}
       onKeyDown={(e) => e.stopPropagation()}
+      onClick={() => setPreview(null)}
     >
-      <div className="sm-inner">
+      <div className="sm-inner" onScrollCapture={() => setPreview(null)}>
         <header className="sm-header">
           <div className="sm-titleblock">
             <h2 id="tt-title">Transition coverage</h2>
@@ -204,7 +310,7 @@ export default function TransitionCoverage({ doc, close }) {
         </header>
         {size ? (
           <>
-            <Matrix states={doc.states} columns={columns} includeGlobal={showGlobals} />
+            <Matrix states={doc.states} columns={columns} includeGlobal={showGlobals} setPreview={setPreview} />
             <footer className="tt-legend">
               <span>
                 <b className="tt-connected" aria-hidden="true">
@@ -230,6 +336,7 @@ export default function TransitionCoverage({ doc, close }) {
           </div>
         )}
       </div>
+      {preview && <CellDetails preview={preview} setPreview={setPreview} />}
     </dialog>
   )
 }

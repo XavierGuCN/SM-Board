@@ -109,8 +109,9 @@ test('Dragging a state renumbers automatic IDs and updates following sources wit
   await button(table, 'Close').click()
   await expect(page.locator('[data-state=b] .state-code')).toHaveText('S1')
   await button(page, 'Transition coverage').click()
-  await expect(page.locator('tr[data-from=b] [data-to=a]')).toHaveAttribute('title', /done/)
-  await expect(page.locator('tr[data-from=b] [data-to=a]')).not.toHaveAttribute('title', /G1/)
+  await page.locator('tr[data-from=b] [data-to=a]').hover()
+  await expect(page.getByRole('tooltip')).toContainText('done')
+  await expect(page.getByRole('tooltip')).not.toContainText('G1')
 })
 
 test('Local and global drag priorities preserve unrelated slots and keep notes with their edges', async ({

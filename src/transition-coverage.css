@@ -157,6 +157,75 @@
   outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
+.tt-tooltip {
+  position: fixed;
+  z-index: 4;
+  width: max-content;
+  min-width: min(244px, 100vw - 20px);
+  max-width: min(432px, 100vw - 20px);
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  overscroll-behavior: contain;
+  pointer-events: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+/* Keep neighboring cells hoverable unless the list itself needs scrolling. */
+.tt-tooltip[data-scroll] {
+  pointer-events: auto;
+}
+.tt-route,
+.tt-conditions {
+  display: grid;
+  gap: 7px 10px;
+  padding: 11px 14px;
+}
+.tt-route {
+  grid-template-columns: max-content fit-content(30%) minmax(0, 1fr);
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+}
+.tt-endpoint,
+.tt-condition {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  font: 13px/1.5 var(--code);
+  white-space: pre-wrap;
+}
+.tt-endpoint span:first-child {
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+  color: var(--muted);
+}
+.tt-endpoint b {
+  color: var(--ink);
+}
+.tt-conditions {
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 9px 10px;
+}
+.tt-condition b {
+  min-width: 28px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--tt-fill);
+  color: var(--tt-check);
+  font-size: 12px;
+  text-align: center;
+}
+.tt-none {
+  padding: 11px 14px;
+  color: var(--soft);
+}
 .tt-legend {
   flex-wrap: wrap;
   gap: 8px 18px;
