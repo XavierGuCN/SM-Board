@@ -186,7 +186,7 @@ test('备份完整历史并导入到独立项目，可继续访问原项目的�
       buffer: Buffer.from(JSON.stringify(data)),
     })
   await send(archive)
-  await button(page, 'Import project').click()
+  await button(page.getByRole('dialog'), 'Import project').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.reload()
   await openVersions(page)

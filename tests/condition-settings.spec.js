@@ -96,7 +96,7 @@ test('Label appearance and priority mode survive autosave, reload and JSON round
     mimeType: 'application/json',
     buffer: Buffer.from(project),
   })
-  await button(page, 'Import project').click()
+  await button(page.getByRole('dialog'), 'Import project').click()
   await verify()
 })
 

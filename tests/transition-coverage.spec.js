@@ -45,7 +45,7 @@ test('状态转移覆盖矩阵显示空画布提示，关闭后可继续编辑',
   await expect(checkbox(page)).toHaveCount(0)
   await dialog(page).getByRole('button', { name: 'Close' }).click()
   await expect(dialog(page)).toHaveCount(0)
-  await page.locator('.empty-board button').click()
+  await page.locator('.empty-board').getByRole('button', { name: 'Add state' }).click()
   await page.getByRole('button', { name: title, exact: true }).click()
   await expect(dialog(page).locator('td')).toHaveText(['—'])
 })

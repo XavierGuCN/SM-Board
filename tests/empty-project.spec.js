@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { fixture } from './fixtures.js'
 
 test('首次打开从空白画布开始，新增的状态从 S1 起连续编号，刷新后保留', async ({ page }) => {
   await page.goto('/')
@@ -30,4 +31,43 @@ test('首次打开从空白画布开始，新增的状态从 S1 起连续编号�
   await page.reload()
   await expect(nodes.locator('.state-code')).toHaveText(['S1', 'S2'])
   await expect(page.locator('svg.drawing [data-edge]')).toHaveCount(1)
+})
+
+test('The start screen offers JSON import below Add state and allows retry after cancellation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.addInitScript(() => {
+    delete window.showOpenFilePicker
+    delete window.showSaveFilePicker
+  })
+  await page.goto('/')
+  const start = page.locator('.empty-board')
+  const add = start.getByRole('button', { name: 'Add state' })
+  const open = start.getByRole('button', { name: /Import project/i })
+  await expect(start.getByText('or', { exact: true })).toBeVisible()
+  await expect(open).toBeInViewport({ ratio: 1 })
+  const upper = await add.boundingBox()
+  const lower = await open.boundingBox()
+  expect(lower.y).toBeGreaterThan(upper.y + upper.height)
+  expect(lower.x + lower.width / 2).toBeCloseTo(upper.x + upper.width / 2, 0)
+
+  const dialog = page.getByRole('dialog')
+  async function pickFile() {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), open.click()])
+    await chooser.setFiles({
+      name: 'design.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(fixture)),
+    })
+    await expect(dialog).toContainText(fixture.name)
+  }
+  await pickFile()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await add.click({ trial: true })
+  await pickFile()
+  await dialog.getByRole('button', { name: 'Import project' }).click()
+  await expect(start).toBeHidden()
+  await expect(page.locator('svg.drawing [data-state]')).toHaveCount(fixture.states.length)
+  await expect(page.getByRole('button', { name: 'Project menu' })).toContainText(fixture.name)
 })

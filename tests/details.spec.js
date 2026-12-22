@@ -81,7 +81,7 @@ test('导出 SVG、PNG、CSV，保存 JSON 并在新项目中重新导入', asyn
   await page
     .locator('input[type=file]')
     .setInputFiles({ name: 'saved.json', mimeType: 'application/json', buffer: Buffer.from(project) })
-  await clickButton(page, 'Import project')
+  await clickButton(page.getByRole('dialog'), 'Import project')
   await expect(page.locator('.node')).toHaveCount(8)
   await expect(page.locator('.edge')).toHaveCount(11)
   await expect(page.locator('[data-text=global0]')).toContainText('global_cond')

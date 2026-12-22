@@ -238,7 +238,7 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
         {!doc.signals.length && (
           <p className="empty-copy">Add signals, then choose which ones to show on the diagram.</p>
         )}
-        <button className="outline-btn signal-table" onClick={() => manage(null)}>
+        <button className="outline-btn secondary-action signal-table" onClick={() => manage(null)}>
           <Table2 size={16} />
           Manage signals
         </button>

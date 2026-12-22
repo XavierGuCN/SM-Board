@@ -65,7 +65,7 @@ test('Importing a legacy text box without a border setting keeps it borderless',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(project)),
   })
-  await button(page, 'Import project').click()
+  await button(page.getByRole('dialog'), 'Import project').click()
   const box = page.locator('svg.drawing [data-text=caption]')
   await box.click()
   await expect(box.locator('.note-base')).toHaveCSS('stroke', 'none')

@@ -19,6 +19,7 @@ import {
   Maximize2,
   Minimize2,
   PanelRightOpen,
+  FolderOpen,
   Workflow,
   Type,
   Globe,
@@ -185,6 +186,7 @@ const Canvas = forwardRef(function Canvas(
     editing,
     editText,
     setInlineDirty,
+    importProject,
     saveProject,
     closeEditor,
   },
@@ -1357,10 +1359,17 @@ const Canvas = forwardRef(function Canvas(
           <Workflow size={40} />
           <h2>Add your first state</h2>
           <p>Double-click anywhere on the canvas to begin.</p>
-          <button className="primary" onClick={() => add({ x: 0, y: 0 })}>
-            <Plus size={17} />
-            Add state
-          </button>
+          <div className="empty-actions">
+            <button className="primary" onClick={() => add({ x: 0, y: 0 })}>
+              <Plus size={17} />
+              Add state
+            </button>
+            <span>or</span>
+            <button className="outline-btn secondary-action" onClick={importProject}>
+              <FolderOpen size={16} />
+              Import project
+            </button>
+          </div>
         </div>
       )}
       <div className="bottom-left">

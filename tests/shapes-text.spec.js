@@ -160,7 +160,7 @@ test('SVG 与项目文件保留外形和文本，信号 CSV 不包含独立文�
   await page
     .locator('input[type=file]')
     .setInputFiles({ name: 'shapes.json', mimeType: 'application/json', buffer: Buffer.from(json) })
-  await click(page, 'Import project')
+  await click(page.getByRole('dialog'), 'Import project')
   await expect(n2).toHaveAttribute('data-shape', 'rounded')
   await expect(box).toBeVisible()
   expect((await saved(page)).texts.find((t) => t.role === 'note')).toMatchObject(formatted)

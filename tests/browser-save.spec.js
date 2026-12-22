@@ -36,7 +36,7 @@ test('Without file pickers, browser autosave and Ctrl S downloads leave the orig
   await expect(page.getByRole('dialog')).toContainText(/original JSON file won['’]t change/i, {
     useInnerText: true,
   })
-  await button(page, 'Import project').click()
+  await button(page.getByRole('dialog'), 'Import project').click()
   await addState(page)
   await expect(page.locator('.state-code')).toHaveText('S1')
   const status = page.locator('.save-status')
@@ -122,8 +122,8 @@ async function expectSaved(page, name, title, states) {
 
 async function openSource(page) {
   await withPickers(page)
-  await choose(page, /Import project/)
-  await button(page, 'Import project').click()
+  await button(page.locator('.empty-board'), 'Import project').click()
+  await button(page.getByRole('dialog'), 'Import project').click()
   await expect(button(page, 'Project menu')).toContainText('Controller')
 }
 
@@ -344,7 +344,7 @@ test('A history backup cannot become the destination of a normal Save', async ({
     await writer.close()
   }, backup)
   await choose(page, /Import project/)
-  await button(page, 'Import project').click()
+  await button(page.getByRole('dialog'), 'Import project').click()
   await addState(page)
   await save(page).click()
   await expectSaved(page, 'copy-1.json', 'Backup', ['S1'])

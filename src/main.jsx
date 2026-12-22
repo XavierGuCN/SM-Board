@@ -650,6 +650,9 @@ function App({ initial }) {
     canvas.current.cancel()
     requestAnimationFrame(() => canvas.current.fit(true))
   }
+  function importProject() {
+    return importFile()
+  }
   async function importFile(inputFile) {
     setMenu('')
     try {
@@ -906,7 +909,7 @@ function App({ initial }) {
               <MenuItem icon={PencilLine} action={() => popup('rename')}>
                 Rename
               </MenuItem>
-              <MenuItem icon={FolderOpen} action={() => importFile()}>
+              <MenuItem icon={FolderOpen} action={importProject}>
                 Import project <small>JSON</small>
               </MenuItem>
               <MenuItem icon={FileJson2} action={() => saveProject(doc, true)} end="Ctrl Shift S">
@@ -1060,6 +1063,7 @@ function App({ initial }) {
           editing={editing}
           editText={editText}
           setInlineDirty={setInlineDirty}
+          importProject={importProject}
           saveProject={saveProject}
           closeEditor={() => setEditing(null)}
           notify={notify}

@@ -248,7 +248,7 @@ test('在命名版本中备份历史，导入后草稿和当前修改分别保�
   await page
     .locator('input[type=file]')
     .setInputFiles({ name: 'Back up history.json', mimeType: 'application/json', buffer })
-  await button(page, 'Import project').click()
+  await button(page.getByRole('dialog'), 'Import project').click()
   await expectActive(page, draft, 'DRAFT_COPY')
   await tab(page, first).click()
   await expectActive(page, first, 'VERSION_COPY')
