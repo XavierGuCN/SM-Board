@@ -6,6 +6,16 @@ test.use({ viewport: { width: 1720, height: 920 }, reducedMotion: 'no-preference
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click()
 const dots = (page) => page.locator('.junction[data-direction=incoming] .junction-dot')
 const card = (page, id) => page.locator(`[data-state=s${id}] .node-base`)
+const port = (page, state, side) => page.locator(`[data-port=s${state}][data-side=${side}]`)
+
+async function drag(page, start, end) {
+  const a = await start.boundingBox(),
+    b = await end.boundingBox()
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 })
+  await page.mouse.up()
+}
 
 async function openMerge(page, ids = [1, 2, 3, 4]) {
   const doc = {
@@ -231,18 +241,9 @@ test('Drawing to the port or onto a merge adds a source, and removing siblings r
   }
   await expect(dots(page)).toHaveCount(0)
   await expect(page.locator('[data-edge=e2] .edge-line[marker-end]')).toHaveCount(1)
-  const port = (state, side) => page.locator(`[data-port=s${state}][data-side=${side}]`)
-  const drag = async (start, end) => {
-    const a = await start.boundingBox(),
-      b = await end.boundingBox()
-    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 })
-    await page.mouse.up()
-  }
-  await drag(port(3, 'top'), port(1, 'bottom'))
+  await drag(page, port(page, 3, 'top'), port(page, 1, 'bottom'))
   await expect(dots(page)).toHaveCount(1)
-  await drag(port(4, 'top'), dots(page).first())
+  await drag(page, port(page, 4, 'top'), dots(page).first())
   await expect(dots(page)).toHaveCount(2)
   await expect(page.getByLabel('Source state', { exact: true })).toHaveValue('s4')
   await expect(page.getByLabel('Target state', { exact: true })).toHaveValue('s1')
@@ -252,6 +253,56 @@ test('Drawing to the port or onto a merge adds a source, and removing siblings r
   const row = await Promise.all([2, 3, 4].map((id) => card(page, id).boundingBox()))
   expect(row[1].y).toBeCloseTo(row[0].y)
   expect(row[2].y).toBeCloseTo(row[0].y)
+})
+
+test('Connecting S12 to S15 shows only the true T on the existing S13 return', async ({ page }) => {
+  // A previous merge on this port was saved above the current S12 row.
+  const states = [12, 13, 15].map((id) => ({
+    id: 's' + id,
+    code: 'S' + id,
+    name: 'STATE_' + id,
+    x: id === 15 ? 0 : 500,
+    y: id === 15 ? 0 : id === 12 ? 180 : 310,
+    note: '',
+    values: {},
+  }))
+  states[2].incomingJunctions = [{ side: 'bottom', ratio: 0.5, dx: 0, dy: 125 }]
+  const edge = { id: 'e13', from: 's13', fromPort: 'left', to: 's15', toPort: 'bottom', label: '' }
+  await page.addInitScript(
+    (doc) => {
+      const key = 'stateflow.editor.project.v1'
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
+    },
+    { ...blank(), initial: 's12', states, transitions: [edge] },
+  )
+  await page.goto('/')
+  const original = page.locator('[data-edge=e13] .edge-line')
+  await expect(original).toBeVisible()
+  await expect(dots(page)).toHaveCount(0)
+  const left = (id) =>
+    page.locator(`[data-state=s${id}]`).evaluate((node) => node.transform.baseVal.getItem(0).matrix.e)
+  const x12 = await left(12)
+  const x13 = await left(13)
+  await drag(page, port(page, 12, 'left'), port(page, 15, 'bottom'))
+  await expect(page.locator('.edge-line')).toHaveCount(2)
+  const check = async () => {
+    await expect(dots(page)).toHaveCount(1)
+    await expect(dots(page)).toHaveAttribute('cx', '0')
+    await expect(dots(page)).toHaveAttribute('cy', '180')
+    await expect(page.locator('.junction-stem[marker-end]')).toHaveAttribute('d', 'M0,180 L0,28')
+    await expect(original).toHaveAttribute('d', `M${x13},310 L0,310 L0,180`)
+    await expect(page.locator('[data-edge]:not([data-edge=e13]) .edge-line')).toHaveAttribute(
+      'd',
+      `M${x12},180 L0,180`,
+    )
+  }
+  await check()
+  await click(page, 'Undo')
+  await expect(dots(page)).toHaveCount(0)
+  await click(page, 'Redo')
+  await check()
+  await page.reload()
+  await check()
 })
 
 test('Right-clicking a shared return line retains the active branch and only edits the chosen transition', async ({

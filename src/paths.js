@@ -135,20 +135,29 @@ function linearPath(start, end, vertices, editable) {
   }
 }
 
-function defaultControls(start, end, u, v, cards, k) {
+// Elevating one quadratic to a cubic preserves its single bend while
+// keeping both handles independently editable.
+const arcThrough = (a, b, control) => [mix(a, control, 2 / 3), mix(b, control, 2 / 3)]
+
+function arcControls(start, end, u, v, card, k) {
+  const chord = sub(end, start)
+  const length = distance(start, end)
+  const perpendicular = tangent({ x: chord.x / length, y: chord.y / length })
+  const lane = dot(sub(start, card), tangent(u))
+  const flip = dot(u, v) === 0 ? dot(perpendicular, u) < 0 : Math.abs(dot(chord, tangent(u))) < 0.01 && lane < 0
+  // Scale the default bow down on short links. Limit it smoothly between
+  // facing sides so even a steep diagonal leaves and enters outside the cards.
+  const bow = (flip ? -k : k) * Math.min(1, length / 300)
+  const shift = { x: perpendicular.x * 2 * bow, y: perpendicular.y * 2 * bow }
+  const pressure = Math.max(0, -dot(shift, u) / dot(chord, u), dot(shift, v) / dot(chord, v))
+  return arcThrough(start, end, add(mix(start, end), shift, 1 / Math.hypot(1, pressure / 0.42)))
+}
+
+function returnControls(start, end, u, v, cards, k) {
   const chord = sub(end, start)
   const along = dot(chord, u),
     facing = dot(u, v)
   const t = tangent(u)
-  if (facing === -1 && along > 0) {
-    // Moving both cubic controls by 4/3 of k displaces its midpoint by k.
-    // For separated parallel lanes bow away from the shared center line,
-    // keeping the return transition's label clear.
-    const lane = dot(sub(start, cards[0]), t)
-    const fan = Math.abs(dot(chord, t)) < 0.01 && lane < 0 ? -1 : 1
-    const offset = add({ x: 0, y: 0 }, t, (fan * k * 4) / 3)
-    return [add(add(start, u, along * 0.38), offset), add(add(end, v, along * 0.38), offset)]
-  }
   // A same-side arc or return loop always needs some outward clearance.
   // Vary compact arcs more gradually to avoid flattening the loop.
   const depth = (d) => (k >= 50 ? d + (k - 50) : d + (k - 50) * Math.min(d / 500, 0.5))
@@ -160,8 +169,26 @@ function defaultControls(start, end, u, v, cards, k) {
       add(add(end, v, depth(86) + Math.max(0, -along)), t, -spread),
     ]
   }
-  // Fit an initial cubic through the one-third and two-thirds points of
-  // an orthogonal route. Extend its handles near corners to clear the card.
+  // A perpendicular link can go around one corner, e.g. from the bottom
+  // of a state to the left side of the state below it. Measure from the
+  // facing port, whichever end that is.
+  if (facing === 0) {
+    const [a, b, out, side, target] = along > 0 ? [start, end, u, v, cards[1]] : [end, start, v, u, cards[0]]
+    const gap = dot(sub(target, a), out) - (out.x ? target.w : target.h) / 2
+    // With less than a pixel of clearance this construction would push
+    // the control point arbitrarily far away. Use the detour below instead.
+    if (gap >= 1) {
+      const span = dot(sub(b, a), out)
+      const reach = Math.max(0, dot(sub(b, a), side))
+      // Cross the target's side before its near edge. At t = 0.8 sqrt(gap/span)
+      // the quadratic has advanced at most (0.64 + 0.25) of the gap.
+      const clearance = (reach / 2) * (1.25 * Math.sqrt(span / gap) - 1)
+      const corner = add(add(a, out, gap / 2), side, reach + clearance + depth(36))
+      return arcThrough(start, end, corner)
+    }
+  }
+  // Ports facing away from one another may require a detour around both
+  // cards. Fit the cubic to that route only when a single arc cannot clear it.
   const route = [start, ...polyline(start, end, u, v, cards), end]
   const a = alongPath(route, 1 / 3),
     b = alongPath(route, 2 / 3)
@@ -283,9 +310,14 @@ export function edgePath(edge, a, b, automatic, obstacles = [], followPorts = fa
     if (points !== result.points) result = linearPath(start, end, points.slice(1, -1), true)
   } else if (style === 'curve') {
     const manual = edge.controls?.length === 2
+    const chord = sub(end, start)
+    const direct = !loop && dot(chord, u) > 0 && dot(chord, v) < 0
+    const k = edge.curvature ?? 50
     const controls = manual
       ? [add(start, edge.controls[0]), add(end, edge.controls[1])]
-      : defaultControls(lead, tail, u, v, [a, b], edge.curvature ?? 50)
+      : direct
+        ? arcControls(start, end, u, v, a, k)
+        : returnControls(lead, tail, u, v, [a, b], k)
     if (!manual) {
       controls[0] = outsideControl(a, start, controls[0])
       controls[1] = outsideControl(b, end, controls[1])

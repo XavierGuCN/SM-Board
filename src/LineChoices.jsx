@@ -6,7 +6,7 @@ const styles = [
   ['auto', 'Auto', 'M3 13H13V3H24'],
   ['straight', 'Straight', 'M3 13L24 3'],
   ['polyline', 'Polyline', 'M3 13H13V3H24'],
-  ['curve', 'Curve', 'M3 13C16 13 10 3 24 3'],
+  ['curve', 'Curve', 'M3 13Q6 2 24 3'],
 ]
 
 const pathDefaults = { tracks: undefined, bends: undefined }

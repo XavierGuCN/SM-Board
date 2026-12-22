@@ -368,8 +368,9 @@ export function resolveJunction(root, edges) {
     extensions.length > 1 &&
     (!terminal || (turns.length === extensions.length - 1 && turns.every((t) => t.delta > terminal.delta)))
   for (const { delta, edge } of extensions) add(shared ? delta : 0, edge)
-  if (root.manual && shared && !levels.has(0)) {
-    // Respect an explicitly placed joint even if the next split is farther out.
+  if (root.manual && bent && shared && !levels.has(0)) {
+    // A sideways adjustment defines a dogleg. A saved point on a straight
+    // trunk is only a routing reference until a branch actually turns there.
     levels.set(0, [])
   }
   if (levels.size === 1 && levels.has(0)) return [root, ...splitBranches(root, edges)]
