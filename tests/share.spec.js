@@ -330,3 +330,37 @@ for (const name of ['A', 'B'])
       await viewer.close()
     }
   })
+
+test('async Turnstile script uses the SDK callback, loads on demand and retries network failure', async ({
+  page,
+}) => {
+  await load(page, design())
+  await page.evaluate(() => {
+    delete window.turnstile
+  })
+  let loads = 0
+  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', async (route) => {
+    const url = new URL(route.request().url())
+    if (++loads === 1) return route.abort()
+    expect(url.searchParams.get('render')).toBe('explicit')
+    expect(url.searchParams.get('onload')).toBeTruthy()
+    await route.fulfill({
+      contentType: 'text/javascript',
+      body: `
+      window.turnstile = {
+        ready() { throw Error('Do not call ready on an asynchronous script') },
+        render(host, options) { options.callback('local-token'); return 1 },
+        remove() {}
+      }
+      window[${JSON.stringify(url.searchParams.get('onload'))}]()
+    `,
+    })
+  })
+  await open(page)
+  expect(loads).toBe(0)
+  await button(page, 'Create link').click()
+  await expect(page.locator('.share-error')).toContainText('Could not load verification')
+  await button(page, 'Create link').click()
+  await expect(button(page, 'Revoke link')).toBeVisible()
+  expect(loads).toBe(2)
+})

@@ -5,20 +5,32 @@ import './sharing.css'
 
 let script
 function verificationScript() {
-  if (window.turnstile) return Promise.resolve(window.turnstile)
-  if (!script)
-    script = new Promise((resolve, reject) => {
-      const tag = document.createElement('script')
-      tag.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-      tag.async = true
-      tag.onload = () => window.turnstile.ready(() => resolve(window.turnstile))
-      tag.onerror = () => {
-        script = null
-        tag.remove()
-        reject(Error('Could not load verification. Please try again.'))
-      }
-      document.head.appendChild(tag)
-    })
+  if (script) return script
+  if (window.turnstile?.render) return Promise.resolve(window.turnstile)
+  script = new Promise((resolve, reject) => {
+    const tag = document.createElement('script')
+    const fail = () => {
+      clearTimeout(timeout)
+      delete window.smBoardTurnstileLoaded
+      tag.remove()
+      script = null
+      reject(Error('Could not load verification. Please try again.'))
+    }
+    const timeout = setTimeout(fail, 20000)
+    // Async SDK loads must use the explicit callback. Calling ready() from
+    // a script load event throws even if the SDK is already on the page.
+    window.smBoardTurnstileLoaded = () => {
+      if (!window.turnstile?.render) return fail()
+      clearTimeout(timeout)
+      delete window.smBoardTurnstileLoaded
+      resolve(window.turnstile)
+    }
+    tag.src =
+      'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=smBoardTurnstileLoaded'
+    tag.async = true
+    tag.onerror = fail
+    document.head.appendChild(tag)
+  })
   return script
 }
 
