@@ -1,0 +1,211 @@
+.share-viewer .project-title {
+  display: block;
+  line-height: 26px;
+}
+.share-viewer .project-title:hover {
+  background: none;
+}
+.share-viewer .viewer-copy {
+  white-space: nowrap;
+  flex: none;
+}
+.share-viewer .canvas {
+  cursor: grab;
+}
+.share-viewer
+  .canvas
+  :is(
+    [data-state],
+    [data-group],
+    [data-text],
+    [data-edge],
+    [data-junction],
+    [data-field],
+    .edge-label,
+    .clock-flag
+  ) {
+  cursor: pointer;
+}
+.share-viewer .canvas:active {
+  cursor: grabbing;
+}
+.share-viewer .minimap {
+  touch-action: none;
+}
+
+.share-viewer .viewer-inspector {
+  width: clamp(315px, 24vw, 372px);
+  position: relative;
+  inset: auto;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.viewer-inspector .scroll-area {
+  overscroll-behavior: contain;
+}
+.viewer-inspector .scroll-area section:first-child {
+  padding-top: 2px;
+}
+.viewer-inspector .scroll-area section:last-child {
+  border-bottom: 0;
+}
+.viewer-inspector h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.viewer-inspector .section-heading h3 {
+  margin: 0;
+}
+.viewer-inspector .text-btn {
+  margin-left: auto;
+}
+.viewer-inspector .signal-row button:first-child {
+  cursor: pointer;
+}
+.viewer-link {
+  display: flex;
+  align-items: center;
+  width: calc(100% + 16px);
+  gap: 10px;
+  padding: 9px 8px;
+  margin: 0 -8px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.viewer-link:hover {
+  background: var(--hover);
+}
+.viewer-link b {
+  max-width: 35%;
+  color: var(--soft);
+  font-weight: 500;
+}
+.viewer-link span {
+  flex: 1;
+  min-width: 0;
+}
+.viewer-link svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.viewer-link small,
+.viewer-value small,
+.viewer-scope {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.viewer-content,
+.viewer-value {
+  font-size: 13px;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.viewer-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.viewer-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 4px 14px;
+  align-items: baseline;
+  padding: 7px 0;
+}
+.viewer-value > :nth-child(2) {
+  background: var(--raised);
+  border-radius: 4px;
+  padding: 2px 7px;
+}
+.viewer-value small {
+  grid-column: 1/-1;
+}
+.viewer-inspector .viewer-link + h3 {
+  margin-top: 12px;
+}
+
+.share-viewer .td-page {
+  --rank-inset: 12px;
+  --rank-width: 74px;
+}
+.share-viewer .td-page .td-state-title {
+  padding-inline: 0;
+}
+.share-viewer .td-page .td-state-note {
+  margin-left: 0;
+}
+.share-viewer .td-page .td-state .td-edges {
+  margin-left: var(--branch-inset);
+  width: calc(100% - var(--branch-inset));
+}
+.share-viewer .td-main:only-child > * {
+  padding-bottom: 10px;
+}
+.share-viewer .sm-matrix .sm-static-value {
+  font: 13px/1.5 var(--code);
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 90px;
+  max-width: 220px;
+  color: var(--text);
+}
+.share-viewer .sm-name:hover {
+  background: transparent;
+}
+.share-viewer .sm-name:hover b {
+  text-decoration: none;
+}
+@media (max-width: 850px) {
+  .share-viewer .toolbar .tool-btn.labeled {
+    width: 35px;
+    padding: 0;
+  }
+  .share-viewer .toolbar .tool-btn.labeled span {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .share-viewer .main {
+    flex-direction: column;
+  }
+  .share-viewer .workspace {
+    min-height: 0;
+    flex: 1;
+  }
+  .share-viewer .viewer-inspector {
+    width: 100%;
+    height: 44%;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .viewer-inspector .side-header {
+    height: 46px;
+  }
+  .share-viewer .viewer-copy {
+    padding: 0 11px;
+    height: 34px;
+    font-size: 13px;
+  }
+  .share-viewer .toolbar {
+    gap: 3px;
+  }
+  .share-viewer .toolbar .tool-btn {
+    min-width: 36px;
+    height: 34px;
+  }
+}
+
+/* Keep fine outlines legible on tall designs at very low fit scales. */
+.share-viewer .drawing.overview :is(.node-base, .edge-line, .junction-stem) {
+  stroke-width: max(1.6px, var(--overview-line, 0px));
+}

@@ -98,7 +98,7 @@ const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, fall
   )
 })
 
-function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
+function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) {
   const move = (id, index) => setDoc((prev) => moveState(prev, id, index))
   const drag = useOrderDrag(doc.states, move, !columns)
   const signalDrag = useSignalOrder(
@@ -123,9 +123,11 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
     return (
       <div className="sm-empty">
         <strong>No output signals yet</strong>
-        <button type="button" className="sm-btn" onClick={() => edit(blankSignal())}>
-          <Plus size={16} /> Add signal
-        </button>
+        {!readOnly && (
+          <button type="button" className="sm-btn" onClick={() => edit(blankSignal())}>
+            <Plus size={16} /> Add signal
+          </button>
+        )}
       </div>
     )
   }
@@ -140,7 +142,7 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
     )
   }
   function stateHeader(s) {
-    const sortable = doc.states.length > 1
+    const sortable = !readOnly && doc.states.length > 1
     const keys = columns ? 'Alt+ArrowUp Alt+ArrowDown' : 'Alt+ArrowLeft Alt+ArrowRight'
     const hint = columns ? 'Drag vertically or press Alt + ↑ / ↓' : 'Drag horizontally or press Alt + ← / →'
     return (
@@ -148,11 +150,11 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
         key={s.id}
         scope={columns ? 'row' : 'col'}
         className="sm-state-header"
-        {...drag.bind(s.id)}
+        {...(sortable && drag.bind(s.id))}
         tabIndex={sortable ? 0 : undefined}
         aria-keyshortcuts={sortable ? keys : undefined}
         title={s.code + ' · ' + s.name + (sortable ? '\n' + hint + ' to reorder states' : '')}
-        onKeyDown={(e) => moveWithKeys(e, doc, s.id, move, !columns)}
+        onKeyDown={sortable ? (e) => moveWithKeys(e, doc, s.id, move, !columns) : undefined}
       >
         <b className="sm-state">{s.code}</b>
         <span className="sm-state-name">{s.name}</span>
@@ -160,18 +162,21 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
     )
   }
   function signalHeader(signal) {
+    const Tag = readOnly ? 'span' : 'button'
     const hint = columns ? 'Drag horizontally or press Alt + ← / →' : 'Drag vertically or press Alt + ↑ / ↓'
     return (
       <th key={signal.id} scope={columns ? 'col' : 'row'} className="sm-signal-header">
-        <button
-          type="button"
+        <Tag
           className="sm-name"
-          {...signalDrag.bind(signal.id)}
-          onClick={() => edit(signal)}
-          aria-label={'Edit signal ' + signal.name}
+          {...(!readOnly && {
+            ...signalDrag.bind(signal.id),
+            type: 'button',
+            onClick: () => edit(signal),
+            'aria-label': 'Edit signal ' + signal.name,
+          })}
           title={[
-            'Click to edit ' + signal.name,
-            signalDrag.sortable && hint + ' to reorder signals',
+            readOnly ? signal.name : 'Click to edit ' + signal.name,
+            !readOnly && signalDrag.sortable && hint + ' to reorder signals',
             signal.description,
           ]
             .filter(Boolean)
@@ -184,7 +189,7 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
               {signal.description && ' · ' + signal.description}
             </small>
           </span>
-        </button>
+        </Tag>
       </th>
     )
   }
@@ -197,13 +202,17 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
           <tr>
             <th scope="col">{columns ? 'State' : 'Signal'}</th>
             {cols.map(columns ? signalHeader : stateHeader)}
-            {!cols.length && <th scope="col">Add states to the canvas to edit outputs.</th>}
+            {!cols.length && (
+              <th scope="col">{readOnly ? 'No states' : 'Add states to the canvas to edit outputs.'}</th>
+            )}
           </tr>
         </thead>
         <tbody ref={columns ? drag.container : signalDrag.container}>
           {!rows.length && (
             <tr>
-              <td colSpan={cols.length + 1}>Add states to the canvas to edit outputs.</td>
+              <td colSpan={cols.length + 1}>
+                {readOnly ? 'No states' : 'Add states to the canvas to edit outputs.'}
+              </td>
             </tr>
           )}
           {rows.map((row) => (
@@ -213,6 +222,12 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter }) {
               {cols.map((col) => {
                 const state = columns ? row : col
                 const signal = columns ? col : row
+                if (readOnly)
+                  return (
+                    <td key={col.id} className="sm-static-value">
+                      {state.values[signal.id] ?? signal.defaultValue}
+                    </td>
+                  )
                 return (
                   <ValueCell
                     key={col.id}
@@ -355,15 +370,15 @@ function SignalEditor({ signal, signals, onSubmit, onRemove, onCancel }) {
   )
 }
 
-export default function SignalManager({ doc, initial, onClose, onSave }) {
+export default function SignalManager({ doc, initial, onClose, onSave, readOnly = false }) {
   const dialog = useRef(null)
   const [draft, setDraft] = useState(doc)
-  const { columns, orient, hidden, filter } = useSignalView(doc.projectId)
+  const { columns, orient, hidden, filter } = useSignalView(doc.projectId, readOnly)
   const signals = hidden.size ? draft.signals.filter((s) => !hidden.has(s.id)) : draft.signals
   const filtered = signals.length < draft.signals.length
   const clearFilter = () => filter(new Set())
   const [editing, setEditing] = useState(() =>
-    initial === 'new' ? blankSignal() : doc.signals.find((s) => s.id === initial),
+    readOnly ? null : initial === 'new' ? blankSignal() : doc.signals.find((s) => s.id === initial),
   )
   const close = () => {
     if (initial || !editing) onClose()
@@ -436,9 +451,11 @@ export default function SignalManager({ doc, initial, onClose, onSave }) {
                 </button>
               </div>
               <SignalFilter signals={draft.signals} hidden={hidden} filter={filter} count={signals.length} />
-              <button type="button" className="sm-btn sm-add" onClick={() => setEditing(blankSignal())}>
-                <Plus size={16} /> Add signal
-              </button>
+              {!readOnly && (
+                <button type="button" className="sm-btn sm-add" onClick={() => setEditing(blankSignal())}>
+                  <Plus size={16} /> Add signal
+                </button>
+              )}
             </div>
           )}
           <button type="button" className="sm-dismiss" aria-label="Close" onClick={close}>
@@ -462,33 +479,44 @@ export default function SignalManager({ doc, initial, onClose, onSave }) {
               setDoc={setDraft}
               edit={setEditing}
               clearFilter={clearFilter}
+              readOnly={readOnly}
             />
-            <footer className="sm-footer">
-              {draft.states.length > 0 && signals.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    className="sm-btn sm-csv"
-                    aria-label="Export CSV"
-                    title="Export the visible signals in the current orientation"
-                    onClick={() => exportCSV({ ...draft, signals }, !columns)}
-                  >
-                    <Download size={15} />
-                    Export CSV
-                  </button>
-                  <p className="sm-tip">
-                    <Info size={14} />
-                    <span>Drag headers to reorder. Click a signal to edit it. Press Enter for a new line.</span>
-                  </p>
-                </>
-              )}
-              <button type="button" className="sm-btn" onClick={onClose}>
-                Cancel
-              </button>
-              <button type="button" className="sm-btn sm-primary" onClick={() => onSave(draft)}>
-                Save changes
-              </button>
-            </footer>
+            {(!readOnly || (draft.states.length > 0 && signals.length > 0)) && (
+              <footer className="sm-footer">
+                {draft.states.length > 0 && signals.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="sm-btn sm-csv"
+                      aria-label="Export CSV"
+                      title="Export the visible signals in the current orientation"
+                      onClick={() => exportCSV({ ...draft, signals }, !columns)}
+                    >
+                      <Download size={15} />
+                      Export CSV
+                    </button>
+                    {!readOnly && (
+                      <p className="sm-tip">
+                        <Info size={14} />
+                        <span>
+                          Drag headers to reorder. Click a signal to edit it. Press Enter for a new line.
+                        </span>
+                      </p>
+                    )}
+                  </>
+                )}
+                {!readOnly && (
+                  <>
+                    <button type="button" className="sm-btn" onClick={onClose}>
+                      Cancel
+                    </button>
+                    <button type="button" className="sm-btn sm-primary" onClick={() => onSave(draft)}>
+                      Save changes
+                    </button>
+                  </>
+                )}
+              </footer>
+            )}
           </>
         )}
       </div>

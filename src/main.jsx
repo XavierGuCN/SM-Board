@@ -4,6 +4,8 @@ import {
   ChevronDown,
   Download,
   Save,
+  Share2,
+  Copy,
   Table2,
   Grid3X3,
   ListTree,
@@ -56,23 +58,29 @@ import { groupSelection } from './arrange'
 import { idsOf, selectIds } from './editing'
 import './styles.css'
 import './editing.css'
+import ShareDialog from './ShareDialog'
+import SharedPage, { copySlot, Landing, LocalCopies } from './SharedPage'
 
 const embedded = document.querySelector('meta[name="stateflow-data"]')
+const query = new URLSearchParams(location.search)
+const isCopy = !embedded && query.has('copy')
 // Keep the original storage keys so existing projects and preferences stay available.
-const STORAGE = 'stateflow.editor.project.v1' + (embedded?.dataset.key || '')
+const STORAGE = isCopy
+  ? copySlot(query.get('copy'))
+  : 'stateflow.editor.project.v1' + (embedded?.dataset.key || '')
 const onlineBuild = location.protocol !== 'file:' && !import.meta.env.DEV
 let recovery = false
 async function load() {
   try {
     let raw
     try {
-      raw = localStorage.getItem(STORAGE)
+      if (STORAGE) raw = localStorage.getItem(STORAGE)
     } catch {
       /* Local storage can be blocked for files. */
     }
     if (raw) {
       const saved = JSON.parse(raw)
-      if (!embedded && raw.length < 4500 && (await isUntouchedAutosave(saved))) {
+      if (!embedded && !isCopy && raw.length < 4500 && (await isUntouchedAutosave(saved))) {
         if (localStorage.getItem(STORAGE) !== raw) return load()
         return { doc: blank(), activeId: 0 }
       }
@@ -88,9 +96,11 @@ async function load() {
       }
       return { doc, activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0, target, dirty }
     }
+    if (isCopy) return null
     const doc = embedded ? parseProject(decodeURIComponent(embedded.content)) : blank()
     return { doc, activeId: 0 }
   } catch {
+    if (isCopy) return null
     recovery = true
     return { doc: blank(), activeId: 0 }
   }
@@ -133,6 +143,7 @@ function Dialog({ title, children, close }) {
     <dialog
       ref={ref}
       className="sf-dialog"
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
         close()
@@ -659,6 +670,8 @@ function App({ initial }) {
       const picked = inputFile ? { file: inputFile } : await pickProject(file.current)
       if (!picked) return
       const { next, versions } = await readProjectFile(picked.file)
+      // A standalone JSON imported into a copy must not reconnect its original timeline or sharing key.
+      if (isCopy && !versions) next.projectId = crypto.randomUUID()
       popup('confirm', {
         title: 'Import project',
         text: versions
@@ -912,6 +925,11 @@ function App({ initial }) {
               <MenuItem icon={FolderOpen} action={importProject}>
                 Import project <small>JSON</small>
               </MenuItem>
+              {!embedded && location.protocol !== 'file:' && (
+                <MenuItem icon={Copy} action={() => popup('copies')}>
+                  Local copies
+                </MenuItem>
+              )}
               <MenuItem icon={FileJson2} action={() => saveProject(doc, true)} end="Ctrl Shift S">
                 Save as…
               </MenuItem>
@@ -1022,6 +1040,17 @@ function App({ initial }) {
           <span>{writing ? 'Saving…' : 'Save'}</span>
           {dirty && <i className="save-dot" aria-hidden="true" />}
         </button>
+        {!embedded && location.protocol !== 'file:' && (
+          <button
+            className="outline-btn share-project"
+            aria-label="Share"
+            title="Share project"
+            onClick={() => popup('share')}
+          >
+            <Share2 size={16} />
+            <span>Share</span>
+          </button>
+        )}
         <div className="menu-host">
           <button
             className="outline-btn export"
@@ -1091,6 +1120,7 @@ function App({ initial }) {
       )}
       {modal?.type === 'versions' && (
         <VersionHistory
+          currentProjectOnly={isCopy}
           activeId={activeId}
           compareId={modal.compareId}
           onDelete={tabs.remove}
@@ -1124,6 +1154,12 @@ function App({ initial }) {
         />
       )}
       {modal?.type === 'coverage' && <TransitionCoverage doc={doc} close={close} />}
+      {modal?.type === 'share' && <ShareDialog doc={doc} theme={theme} close={close} Dialog={Dialog} />}
+      {modal?.type === 'copies' && (
+        <Dialog title="Local copies" close={close}>
+          <LocalCopies />
+        </Dialog>
+      )}
       {modal?.type === 'signals' && (
         <SignalManager
           doc={doc}
@@ -1204,12 +1240,23 @@ function App({ initial }) {
     </div>
   )
 }
-const query = new URLSearchParams(location.search)
 const packageName = !embedded && query.get('pack')?.trim()
 const requestedProject = !embedded && (packageName || query.get('export')?.trim())
 const root = createRoot(document.getElementById('root'))
-if (requestedProject) {
+if (!embedded && location.pathname.startsWith('/s/')) {
+  root.render(<SharedPage id={location.pathname.slice(3)} logo={<Logo />} initialTheme={initialTheme} />)
+} else if (requestedProject && !isCopy) {
   root.render(<ProjectDownload name={requestedProject} storageKey={STORAGE} packaging={!!packageName} />)
 } else {
-  load().then((initial) => root.render(<App initial={initial} />))
+  load().then((initial) =>
+    root.render(
+      initial ? (
+        <App initial={initial} />
+      ) : (
+        <Landing logo={<Logo />}>
+          <p>This local copy is unavailable in this browser.</p>
+        </Landing>
+      ),
+    ),
+  )
 }

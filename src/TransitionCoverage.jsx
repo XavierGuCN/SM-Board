@@ -255,7 +255,7 @@ function Spacer({ rows }) {
   return <tr aria-hidden="true" style={{ height: rows * rowHeight }} />
 }
 
-export default function TransitionCoverage({ doc, close }) {
+export default function TransitionCoverage({ doc, close, readOnly = false }) {
   const dialog = useRef(null)
   const [includeGlobal, setIncludeGlobal] = useState(true)
   const [preview, setPreview] = useState(null)
@@ -332,7 +332,7 @@ export default function TransitionCoverage({ doc, close }) {
         ) : (
           <div className="sm-empty">
             <strong>No states yet</strong>
-            <p>Add states to the canvas to see their transitions.</p>
+            {!readOnly && <p>Add states to the canvas to see their transitions.</p>}
           </div>
         )}
       </div>

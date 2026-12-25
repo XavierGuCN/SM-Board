@@ -2,7 +2,7 @@
 
 ## 运行和构建
 
-使用 Node.js 22.12 或更新版本，在解压后的项目目录执行以下命令。
+推荐使用 Node.js 24，最低版本为 22.19。在解压后的项目目录执行以下命令。
 
 ```sh
 npm ci
@@ -26,15 +26,7 @@ npm start
 
 线上应用由 Cloudflare Worker `sm-board` 提供。`cloudflare/site.mjs` 定义站点地址，发布脚本和 Worker 使用同一个地址校验发布目标。Worker 验证 GitHub Actions 签发的短期 OIDC 令牌，核对仓库、分支、工作流、提交及构建内容后，将 HTML、源码 ZIP 和提交号一起写入 Workers KV 的 `RELEASES` 绑定。KV 仅存放应用发布包。读取失败时，Worker 通过 `ASSETS` 提供上一次随入口部署的静态备用版本。
 
-日常更新只需推送应用代码。工作流保留原路径 `.github/workflows/pages.yml`，以延续发布身份和运行序号。修改 `cloudflare/` 下的入口代码后，需要单独更新 Worker。先执行以下命令。
-
-```sh
-node --test scripts/verify-pages.test.mjs
-GITHUB_SHA="$(git rev-parse HEAD)" npm run build:cloudflare
-node scripts/build-edge.mjs
-```
-
-将 `.edge/worker.js` 作为 Worker 模块入口，与 `dist/` 中的静态文件一起部署到 `sm-board`。绑定原有的 `RELEASES` KV 命名空间和静态资源 `ASSETS`，设置 `run_worker_first = true`，确保请求优先读取最新发布包。保持 `workers.dev` 路由启用。自建部署时同步调整站点地址、工作流身份和验证测试。
+分享服务需要单独部署 Worker。推送应用代码只更新静态发布包，无法自动更新服务端逻辑、绑定或计划任务。保持原工作流路径，延续发布身份和运行序号。具体步骤和费用见 [分享服务](sharing.md)，本地端到端测试使用 `npm run test:share`。
 
 ### 从原站迁移项目
 

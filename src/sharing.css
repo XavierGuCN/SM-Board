@@ -1,0 +1,187 @@
+.share-panel {
+  display: grid;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.share-panel h3 {
+  margin-bottom: -10px;
+  font-size: 15px;
+}
+.share-link,
+.share-duration,
+.share-actions,
+.share-summary > div,
+.share-privacy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.share-link input {
+  flex: 1;
+  font: 12px var(--code);
+  min-width: 0;
+}
+.share-panel .field {
+  height: 36px;
+  padding: 0 10px;
+}
+.share-duration label {
+  margin-right: auto;
+  font-weight: 500;
+  color: var(--text);
+}
+.share-duration select {
+  width: auto;
+  min-width: 90px;
+}
+.share-summary {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.share-summary dd {
+  margin-left: auto;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.share-privacy {
+  border-radius: 8px;
+  background: var(--raised);
+  align-items: flex-start;
+  padding: 12px;
+  line-height: 1.5;
+  font-size: 12px;
+}
+.share-privacy > svg {
+  margin-top: 1px;
+}
+.share-privacy p {
+  margin-top: 5px;
+}
+.share-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.share-actions .share-revoke {
+  margin-right: auto;
+}
+.share-revoke,
+.share-error {
+  color: #b63838;
+}
+:root[data-theme='dark'] :is(.share-revoke, .share-error) {
+  color: #ff9393;
+}
+.share-panel [role='status'] {
+  color: var(--text);
+}
+.share-challenge:empty {
+  display: none;
+}
+.share-landing {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100dvh;
+  gap: 22px;
+  padding: 24px;
+  text-align: center;
+}
+.share-landing .primary,
+.share-copies a {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+}
+.share-copies a {
+  padding: 10px;
+  font-size: 13px;
+  border-radius: 7px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.share-copies a:hover,
+.share-copies [aria-current] {
+  background: var(--raised);
+}
+.share-copies p {
+  margin: 12px 10px;
+  color: var(--muted);
+}
+@media (max-width: 1470px) {
+  .top .share-project {
+    width: 36px;
+    padding: 0;
+  }
+  .top .share-project span {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .top .share-project {
+    height: 33px;
+    width: 34px;
+  }
+}
+@media (max-width: 490px) {
+  .sf-dialog:has(.share-panel) > div {
+    padding: 18px 16px;
+  }
+  .share-panel .primary,
+  .share-panel .outline-btn {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 440px) {
+  .top .share-project {
+    width: 31px;
+    min-width: 27px;
+  }
+}
+@media (max-width: 385px) {
+  .top:has(.share-project) .right-split {
+    display: none;
+  }
+  .top:has(.share-project) :is(.manage, .save-project, .export, .share-project) {
+    width: 27px;
+    min-width: 26px;
+  }
+  .share-panel .primary {
+    font-size: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .top:has(.share-project) :is(.history .square-btn, .themes button) {
+    width: 22px;
+  }
+  .top:has(.share-project) .save-status {
+    font-size: 10px;
+    white-space: normal;
+    line-height: 1;
+  }
+  .share-actions {
+    flex-direction: column-reverse;
+  }
+  .share-actions .share-revoke {
+    margin: auto;
+  }
+}
+/* Keep enough room for the save status at the existing toolbar breakpoints. */
+@media (min-width: 1201px) and (max-width: 1420px) {
+  .top:has(.share-project) {
+    gap: 8px;
+  }
+}
+@media (min-width: 621px) and (max-width: 1200px) {
+  .top:has(.share-project) {
+    gap: 5px;
+  }
+}
+@media (max-width: 540px) {
+  .top:has(.share-project) .brand {
+    display: none;
+  }
+}

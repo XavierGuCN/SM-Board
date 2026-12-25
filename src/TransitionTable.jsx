@@ -23,7 +23,7 @@ const labels = {
 const fieldKey = (kind, id, field, occurrence = '') => [kind, id, field, occurrence].join('/')
 const anchor = (id) => 'state/' + id
 
-function Formatted({ rich }) {
+export function Formatted({ rich }) {
   const host = useRef()
   useLayoutEffect(() => renderFormattedNote(host.current, rich), [rich])
   return <div className="formatted-text" ref={host} />
@@ -45,7 +45,7 @@ function Field({ kind, item, field, occurrence = '', placeholder, oneClock }) {
   ) : (
     value
   )
-  if (ui.print)
+  if (ui.readOnly)
     return (
       <div className="td-print-field" data-field={field}>
         {display}
@@ -171,7 +171,7 @@ function SharedDeletion({ pending, cancel, confirm }) {
 }
 
 function Transitions({ rows, global = false, state }) {
-  const { jump, print } = useContext(Table)
+  const { jump, readOnly } = useContext(Table)
   if (!rows.length)
     return <p className="td-none">{global ? 'No global transitions' : 'No outgoing transitions'}</p>
   const sortable = rows.filter((row) => row.edge).length > 1
@@ -184,13 +184,13 @@ function Transitions({ rows, global = false, state }) {
         <col className="td-rank-col" />
         <col className="td-target-col" />
         <col />
-        {!print && <col className="td-tools-col" />}
+        {!readOnly && <col className="td-tools-col" />}
       </colgroup>
       <thead>
         <tr>
           <th scope="col">Priority</th>
           <th scope="col">To</th>
-          <th scope="col" colSpan={print ? 1 : 2}>
+          <th scope="col" colSpan={readOnly ? 1 : 2}>
             Condition
           </th>
         </tr>
@@ -203,7 +203,7 @@ function Transitions({ rows, global = false, state }) {
           <tbody className="td-transition" key={edge ? 'e/' + edge.id : 't/' + box.id} data-edge-id={edge?.id}>
             <tr className="td-main">
               <th scope="row">
-                {!print && edge && <Grip kind="edge" id={edge.id} label={label} disabled={!sortable} />}
+                {!readOnly && edge && <Grip kind="edge" id={edge.id} label={label} disabled={!sortable} />}
                 {priority || '—'}
               </th>
               <td className="td-destination">
@@ -230,7 +230,7 @@ function Transitions({ rows, global = false, state }) {
                     placeholder="Add global condition"
                   />
                 )}
-                {edge && (!print || !box || oneClock || edge.label?.trim()) && (
+                {edge && (!readOnly || !box || oneClock || edge.label?.trim()) && (
                   <Field
                     kind="edge"
                     field="label"
@@ -241,7 +241,7 @@ function Transitions({ rows, global = false, state }) {
                 )}
                 {box && <div className="td-sources">{sources}</div>}
               </td>
-              {!print && (
+              {!readOnly && (
                 <td className="td-tools">
                   <DeleteButton
                     item={box ? { kind: 'text', id: box.id } : { kind: 'edge', id: edge.id }}
@@ -252,9 +252,9 @@ function Transitions({ rows, global = false, state }) {
                 </td>
               )}
             </tr>
-            {(!print || edge?.note || !edge) && (
+            {(!readOnly || edge?.note || !edge) && (
               <tr>
-                <td className="td-note" colSpan={print ? 3 : 4}>
+                <td className="td-note" colSpan={readOnly ? 3 : 4}>
                   {edge ? (
                     <Field kind="edge" field="note" item={edge} placeholder="Add transition note" />
                   ) : (
@@ -271,7 +271,7 @@ function Transitions({ rows, global = false, state }) {
 }
 
 function Sections({ rows, filter = false }) {
-  const { jump, addCondition, print } = useContext(Table)
+  const { jump, addCondition, readOnly } = useContext(Table)
   const { globals, sections } = rows
   if (filter && !globals.length && !sections.length)
     return <p className="td-empty">No matching states or transitions</p>
@@ -282,7 +282,7 @@ function Sections({ rows, filter = false }) {
           <h3>
             <Globe size={16} />
             Global transitions
-            {!print && (
+            {!readOnly && (
               <button type="button" className="td-action" onClick={() => addCondition()}>
                 <Plus size={14} />
                 Add global condition
@@ -295,7 +295,7 @@ function Sections({ rows, filter = false }) {
       {sections.map(({ state, outgoing, shared }) => (
         <section className="td-state" key={state.id} data-place={anchor(state.id)} data-state-id={state.id}>
           <div className="td-state-title">
-            {!print && (
+            {!readOnly && (
               <Grip kind="state" id={state.id} label={'state ' + state.code} disabled={sections.length < 2} />
             )}
             <Field item={state} field="code" kind="state" />
@@ -314,13 +314,13 @@ function Sections({ rows, filter = false }) {
                 ))}
               </div>
             )}
-            {!print && <DeleteButton item={{ kind: 'state', id: state.id }} label={'state ' + state.code} />}
+            {!readOnly && <DeleteButton item={{ kind: 'state', id: state.id }} label={'state ' + state.code} />}
           </div>
           <div className="td-state-note">
             <Field item={state} field="note" kind="state" placeholder="Add state note" />
           </div>
-          {(outgoing.length > 0 || print) && <Transitions state={state} rows={outgoing} />}
-          {!print && (
+          {(outgoing.length > 0 || readOnly) && <Transitions state={state} rows={outgoing} />}
+          {!readOnly && (
             <button className="td-action td-add-outgoing" type="button" onClick={() => addCondition(state.id)}>
               <Plus size={14} />
               Add outgoing condition
@@ -378,6 +378,7 @@ export default function TransitionTable({
   history,
   canUndo,
   canRedo,
+  readOnly = false,
 }) {
   const dialog = useRef()
   const content = useRef()
@@ -541,8 +542,19 @@ export default function TransitionTable({
     if (!finish()) return
     requestAnimationFrame(() => window.print())
   }
-  const context = { active: edit?.key, host, error, open, jump, addCondition, bind, finish, requestDelete }
-  const stateAction = (
+  const context = {
+    readOnly,
+    active: edit?.key,
+    host,
+    error,
+    open,
+    jump,
+    addCondition,
+    bind,
+    finish,
+    requestDelete,
+  }
+  const stateAction = !readOnly && (
     <button type="button" className="primary td-add-state" onFocus={finish} onClick={addState}>
       <Plus size={16} />
       Add state
@@ -578,6 +590,7 @@ export default function TransitionTable({
         const key = e.key.toLowerCase()
         if (
           mod &&
+          !readOnly &&
           !edit &&
           !e.target.closest('input, textarea, [contenteditable]') &&
           (key === 'z' || key === 'y')
@@ -643,14 +656,18 @@ export default function TransitionTable({
       {empty ? (
         <div className="td-empty">
           <strong>No states yet</strong>
-          <p>Create the first state here, or start with a global condition.</p>
-          <div className="td-start">
-            {stateAction}
-            <button className="outline-btn" type="button" onClick={() => addCondition()}>
-              <Plus size={16} />
-              Add global condition
-            </button>
-          </div>
+          {!readOnly && (
+            <>
+              <p>Create the first state here, or start with a global condition.</p>
+              <div className="td-start">
+                {stateAction}
+                <button className="outline-btn" type="button" onClick={() => addCondition()}>
+                  <Plus size={16} />
+                  Add global condition
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="td-layout">
@@ -676,39 +693,41 @@ export default function TransitionTable({
       <span className="td-sr" role="status">
         {announcement}
       </span>
-      <footer className="td-foot">
-        <span>
-          {edit
-            ? 'Esc to cancel · Ctrl/⌘ Enter to save'
-            : empty
-              ? 'Synced with diagram'
-              : 'Drag to reorder · Click text to edit'}
-        </span>
-        {!edit && (
-          <div className="td-history">
-            <button
-              type="button"
-              title="Undo (Ctrl/⌘ Z)"
-              aria-label="Undo"
-              disabled={!canUndo}
-              onClick={() => history(false)}
-            >
-              <Undo2 size={15} />
-              Undo
-            </button>
-            <button
-              type="button"
-              title="Redo (Ctrl/⌘ Shift Z)"
-              aria-label="Redo"
-              disabled={!canRedo}
-              onClick={() => history(true)}
-            >
-              <Redo2 size={15} />
-              Redo
-            </button>
-          </div>
-        )}
-      </footer>
+      {!readOnly && (
+        <footer className="td-foot">
+          <span>
+            {edit
+              ? 'Esc to cancel · Ctrl/⌘ Enter to save'
+              : empty
+                ? 'Synced with diagram'
+                : 'Drag to reorder · Click text to edit'}
+          </span>
+          {!edit && (
+            <div className="td-history">
+              <button
+                type="button"
+                title="Undo (Ctrl/⌘ Z)"
+                aria-label="Undo"
+                disabled={!canUndo}
+                onClick={() => history(false)}
+              >
+                <Undo2 size={15} />
+                Undo
+              </button>
+              <button
+                type="button"
+                title="Redo (Ctrl/⌘ Shift Z)"
+                aria-label="Redo"
+                disabled={!canRedo}
+                onClick={() => history(true)}
+              >
+                <Redo2 size={15} />
+                Redo
+              </button>
+            </div>
+          )}
+        </footer>
+      )}
       {pending && <SharedDeletion pending={pending} cancel={() => setPending(null)} confirm={deleteRow} />}
       {creating && (
         <TableCondition doc={doc} from={creating.from} save={saveCondition} cancel={() => setCreating(null)} />
@@ -718,7 +737,7 @@ export default function TransitionTable({
           <article className="td-print">
             <h1>{doc.name}</h1>
             <p>Transition table</p>
-            <Table.Provider value={{ print: true }}>
+            <Table.Provider value={{ readOnly: true }}>
               <Sections rows={index} />
             </Table.Provider>
           </article>,

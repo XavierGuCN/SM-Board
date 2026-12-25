@@ -5,6 +5,7 @@ await build({
   configFile: false,
   build: {
     target: 'es2022',
+    rolldownOptions: { external: ['cloudflare:workers'] },
     outDir: '.edge',
     lib: { entry: 'cloudflare/entry.mjs', formats: ['es'], fileName: () => 'worker.js' },
     minify: true,

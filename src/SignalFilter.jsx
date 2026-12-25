@@ -3,10 +3,11 @@ import { Check, ListFilter, Search } from 'lucide-react'
 
 // This preference belongs to the local table view. The diagram, project data
 // and version history have their own visibility settings.
-export function useSignalView(projectId) {
+export function useSignalView(projectId, temporary = false) {
   const filterKey = 'stateflow.matrix.hidden.' + projectId
   const axisKey = 'stateflow.matrix.axis'
   const [columns, setColumns] = useState(() => {
+    if (temporary) return true
     try {
       return localStorage.getItem(axisKey) !== 'rows'
     } catch {
@@ -14,6 +15,7 @@ export function useSignalView(projectId) {
     }
   })
   const [hidden, setHidden] = useState(() => {
+    if (temporary) return new Set()
     try {
       return new Set(JSON.parse(localStorage.getItem(filterKey)))
     } catch {
@@ -22,12 +24,14 @@ export function useSignalView(projectId) {
   })
   function orient(next) {
     setColumns(next)
+    if (temporary) return
     try {
       localStorage.setItem(axisKey, next ? 'columns' : 'rows')
     } catch {}
   }
   function filter(next) {
     setHidden(next)
+    if (temporary) return
     try {
       if (next.size) localStorage.setItem(filterKey, JSON.stringify([...next]))
       else localStorage.removeItem(filterKey)

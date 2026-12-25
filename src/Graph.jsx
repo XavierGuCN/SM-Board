@@ -39,7 +39,7 @@ function titleColor(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > Math.sqrt(0.0525) - 0.05 ? '#000000' : '#ffffff'
 }
 
-function NodeBox({ n, selected, reference, inScope, interactive, connecting, source, tones, index }) {
+function NodeBox({ n, selected, reference, inScope, interactive, readOnly, connecting, source, tones, index }) {
   const { w, h, tint } = n
   const clip = 'sf-node-' + index
   const strong = selected || source
@@ -186,7 +186,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, connecting, sou
           )
         })}
       </g>
-      {interactive && <Ports w={n.w} h={n.h} id={n.id} tones={tones} color={color} />}
+      {interactive && !readOnly && <Ports w={n.w} h={n.h} id={n.id} tones={tones} color={color} />}
     </g>
   )
 }
@@ -273,7 +273,7 @@ function NoteBox({ n, active, interactive, tones }) {
   )
 }
 
-function GlobalBox({ n, active, reference, interactive, connecting, tones }) {
+function GlobalBox({ n, active, reference, interactive, readOnly, connecting, tones }) {
   const color = active ? tones.ink : tones.nodeLine
   const { padding, top, font, leading, icon, sourceFont, sourceLeading } = globalBox
   const baseline = top + leading / 2 + 5
@@ -357,7 +357,7 @@ function GlobalBox({ n, active, reference, interactive, connecting, tones }) {
         fill={tones.soft}
         lines={n.sourceLines}
       />
-      {interactive && <Ports w={n.w} h={n.h} id={n.id} tones={tones} color={color} />}
+      {interactive && !readOnly && <Ports w={n.w} h={n.h} id={n.id} tones={tones} color={color} />}
     </g>
   )
 }
@@ -456,6 +456,7 @@ export function Drawing({
   branchTarget,
   drawingFork = false,
   interactive = true,
+  readOnly = false,
   showFlow = false,
   tones = live,
 }) {
@@ -572,10 +573,15 @@ export function Drawing({
                   />
                 )}
                 {interactive &&
-                  (e.segments.length ? (
+                  (e.segments.length && !readOnly ? (
                     <SegmentTargets edge={e} zoom={zoom} />
                   ) : (
-                    <path d={e.path} fill="none" stroke="transparent" strokeWidth="16" />
+                    <path
+                      d={e.path}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={readOnly ? 12 / Math.max(0.35, zoom) : 16}
+                    />
                   ))}
               </g>
               {!!e.labelWidth && (
@@ -632,11 +638,11 @@ export function Drawing({
                   {!!e.clockWidth && (
                     <g
                       className="clock-flag"
-                      data-clock-edge={interactive ? e.id : undefined}
+                      data-clock-edge={interactive && !readOnly ? e.id : undefined}
                       transform={`translate(${e.labelWidth / 2 - 12} 0)`}
-                      role={interactive ? 'button' : undefined}
-                      tabIndex={interactive ? 0 : undefined}
-                      aria-label={interactive ? 'Confirm One Clock' : 'Unconfirmed One Clock'}
+                      role={interactive && !readOnly ? 'button' : undefined}
+                      tabIndex={interactive && !readOnly ? 0 : undefined}
+                      aria-label={interactive && !readOnly ? 'Confirm One Clock' : 'Unconfirmed One Clock'}
                       stroke={tones.soft}
                       strokeWidth="1.3"
                       fill="none"
@@ -673,14 +679,16 @@ export function Drawing({
           >
             {interactive && (
               <>
-                <title>
-                  {j.incoming
-                    ? 'Drag to a state or global condition to add a source'
-                    : 'Drag to a state to add a transition'}
-                  {j.rootKey ? ' · Drag to move the shared line' : ' · Drag to empty space to move'}
-                  {' · Shift-drag to anchor to a state'}
-                  {' · Double-click to reset'}
-                </title>
+                {!readOnly && (
+                  <title>
+                    {j.incoming
+                      ? 'Drag to a state or global condition to add a source'
+                      : 'Drag to a state to add a transition'}
+                    {j.rootKey ? ' · Drag to move the shared line' : ' · Drag to empty space to move'}
+                    {' · Shift-drag to anchor to a state'}
+                    {' · Double-click to reset'}
+                  </title>
+                )}
                 <circle cx={j.x} cy={j.y} r={Math.min(18, 11 / zoom)} fill="transparent" />
                 <circle
                   className="junction-halo"
@@ -758,6 +766,7 @@ export function Drawing({
             active={from === n.id || branchTarget === n.id || selected.has(n.id)}
             reference={selection?.kind === 'multi' && selection.referenceId === n.id}
             interactive={interactive}
+            readOnly={readOnly}
             connecting={connecting && !drawingFork}
             tones={tones}
           />
@@ -771,6 +780,7 @@ export function Drawing({
             reference={selection?.kind === 'multi' && selection.referenceId === n.id}
             inScope={activeCondition && includesSource(activeSources, n.id)}
             source={from === n.id || branchTarget === n.id}
+            readOnly={readOnly}
             connecting={connecting}
             interactive={interactive}
           />

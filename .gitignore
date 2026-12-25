@@ -24,3 +24,7 @@ sm-board-packages/
 
 # Cloudflare Pages Functions bundle
 .edge/
+
+# Cloudflare build output and local simulations
+.cloudflare/
+.cf/

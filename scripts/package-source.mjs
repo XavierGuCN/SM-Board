@@ -13,6 +13,13 @@ const names = [
   'README.md',
   'README.en.md',
   'docs/development.md',
+  'docs/sharing.md',
+  'docs/sharing-ops.md',
+  'docs/sharing-limits.md',
+  'docs/sharing-tests.md',
+  'cloudflare.config.ts',
+  'vite.edge.config.js',
+  '.gitignore',
   ...['board', 'signals', 'transitions', 'coverage', 'versions'].flatMap((view) =>
     ['light', 'dark'].map((theme) => `docs/images/${view}-${theme}.png`),
   ),

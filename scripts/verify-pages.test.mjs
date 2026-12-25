@@ -121,7 +121,9 @@ test('无效发布请求不能覆盖正在使用的版本', async (t) => {
     [
       '旧站发布令牌',
       await sign(nextRelease, {
-        aud: 'https://sm-board.pages.dev/__publish#sha256=' + createHash('sha256').update(nextRelease).digest('hex'),
+        aud:
+          'https://sm-board.pages.dev/__publish#sha256=' +
+          createHash('sha256').update(nextRelease).digest('hex'),
       }),
     ],
     ['其他密钥签名', await sign(nextRelease, {}, foreignKey)],
@@ -158,4 +160,18 @@ test('重试相同发布不会重复写入，旧工作流不能覆盖当前版�
   assert.equal((await app.publish(stale, release)).status, 409)
   assert.equal(app.writes, 2)
   assert.equal((await (await app.get('/version.json')).json()).commit, nextCommit)
+})
+
+test('Older static or KV releases never mount the main draft on viewer and copy paths', async () => {
+  const app = site()
+  for (const kv of [false, true]) {
+    if (kv) await publishFirst(app)
+    for (const path of ['/s/test', '/?copy=test']) {
+      const page = await app.get(path)
+      assert.equal(page.status, 503)
+      assert.match(page.headers.get('Cache-Control'), /no-store/)
+      assert.match(page.headers.get('X-Robots-Tag'), /noindex/)
+      assert.doesNotMatch(await page.text(), /<script/)
+    }
+  }
 })

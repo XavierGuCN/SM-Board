@@ -560,7 +560,15 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
   )
 }
 
-export default function VersionHistory({ doc, close, restore, onDelete, activeId, compareId }) {
+export default function VersionHistory({
+  doc,
+  close,
+  restore,
+  onDelete,
+  activeId,
+  compareId,
+  currentProjectOnly = false,
+}) {
   const ref = useDialog()
   const [all, setAll] = useState(null)
   const [projectId, setProject] = useState(doc.projectId)
@@ -571,7 +579,8 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
     let ignore = false
     listVersions()
       .then((rows) => {
-        if (!ignore) setAll(rows)
+        // A local copy must never switch to another project's timeline or share key.
+        if (!ignore) setAll(currentProjectOnly ? rows.filter((row) => row.projectId === doc.projectId) : rows)
       })
       .catch((e) => {
         if (!ignore) setError(e.message)
@@ -579,7 +588,7 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
     return () => {
       ignore = true
     }
-  }, [])
+  }, [currentProjectOnly, doc.projectId])
   const entries = all?.filter((v) => v.projectId === projectId) || []
   const projects = new Map([[doc.projectId, doc.name]])
   for (const v of all || []) {
@@ -627,6 +636,8 @@ export default function VersionHistory({ doc, close, restore, onDelete, activeId
       }
       if (type === 'restore') {
         const [snapshot] = await loadVersions([entry.id])
+        if (currentProjectOnly && snapshot.projectId !== doc.projectId)
+          throw Error('This version belongs to another project.')
         await saveVersions([{ doc, name: 'Before restore · ' + clock.format(new Date()) }])
         restore(snapshot)
       }

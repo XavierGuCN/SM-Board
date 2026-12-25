@@ -5,7 +5,7 @@ import './canvas-comments.css'
 
 // Keep the affordances screen-sized, entirely outside the exported diagram
 // and independent of node dimensions, automatic routing and hit testing.
-function commentPins(doc, graph, view, hovered, width, height) {
+function commentPins(doc, graph, view, hovered, width, height, readOnly) {
   const { z } = view
   const outside = new Set(graph.nodes.map((n) => n.noteFor))
   const hidden = new Set(doc.hiddenNotes)
@@ -13,7 +13,7 @@ function commentPins(doc, graph, view, hovered, width, height) {
   function add(item, kind, point, w, h) {
     const key = kind + ':' + item.id
     const saved = !!item.note?.trim()
-    if (!saved && key !== hovered) return
+    if (!saved && (readOnly || key !== hovered)) return
     const x = view.x + point.x * z,
       y = view.y + point.y * z
     const left = x - (w * z) / 2,
@@ -118,7 +118,7 @@ function Preview({ pin, children }) {
   )
 }
 
-export default function CanvasComments({ doc, graph, view, enabled, onEdit, renderNote }) {
+export default function CanvasComments({ doc, graph, view, enabled, onEdit, renderNote, readOnly = false }) {
   const layer = useRef(null)
   const [hovered, setHovered] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -130,8 +130,8 @@ export default function CanvasComments({ doc, graph, view, enabled, onEdit, rend
     setSize((previous) => (previous.w === w && previous.h === h ? previous : { w, h }))
   }, [view])
   const pins = useMemo(
-    () => (visible ? commentPins(doc, graph, view, hovered, size.w, size.h) : []),
-    [visible, doc, graph, view, hovered, size],
+    () => (visible ? commentPins(doc, graph, view, hovered, size.w, size.h, readOnly) : []),
+    [visible, doc, graph, view, hovered, size, readOnly],
   )
   const active = pins.find((pin) => pin.key === hovered && pin.saved)
   // Confirmation is independent of note visibility. Give its tooltip priority
@@ -221,7 +221,11 @@ export default function CanvasComments({ doc, graph, view, enabled, onEdit, rend
           data-comment-state={kind === 'state' ? item.id : undefined}
           data-comment-edge={kind === 'edge' ? item.id : undefined}
           data-comment-key={key}
-          aria-label={(saved ? 'Edit ' : 'Add ') + (kind === 'state' ? 'state' : 'transition') + ' note'}
+          aria-label={
+            (readOnly ? 'View ' : saved ? 'Edit ' : 'Add ') +
+            (kind === 'state' ? 'state' : 'transition') +
+            ' note'
+          }
           onFocus={() => setHovered(key)}
           onBlur={() => setHovered((current) => (current === key ? null : current))}
           onClick={() => {

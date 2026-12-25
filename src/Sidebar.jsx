@@ -146,18 +146,8 @@ function GapControl({ doc, commit, notify }) {
   )
 }
 
-function Settings({ doc, commit, choose, manage, locate, openOrder, notify, showFlow, toggleFlow }) {
-  const reorder = (id, index) => commit(moveState(doc, id, index))
-  const drag = useOrderDrag(doc.states, reorder)
-  const signalDrag = useSignalOrder(doc, (id, index) => commit(moveSignal(doc, id, index)))
-  const sortable = doc.states.length > 1
-  const numbered = numberByPosition(doc.states)
-  const [search, setSearch] = useState(null)
+export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, signalDrag, notify }) {
   const all = doc.visible.length === doc.signals.length
-  const list = doc.states.filter(
-    (s) =>
-      !search || [s.code, s.name].some((value) => value.toLowerCase().includes(search.trim().toLowerCase())),
-  )
   return (
     <>
       <section className="toggles">
@@ -179,70 +169,96 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
         >
           <Rows3 />
         </Switch>
-        <GapControl {...{ doc, commit, notify }} />
+        {manage && <GapControl {...{ doc, commit, notify }} />}
       </section>
-      <section className="signal-section" ref={signalDrag.container}>
-        <div className="section-heading">
-          <h3>Output signals</h3>
-          <span className="count">{doc.signals.length}</span>
+      {(manage || !!doc.signals.length) && (
+        <section className="signal-section" ref={signalDrag?.container}>
+          <div className="section-heading">
+            <h3>Output signals</h3>
+            <span className="count">{doc.signals.length}</span>
 
-          <div className="push" />
-          {!!doc.signals.length && (
-            <button className="text-btn" onClick={() => commit(toggleAllSignals(doc, !all))}>
-              {all ? 'Clear all' : 'Select all'}
+            <div className="push" />
+            {!!doc.signals.length && (
+              <button className="text-btn" onClick={() => commit(toggleAllSignals(doc, !all))}>
+                {all ? 'Clear all' : 'Select all'}
+              </button>
+            )}
+            {manage && (
+              <button
+                className="small-icon"
+                title="Add signal"
+                aria-label="Add signal"
+                onClick={() => manage('new')}
+              >
+                <Plus size={17} />
+              </button>
+            )}
+          </div>
+          {doc.signals.map((sig) => {
+            const checked = doc.visible.includes(sig.id)
+            return (
+              <div className="signal-row" key={sig.id}>
+                <button
+                  role="checkbox"
+                  aria-label={sig.name}
+                  aria-checked={checked}
+                  {...signalDrag?.bind(sig.id)}
+                  title={[
+                    sig.description || sig.name,
+                    signalDrag?.sortable && 'Drag or press Alt + ↑ / ↓ to reorder',
+                  ]
+                    .filter(Boolean)
+                    .join('\n')}
+                  onClick={() => commit(toggleSignal(doc, sig.id))}
+                >
+                  <span className="checkbox">{checked && <Check size={13} strokeWidth="3" />}</span>
+                  <span className="code truncate">{sig.name}</span>
+                </button>
+                {manage && (
+                  <button
+                    className="signal-edit"
+                    aria-label={'Edit signal ' + sig.name}
+                    title="Edit signal"
+                    onClick={() => manage(sig.id)}
+                  >
+                    <span>
+                      {sig.width} {sig.width === 1 ? 'bit' : 'bits'}
+                    </span>
+                    <span>Edit</span>
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          {!doc.signals.length && (
+            <p className="empty-copy">Add signals, then choose which ones to show on the diagram.</p>
+          )}
+          {manage && (
+            <button className="outline-btn secondary-action signal-table" onClick={() => manage(null)}>
+              <Table2 size={16} />
+              Manage signals
             </button>
           )}
-          <button
-            className="small-icon"
-            title="Add signal"
-            aria-label="Add signal"
-            onClick={() => manage('new')}
-          >
-            <Plus size={17} />
-          </button>
-        </div>
-        {doc.signals.map((sig) => {
-          const checked = doc.visible.includes(sig.id)
-          return (
-            <div className="signal-row" key={sig.id}>
-              <button
-                role="checkbox"
-                aria-label={sig.name}
-                aria-checked={checked}
-                {...signalDrag.bind(sig.id)}
-                title={[
-                  sig.description || sig.name,
-                  signalDrag.sortable && 'Drag or press Alt + ↑ / ↓ to reorder',
-                ]
-                  .filter(Boolean)
-                  .join('\n')}
-                onClick={() => commit(toggleSignal(doc, sig.id))}
-              >
-                <span className="checkbox">{checked && <Check size={13} strokeWidth="3" />}</span>
-                <span className="code truncate">{sig.name}</span>
-              </button>
-              <button
-                className="signal-edit"
-                aria-label={'Edit signal ' + sig.name}
-                title="Edit signal"
-                onClick={() => manage(sig.id)}
-              >
-                <span>
-                  {sig.width} {sig.width === 1 ? 'bit' : 'bits'}
-                </span>
-                <span>Edit</span>
-              </button>
-            </div>
-          )
-        })}
-        {!doc.signals.length && (
-          <p className="empty-copy">Add signals, then choose which ones to show on the diagram.</p>
-        )}
-        <button className="outline-btn secondary-action signal-table" onClick={() => manage(null)}>
-          <Table2 size={16} />
-          Manage signals
-        </button>
-      </section>
+        </section>
+      )}
+    </>
+  )
+}
+
+function Settings({ doc, commit, choose, manage, locate, openOrder, notify, showFlow, toggleFlow }) {
+  const reorder = (id, index) => commit(moveState(doc, id, index))
+  const drag = useOrderDrag(doc.states, reorder)
+  const signalDrag = useSignalOrder(doc, (id, index) => commit(moveSignal(doc, id, index)))
+  const sortable = doc.states.length > 1
+  const numbered = numberByPosition(doc.states)
+  const [search, setSearch] = useState(null)
+  const list = doc.states.filter(
+    (s) =>
+      !search || [s.code, s.name].some((value) => value.toLowerCase().includes(search.trim().toLowerCase())),
+  )
+  return (
+    <>
+      <DisplayOptions {...{ doc, commit, showFlow, toggleFlow, manage, notify, signalDrag }} />
       <section className="state-section" ref={drag.container}>
         <div className="section-heading">
           <h3>States</h3>

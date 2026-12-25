@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { origin } from './site.mjs'
+import { handleShare } from './shares.mjs'
 
 const issuer = 'https://token.actions.githubusercontent.com'
 const endpoint = origin + '/__publish'
@@ -106,8 +107,15 @@ async function serve(request, env, path) {
 }
 
 export function createHandler(jwks) {
-  return async (request, env) => {
+  return async (request, env, ctx) => {
     const url = new URL(request.url)
+    if (url.pathname === '/api/shares' || url.pathname.startsWith('/api/shares/')) {
+      try {
+        return await handleShare(request, env, ctx)
+      } catch {
+        return response(503)
+      }
+    }
     if (url.pathname === '/__publish') {
       if (url.origin !== origin || request.method !== 'POST') return response(404)
       try {
@@ -117,12 +125,53 @@ export function createHandler(jwks) {
       }
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return response(405)
-    if (!paths.has(url.pathname)) return response(404)
-    try {
-      return await serve(request, env, url.pathname)
-    } catch {
-      return env.ASSETS.fetch(request)
+    const copy = (url.pathname === '/' || url.pathname === '/index.html') && url.searchParams.has('copy')
+    if (url.pathname.startsWith('/s/') || copy) {
+      // Only the application shell is public. Never put project data into
+      // the release KV, a rendered HTML response, or an HTTP cache.
+      const root = new Request(new URL('/', url))
+      let shell
+      try {
+        shell = await serve(root, env, '/')
+      } catch {
+        shell = await env.ASSETS.fetch(root)
+      }
+      // An old release can still be cached by KV during rollout or returned
+      // by ASSETS during an outage. It would mount the main draft on these URLs.
+      const bytes = await shell.arrayBuffer()
+      const prefix = new TextDecoder().decode(bytes.slice(0, 2048))
+      const ready = shell.ok && prefix.includes('name="sm-board-viewer" content="v1"')
+      const body = ready ? bytes : 'SM Board is temporarily unavailable. Please reload in a minute.'
+      const result = new Response(request.method === 'HEAD' ? null : body, {
+        status: ready ? 200 : 503,
+        headers: ready
+          ? { 'Content-Type': 'text/html; charset=utf-8' }
+          : { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' },
+      })
+      result.headers.set('X-Content-Type-Options', 'nosniff')
+      result.headers.set('Cache-Control', 'private, no-store')
+      result.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
+      result.headers.set('Referrer-Policy', 'no-referrer')
+      if (copy) result.headers.set('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'")
+      else
+        result.headers.set(
+          'Content-Security-Policy',
+          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        )
+      return result
     }
+    if (!paths.has(url.pathname)) return response(404)
+    let page
+    try {
+      page = await serve(request, env, url.pathname)
+    } catch {
+      page = await env.ASSETS.fetch(request)
+    }
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return page
+    const result = new Response(page.body, page)
+    result.headers.set('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'")
+    result.headers.set('Referrer-Policy', 'no-referrer')
+    return result
   }
 }
 

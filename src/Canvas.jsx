@@ -91,7 +91,36 @@ function LinkIcon() {
   )
 }
 
-function MiniMap({ graph, view, size, move }) {
+export function ZoomBar({ view, zoomTo, fit, full, fullscreen }) {
+  return (
+    <div className="zoom-bar floating">
+      <button aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(view.z - 0.1)}>
+        <Minus size={17} />
+      </button>
+      <button className="readout" title="Reset to 100%" onClick={() => zoomTo(1)}>
+        {view.z < 0.005 ? '<1' : Math.round(view.z * 100)}%
+      </button>
+      <button aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomTo(view.z + 0.1)}>
+        <Plus size={17} />
+      </button>
+      <i className="split" />
+      <button aria-label="Fit to view" title="Fit to view (F)" onClick={() => fit()}>
+        <Focus size={18} />
+      </button>
+      {document.fullscreenEnabled && (
+        <button
+          title={full ? 'Exit fullscreen' : 'Enter fullscreen'}
+          aria-label="Toggle fullscreen"
+          onClick={fullscreen}
+        >
+          {full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function MiniMap({ graph, view, size, move }) {
   const b = graph.bounds
   const ref = useRef(null)
   const factor = Math.min(135 / b.width, 69 / b.height)
@@ -155,13 +184,15 @@ function MiniMap({ graph, view, size, move }) {
   )
 }
 
-function calculateView(b, size, auto = false) {
+export function calculateView(b, size, auto = false, fitEntireDiagram = false) {
   const tight = size.w < 825,
     top = 88,
     bottom = 82
   const maxHeight = Math.max(130, size.h - top - bottom)
   const scale = Math.min((size.w - (tight ? 38 : 84)) / b.width, maxHeight / b.height)
-  const z = clamp(Math.floor(100 * scale) / 100, 0.045, auto ? (size.w > 1270 ? 1.15 : 1) : 1.5)
+  const z = fitEntireDiagram
+    ? Math.min(scale, 1.5)
+    : clamp(Math.floor(100 * scale) / 100, 0.045, auto ? (size.w > 1270 ? 1.15 : 1) : 1.5)
   // Open a long sequence at a legible scale. Explicit Fit still shows the entire project.
   const readable = Math.min((size.w - 38) / b.width, size.w < 650 ? 0.6 : 0.78)
   if (auto && b.height > size.h * 1.45 && z < readable) {
@@ -1373,30 +1404,7 @@ const Canvas = forwardRef(function Canvas(
         </div>
       )}
       <div className="bottom-left">
-        <div className="zoom-bar floating">
-          <button aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(view.z - 0.1)}>
-            <Minus size={17} />
-          </button>
-          <button className="readout" title="Reset to 100%" onClick={() => zoomTo(1)}>
-            {Math.round(view.z * 100)}%
-          </button>
-          <button aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomTo(view.z + 0.1)}>
-            <Plus size={17} />
-          </button>
-          <i className="split" />
-          <button aria-label="Fit to view" title="Fit to view (F)" onClick={() => fit()}>
-            <Focus size={18} />
-          </button>
-          {document.fullscreenEnabled && (
-            <button
-              title={full ? 'Exit fullscreen' : 'Enter fullscreen'}
-              aria-label="Toggle fullscreen"
-              onClick={fullscreen}
-            >
-              {full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-            </button>
-          )}
-        </div>
+        <ZoomBar {...{ view, zoomTo, fit, full, fullscreen }} />
         <button
           className="floating help-button"
           title="Help and shortcuts (?)"
