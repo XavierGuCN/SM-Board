@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Cloud, CloudSync, CloudUpload, LockKeyhole } from 'lucide-react'
 import { buildCloudBundle } from './cloudBundle.js'
 import {
@@ -136,6 +136,7 @@ export function usePrivateProjects({
   activeId,
   entries,
   paused,
+  inlineDirty,
   modal,
   popup,
   close,
@@ -150,7 +151,7 @@ export function usePrivateProjects({
   const [error, setError] = useState('')
   const taps = useRef([])
   const generation = useRef(0)
-  const pending = useRef(null)
+  const upload = useRef(null)
   // Keep the old association in the browser draft across logout. It must
   // never become an upload destination for the next account on this device.
   const localLink = links.get(session)
@@ -158,6 +159,7 @@ export function usePrivateProjects({
   const target = foreign ? undefined : localLink
   const syncing = !!auth && auth.marker === target?.sync
   const open = modal?.type === 'private'
+  const transferring = busy === 'save:' + session
 
   function link(value) {
     setLinks((old) => new Map(old).set(session, value))
@@ -170,7 +172,7 @@ export function usePrivateProjects({
 
   function forget() {
     generation.current++
-    pending.current = null
+    upload.current = null
     setAuth(null)
     setBusy('')
     setError('')
@@ -305,27 +307,27 @@ export function usePrivateProjects({
 
   async function save({ automatic = false, enable = false, separate = false } = {}) {
     if (busy || !auth || foreign) return
-    setBusy('save')
+    const attempt = { session, changed: false }
+    upload.current = attempt
+    setBusy('save:' + session)
     setError('')
-    pending.current = null
     const destination = separate ? null : target
+    const sync = (enable || (syncing && !separate)) && auth.marker
     try {
       const bundle = await buildCloudBundle(doc, activeId)
       const saved = await requestProject(auth, destination, destination ? 'PUT' : 'POST', bundle)
-      link(
-        cloudTarget({
-          ...saved,
-          userId: auth.userId,
-          sync: (enable || (syncing && !separate)) && auth.marker,
-        }),
-      )
+      if (upload.current !== attempt) return
+      // A late acknowledgement advances the remote revision, but cannot
+      // acknowledge edits made after this upload started.
+      const status = attempt.changed ? (sync ? 'pending' : undefined) : 'saved'
+      link(cloudTarget({ ...saved, userId: auth.userId, sync, status }))
       if (open) close()
-      if (!automatic) notify(enable ? 'Cloud Sync enabled.' : 'Saved to the cloud.')
+      if (!automatic && !attempt.changed) notify(enable ? 'Cloud Sync enabled.' : 'Saved to the cloud.')
     } catch (err) {
-      if (readMarker() !== auth.marker) return
+      if (upload.current !== attempt || readMarker() !== auth.marker) return
       if (err.status === 401) return expired()
       // Never silently take the latest revision as our own after a conflict.
-      if (syncing) link({ ...target, sync: false })
+      if (target) link({ ...target, sync: false, status: syncing ? 'paused' : undefined })
       if (err.status === 409 || err.status === 404) {
         if (automatic) notify('Cloud Sync paused. Save to Cloud to review this conflict.')
         else {
@@ -335,33 +337,39 @@ export function usePrivateProjects({
       } else if (open) setError(err.message)
       else notify((automatic ? 'Cloud Sync paused. ' : '') + err.message)
     } finally {
-      setBusy('')
+      if (upload.current === attempt) {
+        upload.current = null
+        setBusy('')
+      }
     }
   }
 
-  // Only edits trigger opt-in sync. Loading a project, signing in, receiving
-  // the first batch of IndexedDB metadata, or refreshing do not upload it.
-  const versionKey = syncing
-    ? JSON.stringify(entries.map(({ id, name, starred }) => [id, name, starred]))
-    : '[]'
+  // Track committed edits separately from the upload timer. The first
+  // IndexedDB read only hydrates the tab list, even if it contains versions.
+  const versionKey =
+    entries && (localLink || transferring)
+      ? JSON.stringify(entries.map(({ id, name, starred }) => [id, name, starred]))
+      : null
   const previous = useRef()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const last = previous.current
     previous.current = { doc, activeId, versionKey, session }
-    if (!last || last.session !== session || !syncing) {
-      pending.current = null
-      return
-    }
-    if (
-      last.doc !== doc ||
-      last.activeId !== activeId ||
-      (last.versionKey !== '[]' && last.versionKey !== versionKey)
-    )
-      pending.current = session
-    if (pending.current !== session || busy || paused || modal) return
+    if (!last || last.session !== session) return
+    const versionsChanged = last.versionKey !== null && versionKey !== null && last.versionKey !== versionKey
+    if (last.doc === doc && last.activeId === activeId && !versionsChanged) return
+    if (upload.current?.session === session) upload.current.changed = true
+    if (!localLink || localLink.status === 'paused' || localLink.status === 'pending') return
+    // Persist pending work in this draft only. A refresh before the timer
+    // fires must not claim it was saved or lose the pending upload.
+    const status = syncing || (localLink.sync && localLink.sync === readMarker()) ? 'pending' : undefined
+    if (localLink.status !== status) link({ ...localLink, status })
+  }, [session, doc, activeId, versionKey])
+
+  useEffect(() => {
+    if (!syncing || target.status !== 'pending' || busy || paused || modal) return
     const timer = setTimeout(() => save({ automatic: true }), 3000)
     return () => clearTimeout(timer)
-  }, [session, doc, activeId, versionKey, syncing, busy, paused, modal])
+  }, [session, doc, activeId, versionKey, syncing, target, busy, paused, modal])
 
   function changed(item, saved, op) {
     if (item.id !== target?.id) return
@@ -374,7 +382,7 @@ export function usePrivateProjects({
 
   function toggle() {
     if (!syncing) return show('sync')
-    link({ ...target, sync: false })
+    link({ ...target, sync: false, status: undefined })
     notify('Cloud Sync off. Cloud saves are now manual.')
   }
 
@@ -411,7 +419,11 @@ export function usePrivateProjects({
       </button>
     ))
   }
-  const transferring = busy === 'save'
+  let status = ''
+  if (transferring || (syncing && (inlineDirty || target.status === 'pending'))) status = 'Syncing…'
+  else if (target?.status === 'paused') status = 'Sync paused'
+  else if (target?.status === 'saved' && (syncing || !target.sync) && !inlineDirty) status = 'Saved to cloud'
+  else if (syncing) status = 'Cloud Sync on'
   // A confirmation opened in one session cannot authorize a later account.
   const view = auth && modal?.owner !== auth.marker ? 'library' : modal?.view
   const enabling = view === 'sync'
@@ -428,6 +440,7 @@ export function usePrivateProjects({
     reveal: enabled ? reveal : undefined,
     target: localLink,
     syncing,
+    status,
     toolbar: auth && (
       <div className="private-tools" role="group" aria-label="Private cloud" aria-busy={transferring}>
         {buttons()}

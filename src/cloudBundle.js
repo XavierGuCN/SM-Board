@@ -1,6 +1,7 @@
 import { download, parseProject } from './files.js'
 import { captureTimeline, checkTimeline, restoreTimeline } from './versionStore.js'
 import { copySlot } from './SharedPage.jsx'
+import { cloudTarget } from './privateClient.js'
 
 const limit = 8 * 1024 * 1024
 
@@ -51,7 +52,7 @@ export async function openCloudBundle(bundle, name, target) {
         ...current,
         _jsonDirty: true,
         _activeVersionId: id || undefined,
-        _cloud: target && { id: target.id, revision: target.revision, userId: target.userId, sync: false },
+        _cloud: cloudTarget({ ...target, status: 'saved' }),
       })
       localStorage.setItem(key, raw)
       written = raw

@@ -31,6 +31,12 @@ async function firstSave(page) {
   await expect(modal(page)).toHaveCount(0)
   await expect(button(page, 'Save to Cloud')).toBeEnabled()
 }
+async function enableSync(page) {
+  await button(page, 'Cloud Sync').click()
+  await button(page, 'Enable sync').click()
+  await expect(button(page, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.save-status')).toContainText('Saved to cloud')
+}
 test('browser relaunch keeps its own session, separate browser stays anonymous, logout revokes other tabs', async ({
   browser,
   baseURL,
@@ -53,6 +59,8 @@ test('browser relaunch keeps its own session, separate browser stays anonymous, 
     await expect(button(p, 'My Projects')).toHaveCount(0)
     expect(calls).toEqual([])
     await signIn(p)
+    await p.keyboard.press('Escape')
+    await enableSync(p)
     const [cookie] = (await ctx.cookies()).filter((c) => c.name === '__Host-smb-private')
     expect(cookie.httpOnly && cookie.secure).toBeTruthy()
     expect(cookie.expires - Date.now() / 1000).toBeGreaterThan(29 * 86400)
@@ -62,6 +70,7 @@ test('browser relaunch keeps its own session, separate browser stays anonymous, 
     p = ctx.pages()[0]
     await p.goto('/')
     await expect(button(p, 'My Projects')).toBeVisible()
+    await expect(button(p, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'true')
     const anonymous = await browser.newPage({ baseURL })
     await anonymous.goto('/')
     await expect(button(anonymous, 'Share')).toBeVisible()
@@ -76,6 +85,9 @@ test('browser relaunch keeps its own session, separate browser stays anonymous, 
     await p.reload()
     await expect(button(p, 'Share')).toBeVisible()
     await expect(button(p, 'My Projects')).toHaveCount(0)
+    await signIn(p)
+    await p.keyboard.press('Escape')
+    await expect(button(p, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'false')
   } finally {
     await ctx.close()
   }
@@ -94,6 +106,7 @@ test('private history travels across devices, downloads cleanly, survives trash 
   await page.keyboard.press('Escape')
   await firstSave(page)
   const device = await browser.newPage({ baseURL, viewport: { width: 1360, height: 768 } })
+  await device.clock.install()
   await device.goto('/')
   await rename(device, 'Existing local draft')
   await signIn(device)
@@ -119,6 +132,10 @@ test('private history travels across devices, downloads cleanly, survives trash 
   const backup = JSON.parse(text)
   expect(backup.versions).toHaveLength(1)
   expect(backup.versions[0].doc.states).toHaveLength(fixture.states.length)
+  const writes = []
+  device.on('request', (r) => {
+    if (r.url().includes('/api/private/projects') && r.method() !== 'GET') writes.push(r.method())
+  })
   await device.locator('[title="Open Vault renamed"]').click()
   await expect(device).toHaveURL(/\?copy=/)
   await expect(device.getByRole('tab', { name: /V01/ })).toHaveAttribute('aria-selected', 'true')
@@ -126,13 +143,27 @@ test('private history travels across devices, downloads cleanly, survives trash 
   expect(await device.evaluate((k) => JSON.parse(localStorage.getItem(k)).name, draft)).toBe(
     'Existing local draft',
   )
-  await expect(button(device, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'false')
+  await expect(button(device, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'true')
+  await expect(device.locator('.save-status')).toContainText('Saved to cloud')
+  await device.clock.fastForward(4000)
+  expect(writes).toEqual([])
+  await rename(device, 'Device edit')
+  await expect(device.locator('.save-status')).toContainText('Syncing…')
+  await device.clock.fastForward(4000)
+  await expect(device.locator('.save-status')).toContainText('Saved to cloud')
+  expect(writes).toEqual(['PUT'])
   await device.close()
   await button(page, 'Save to Cloud').click()
   await expect(button(page, 'Save a copy')).toBeVisible()
 })
-test('opt-in sync updates only bound edits and pauses on remote conflicts', async ({ page }) => {
+test('sync waits for the latest edit before reporting success and pauses on conflict', async ({ page }) => {
   const writes = []
+  const updates = []
+  const status = page.locator('.save-status')
+  await page.route('**/api/private/projects/*', (route) => {
+    if (route.request().method() === 'PUT') updates.push(route)
+    else return route.continue()
+  })
   page.on('request', (r) => {
     if (r.url().includes('/api/private/projects') && ['PUT', 'POST'].includes(r.method()))
       writes.push(r.method())
@@ -142,24 +173,39 @@ test('opt-in sync updates only bound edits and pauses on remote conflicts', asyn
   await page.keyboard.press('Escape')
   await rename(page, 'Sync source')
   expect(writes).toEqual([])
-  await button(page, 'Cloud Sync').click()
-  await button(page, 'Enable sync').click()
-  await expect(button(page, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'true')
+  await enableSync(page)
+  await rename(page, 'First edit')
+  await expect(status).toHaveText('Syncing…')
+  await page.reload()
+  await expect(status).toHaveText('Syncing…')
+  await expect.poll(() => updates.length).toBe(1)
+  expect(updates[0].request().postDataJSON().project.name).toBe('First edit')
+  await expect(status).toContainText('Syncing…')
   await rename(page, 'Synced change')
-  await expect.poll(() => writes).toEqual(['POST', 'PUT'])
-  await expect(button(page, 'Cloud Sync')).toBeEnabled()
+  await updates[0].continue()
+  // Acknowledging revision 2 must not mark the newer edit as saved.
+  await expect
+    .poll(() => page.evaluate((k) => JSON.parse(localStorage.getItem(k))._cloud.revision, draft))
+    .toBe(2)
+  await expect(status).toContainText('Syncing…')
+  await expect.poll(() => updates.length).toBe(2)
+  expect(updates[1].request().postDataJSON().project.name).toBe('Synced change')
+  await expect(status).toContainText('Syncing…')
+  await updates[1].continue()
+  await expect(status).toContainText('Saved to cloud')
+  await expect(page.locator('.save-dot')).toBeVisible()
   await page.reload()
   await expect(button(page, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'true')
   await button(page, 'My Projects').click()
   await expect(button(page, 'More actions for Synced change')).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.route('**/api/private/projects/*', (route) =>
-    route.fulfill({ status: 409, json: { error: 409 } }),
-  )
   await rename(page, 'Do not overwrite')
+  await expect.poll(() => updates.length).toBe(3)
+  await updates[2].fulfill({ status: 409, json: { error: 409 } })
   await expect(button(page, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'false')
+  await expect(status).toHaveText('Sync paused')
   await expect(button(page, 'Project menu')).toContainText('Do not overwrite')
-  expect(writes).toEqual(['POST', 'PUT', 'PUT'])
+  expect(writes).toEqual(['POST', 'PUT', 'PUT', 'PUT'])
 })
 test('mobile owner can sign in and reach library from menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -168,6 +214,12 @@ test('mobile owner can sign in and reach library from menu', async ({ page }) =>
   await expect(modal(page)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.keyboard.press('Escape')
+  await button(page, 'Project menu').click()
+  await page.getByRole('menuitem', { name: 'Cloud Sync' }).click()
+  await button(page, 'Enable sync').click()
+  const status = page.locator('.save-status')
+  await expect(status).toHaveText('Saved to cloud')
+  await expect(status).toBeInViewport({ ratio: 1 })
   await button(page, 'Project menu').click()
   await page.getByRole('menuitem', { name: 'My Projects', exact: true }).click()
   await button(page, 'Sign out').click()
@@ -240,6 +292,9 @@ test('Access opens the administrator library and returns to the same local draft
   await page.locator('[title="Open Access owner"]').click()
   await expect(page).toHaveURL(/\?copy=/)
   const copyURL = page.url()
+  await expect(button(page, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, 'Cloud Sync').click()
+  await expect(button(page, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'false')
   await rename(page, 'Unsynced local edit')
   await button(page, 'My Projects').click()
   await accounts(page).click()

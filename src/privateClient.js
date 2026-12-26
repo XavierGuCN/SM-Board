@@ -21,10 +21,16 @@ export function remember(marker) {
 // This field lives exclusively in the editor's browser autosave envelope.
 // Never accept it from a JSON import, a history snapshot or a shared project.
 export function cloudTarget(value) {
-  const { id, userId, revision, sync } = value || {}
+  const { id, userId, revision, sync, status } = value || {}
   if (!/^[a-f0-9-]{36}$/.test(id) || !Number.isSafeInteger(revision) || revision < 1) return
   if (!/^[a-f0-9-]{36}$/.test(userId)) return
-  return { id, userId, revision, sync: typeof sync === 'string' ? sync : false }
+  return {
+    id,
+    userId,
+    revision,
+    sync: typeof sync === 'string' ? sync : false,
+    status: ['saved', 'pending', 'paused'].includes(status) ? status : undefined,
+  }
 }
 
 const unavailable = 'Private storage is temporarily unavailable. Your local project is safe.'

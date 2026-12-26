@@ -560,7 +560,8 @@ function App({ initial }) {
     doc,
     session,
     activeId,
-    entries: tabs.props.entries,
+    entries: tabs.loaded ? tabs.props.entries : null,
+    inlineDirty,
     paused: tabs.busy || !!editing,
     modal,
     popup,
@@ -930,10 +931,12 @@ function App({ initial }) {
             aria-live="polite"
           >
             {synced ? (
-              <>
-                <span>{cloud.syncing ? 'Cloud Sync on' : 'Autosaved in browser'}</span>
-                <span className="short-status">{cloud.syncing ? 'Sync on' : 'Browser only'}</span>
-              </>
+              cloud.status || (
+                <>
+                  <span>Autosaved in browser</span>
+                  <span className="short-status">Browser only</span>
+                </>
+              )
             ) : (
               <>
                 <TriangleAlert size={13} />

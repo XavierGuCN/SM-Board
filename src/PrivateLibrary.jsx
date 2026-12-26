@@ -118,7 +118,7 @@ export default function PrivateLibrary({
             id,
             revision,
             userId: auth.userId,
-            sync: false,
+            sync: auth.marker,
           })
           location.assign(url)
           return

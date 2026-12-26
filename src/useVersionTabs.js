@@ -6,6 +6,7 @@ import { listVersions, loadCanvas, saveCanvas, saveVersions, updateVersion } fro
 export function useVersionTabs({ doc, activeId, popup, modal, close, notify, activate, discard }) {
   const { projectId } = doc
   const [rows, setRows] = useState([])
+  const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [writeFailed, setWriteFailed] = useState(false)
@@ -25,6 +26,7 @@ export function useVersionTabs({ doc, activeId, popup, modal, close, notify, act
       .then((all) => {
         if (token !== generation.current) return
         setRows(all)
+        setLoaded(true)
         if (activeId && !all.some((v) => v.projectId === projectId && v.id === activeId)) {
           // An entry can be removed in another window while this editor is closed.
           activate(0, doc)
@@ -151,5 +153,6 @@ export function useVersionTabs({ doc, activeId, popup, modal, close, notify, act
     busy,
     error,
     writeFailed,
+    loaded,
   }
 }
