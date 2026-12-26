@@ -506,7 +506,6 @@ function App({ initial }) {
   const target = fileState?.handle ? fileState : undefined
   const projectDirty = useMemo(() => !sameProject(doc, fileState?.baseline), [doc, fileState])
   const [inlineDirty, setInlineDirty] = useState(false)
-  const dirty = projectDirty || inlineDirty
   const [writing, setWriting] = useState(false)
   useEffect(() => {
     if (target) rememberFile(STORAGE, target).catch(() => {})
@@ -882,6 +881,8 @@ function App({ initial }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
+  // Preserve the JSON baseline even when the cloud status replaces the dot.
+  const showSaveDot = !cloud.target && (projectDirty || inlineDirty)
   const synced = saved && !tabs.writeFailed
   const fileAction = target
     ? 'Save to ' + target.handle.name
@@ -1063,14 +1064,14 @@ function App({ initial }) {
         <button
           className="primary save-project"
           aria-label="Save"
-          aria-description={dirty ? 'Unsaved changes to the JSON file' : undefined}
-          title={fileAction + ' (Ctrl S)' + (dirty ? ' · Unsaved JSON changes' : '')}
+          aria-description={showSaveDot ? 'Unsaved changes to the JSON file' : undefined}
+          title={fileAction + ' (Ctrl S)' + (showSaveDot ? ' · Unsaved JSON changes' : '')}
           disabled={writing}
           onClick={() => saveProject()}
         >
           <Save size={16} />
           <span>{writing ? 'Saving…' : 'Save'}</span>
-          {dirty && <i className="save-dot" aria-hidden="true" />}
+          {showSaveDot && <i className="save-dot" aria-hidden="true" />}
         </button>
         {!embedded && location.protocol !== 'file:' && (
           <button
