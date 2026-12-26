@@ -112,11 +112,20 @@ test('private routes fail closed, reject oversized, compressed and unrecognized 
   const cookie = asCookie(await login())
   assert.equal((await api('projects', 'POST', cookie, '{}')).status, 422)
   assert.equal((await api('projects', 'POST', cookie, bundle, { 'Content-Encoding': 'gzip' })).status, 415)
-  // dispatchFetch avoids an early HTTP 413 racing the local TCP upload.
+  // Stream without Content-Length, so the 413 is triggered by the last byte
+  // instead of closing the connection before the local TCP write finishes.
   const tooBig = await worker.dispatchFetch(base + 'api/private/projects', {
     method: 'POST',
     headers: { cookie, 'X-SM-Board': '1', 'X-SM-User': id, 'Content-Type': 'application/json' },
-    body: 'x'.repeat(8388609),
+    body: new ReadableStream({
+      start(controller) {
+        const chunk = new Uint8Array(65536).fill(120)
+        for (let i = 0; i < 128; i++) controller.enqueue(chunk)
+        controller.enqueue(new Uint8Array([120]))
+        controller.close()
+      },
+    }),
+    duplex: 'half',
   })
   assert.equal(tooBig.status, 413)
   assert.equal(
@@ -165,6 +174,117 @@ test('Access protects admin pages and actions. No user session or email header c
   assert.equal((await login()).status, 401)
   assert.equal((await login(key + 'new')).status, 200)
 })
+test('Access opens a stable private library without creating a password account', async (t) => {
+  const { admin, api, base, dispatch, id, login, manage, proof, worker } = await start(t)
+  const origin = 'https://admin.example.test'
+  const issue = async () => {
+    const result = await dispatch('/library')
+    assert.equal(result.status, 200)
+    assert.match(result.headers.get('Cache-Control'), /no-store/)
+    const html = await result.text()
+    assert.ok(!html.includes(proof))
+    const match = /name="grant" value="([\w-]{43})"/.exec(html)
+    assert.ok(match, 'the Access form contains an opaque grant')
+    return match[1]
+  }
+  // Browser form navigation from the separate Access origin, no editor headers.
+  const post = (grant, from = origin) =>
+    worker.dispatchFetch(base + 'api/private/access', {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        Origin: from,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'cross-site',
+      },
+      body: new URLSearchParams({ grant }).toString(),
+    })
+  const redeem = async (grant) => {
+    const response = await post(grant)
+    assert.equal(response.status, 303)
+    const destination = new URL(response.headers.get('Location'), base)
+    assert.equal(destination.pathname + destination.search + destination.hash, '/#my-projects')
+    const header = response.headers.get('Set-Cookie')
+    assert.match(header, /^__Host-smb-private=[\w-]{43};/)
+    for (const option of ['Path=/', 'HttpOnly', 'Secure', 'SameSite=Strict'])
+      assert.ok(header.split('; ').includes(option))
+    const cookie = asCookie(response)
+    const session = await (await api('session', 'GET', cookie)).json()
+    assert.equal(session.authenticated, true)
+    assert.equal(session.admin, true)
+    assert.equal(session.username, 'Administrator')
+    assert.ok(session.expiresAt > Date.now() && session.expiresAt <= Date.now() + 600000)
+    assert.ok(session.userId && session.userId !== id)
+    return { cookie, owner: session.userId }
+  }
+  const denied = (response) => {
+    assert.ok([401, 403].includes(response.status))
+    assert.equal(response.headers.get('Set-Cookie'), null)
+  }
+
+  assert.equal((await dispatch('/library', 'GET', undefined, '')).status, 403)
+  const grant = await issue()
+  denied(await post(grant, origin + '.invalid'))
+  const first = await redeem(grant)
+  denied(await post(grant))
+  assert.deepEqual(
+    (await (await manage()).json()).users.map((u) => u.id),
+    [id],
+  )
+
+  const userCookie = asCookie(await login())
+  const userProject = await (await api('projects', 'POST', userCookie, bundle)).json()
+  const ownerHeader = { 'X-SM-User': first.owner }
+  assert.equal((await api('projects', 'GET', first.cookie)).status, 401)
+  assert.equal((await api('projects', 'GET', userCookie, undefined, ownerHeader)).status, 401)
+  assert.equal(
+    (await api('projects/' + userProject.id, 'GET', first.cookie, undefined, ownerHeader)).status,
+    404,
+  )
+  const created = await api('projects', 'POST', first.cookie, bundle, ownerHeader)
+  assert.equal(created.status, 200)
+  const path = 'projects/' + (await created.json()).id
+  assert.equal((await api(path, 'GET', userCookie)).status, 404)
+  const second = await redeem(await issue())
+  assert.equal(second.owner, first.owner)
+  assert.notEqual(second.cookie, first.cookie)
+  assert.equal((await api(path, 'GET', second.cookie, undefined, ownerHeader)).status, 200)
+
+  const pending = await issue()
+  const logout = await admin.dispatchFetch(origin + '/logout', {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { Origin: origin, 'Cf-Access-Jwt-Assertion': proof },
+  })
+  assert.equal(logout.status, 303)
+  assert.equal(new URL(logout.headers.get('Location'), origin).href, origin + '/cdn-cgi/access/logout')
+  denied(await post(pending))
+  for (const { cookie } of [first, second])
+    assert.equal((await api(path, 'GET', cookie, undefined, ownerHeader)).status, 401)
+  assert.equal((await api('projects', 'GET', userCookie)).status, 200)
+})
+
+test('six-character passwords accept mixed case on create and reset and reject five characters', async (t) => {
+  const { api, login, manage } = await start(t)
+  const name = 'reviewer'
+  const create = (password) => manage({ op: 'create', username: name, password })
+  assert.equal((await create('AbC12')).status, 400)
+  const created = await create('AbC123')
+  assert.equal(created.status, 200)
+  const { id } = (await created.json()).users.find((u) => u.username === name)
+  assert.equal((await login('abc12', name)).status, 401)
+  const first = await login('aBc123', name)
+  assert.equal(first.status, 200)
+  const reset = (password) => manage({ op: 'reset', id, password })
+  assert.equal((await reset('Def45')).status, 400)
+  assert.equal((await login('ABC123', name)).status, 200)
+  assert.equal((await reset('dEf456')).status, 200)
+  assert.equal((await (await api('session', 'GET', asCookie(first))).json()).authenticated, false)
+  assert.equal((await login('AbC123', name)).status, 401)
+  assert.equal((await login('DeF456', name)).status, 200)
+})
+
 test('reusing a cloud ID never grants a second account access', async (t) => {
   const { api, login, manage } = await start(t)
   const a = asCookie(await login())

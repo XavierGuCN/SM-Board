@@ -21,6 +21,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
+    "@noble/hashes": "2.5.1",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-subscript": "^3.35.3",
     "@tiptap/extension-superscript": "^3.35.3",

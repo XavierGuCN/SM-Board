@@ -5,7 +5,7 @@ export const adminPage = String.raw`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <title>Accounts · SM Board</title>
 <style>
 :root {
@@ -31,7 +31,7 @@ nav,.bar,.buttons,.actions { display:flex; align-items:center; gap:8px }
 nav { height:62px }
 nav strong { font-size:17px; letter-spacing:-.5px; color:var(--ink) }
 nav span { border-left:1px solid var(--line); margin-left:8px; padding-left:16px; color:var(--muted) }
-nav a { margin-left:auto; text-decoration:none; color:var(--text); font-size:13px }
+nav a { margin-left:auto; padding:8px; text-decoration:none; color:var(--text); font-size:13px }
 nav a:hover { text-decoration:underline }
 main { padding-top:44px; padding-bottom:32px }
 h1,h2 { color:var(--ink); font-weight:600; letter-spacing:-.025em }
@@ -73,6 +73,8 @@ dialog p:not(:empty) { margin-top:12px }
 @media(max-width:670px){
   main,nav { padding-left:15px; padding-right:15px }
   nav span { display:none }
+  nav a { padding-inline:2px }
+  nav button { padding-inline:8px }
   main { padding-top:24px }
   h1 { font-size:20px }
   .bar button { padding:8px }
@@ -103,7 +105,8 @@ dialog p:not(:empty) { margin-top:12px }
       </g>
     </svg>
     <strong>SM Board</strong><span>Administration</span>
-    <a href="/cdn-cgi/access/logout">Sign out</a>
+    <a href="/library">My Projects</a>
+    <form action="/logout" method="post"><button type="submit">Sign out</button></form>
   </nav>
 </header>
 <main>
@@ -130,8 +133,11 @@ dialog p:not(:empty) { margin-top:12px }
       <small>3–48 letters, numbers, periods, underscores or hyphens</small>
     </label>
     <label id="passwordField">New password
-      <input id="password" required minlength="12" maxlength="128" type="password" autocomplete="off">
-      <small>12–128 characters</small>
+      <input id="password" required minlength="6" maxlength="256" type="password" autocomplete="new-password" aria-describedby="passwordHint">
+      <small id="passwordHint">6–128 characters, case-insensitive</small>
+    </label>
+    <label id="confirmField">Confirm password
+      <input id="confirmation" required minlength="6" maxlength="256" type="password" autocomplete="new-password" aria-describedby="error">
     </label>
     <p class="error" role="alert" id="error"></p>
     <div class="buttons">
@@ -144,9 +150,10 @@ dialog p:not(:empty) { margin-top:12px }
 'use strict'
 const byId = (id) => document.getElementById(id)
 const dialog = document.querySelector('dialog')
-const form = document.querySelector('form')
+const form = dialog.querySelector('form')
 const username = byId('username')
 const password = byId('password')
+const confirmation = byId('confirmation')
 const table = document.querySelector('table')
 const empty = byId('empty')
 const notice = byId('notice')
@@ -172,6 +179,8 @@ function edit(op, user) {
     ? ' will need the new password to sign in again.' : ' will regain cloud access.')
   username.disabled = byId('userField').hidden = !create
   password.disabled = byId('passwordField').hidden = !create && op !== 'reset'
+  confirmation.disabled = byId('confirmField').hidden = password.disabled
+  confirmation.removeAttribute('aria-invalid')
   dialog.showModal()
   const focus = create ? username : op === 'reset' ? password : byId('cancel')
   focus.focus()
@@ -212,7 +221,7 @@ async function request(action) {
       method:action ? 'POST' : 'GET',
       headers:{'X-SM-Board':'1', ...(action && {'Content-Type':'application/json'})},
       body:action && JSON.stringify(action),
-      credentials:'same-origin', referrerPolicy:'no-referrer', cache:'no-store', redirect:'error',
+      credentials:'same-origin', referrerPolicy:'same-origin', cache:'no-store', redirect:'error',
       signal:AbortSignal.timeout(30000)
     })
     if (!response.ok) {
@@ -222,11 +231,13 @@ async function request(action) {
         403:'Access denied. Reload this page to sign in.',
         404:'This account was removed. Refresh the list.',
         409:'That username is already in use.',
-        429:'Too many requests. Please try again later.'
+        429:'Too many requests. Please try again later.',
+        500:'The account request failed. Refresh the account list and try again.',
+        503:'The account service is temporarily unavailable. Try again in a moment.'
       }
       feedback.textContent = errors[response.status] || 'Account service unavailable. Please try again.'
       feedback.classList.add('error')
-      if (action && !password.disabled) password.focus()
+      if (response.status === 409 && !username.disabled) username.select()
       return
     }
     const data = await response.json()
@@ -250,14 +261,30 @@ byId('refresh').onclick = () => request()
 byId('cancel').onclick = () => dialog.close()
 dialog.oncancel = (e) => { if (pending) e.preventDefault() }
 dialog.onclose = () => { form.reset(); change = undefined }
+form.oninput = () => {
+  confirmation.removeAttribute('aria-invalid')
+  byId('error').textContent = ''
+}
 form.onsubmit = (event) => {
   event.preventDefault()
   if (pending || !change) return
   const action = {...change}
   if (!username.disabled) action.username = username.value
   if (!password.disabled) {
+    const length = Array.from(password.value).length
+    if (length < 6 || length > 128 || !password.value.trim()) {
+      byId('error').textContent = 'Use a password of 6–128 characters.'
+      password.focus()
+      return
+    }
+    if (password.value.toLowerCase() !== confirmation.value.toLowerCase()) {
+      byId('error').textContent = 'Passwords do not match.'
+      confirmation.setAttribute('aria-invalid', 'true')
+      confirmation.focus()
+      confirmation.select()
+      return
+    }
     action.password = password.value
-    password.value = ''
   }
   request(action)
 }

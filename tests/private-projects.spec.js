@@ -174,51 +174,133 @@ test('mobile owner can sign in and reach library from menu', async ({ page }) =>
   await expect(modal(page)).toHaveCount(0)
 })
 
-test('two hidden entry points, separate Access administrator and regular user session', async ({ page }) => {
-  // Simulate only the identity gateway. Use the real admin Worker and Cloudflare Access JWT verification.
+const adminOrigin = 'https://admin.example.test'
+const accounts = (page) => page.getByRole('link', { name: 'Manage accounts' })
+
+async function simulateAccess(page, baseURL) {
+  // Only the identity gateway is simulated. Both local Workers verify the signed assertion.
   const admin = process.env.SM_BOARD_ADMIN_SIMULATOR
   const proof = process.env.SM_BOARD_SIMULATED_ASSERTION
   expect(new URL(admin).hostname).toBe('127.0.0.1')
-  const logins = []
-  page.on('request', (r) => {
-    if (r.url().endsWith('/api/private/login')) logins.push(r.method())
-  })
-  await page.route('https://admin.example.test/**', async (route) => {
+  const editor = new URL(baseURL).origin
+  const localize = (value) => value.replaceAll('https://sm-board.xaviergu-cn.workers.dev', editor)
+  const mutations = []
+  await page.route(adminOrigin + '/**', async (route) => {
     const r = route.request()
-    const res = await fetch(new URL(new URL(r.url()).pathname, admin), {
+    const path = new URL(r.url()).pathname
+    if (path === '/cdn-cgi/access/logout')
+      return route.fulfill({ contentType: 'text/plain', body: 'Signed out' })
+    if (path === '/users' && r.method() === 'POST') mutations.push(Object.keys(r.postDataJSON()).sort())
+    const res = await fetch(new URL(path, admin), {
       method: r.method(),
       body: r.postData(),
+      redirect: 'manual',
       headers: {
         Host: 'admin.example.test',
         'MF-Original-URL': r.url(),
-        'Content-Type': 'application/json',
+        'Content-Type': r.headers()['content-type'] || 'application/json',
         'X-SM-Board': r.headers()['x-sm-board'] || '',
-        Origin: 'https://admin.example.test',
+        Origin: r.headers().origin || '',
         'Cf-Access-Jwt-Assertion': proof,
       },
     })
-    await route.fulfill({
-      status: res.status,
-      headers: { 'Content-Type': res.headers.get('content-type') },
-      body: await res.text(),
-    })
+    const headers = {}
+    for (const name of ['content-type', 'content-security-policy', 'referrer-policy', 'location']) {
+      const value = res.headers.get(name)
+      if (value) headers[name] = localize(value)
+    }
+    // Keep the browser's actual form POST and Origin, including on the loopback test server.
+    if (path === '/library') headers['referrer-policy'] = 'origin'
+    const body = await res.text()
+    await route.fulfill({ status: res.status, headers, body: path === '/library' ? localize(body) : body })
+  })
+  return mutations
+}
+
+test('Access opens the administrator library and returns to the same local draft after managing accounts', async ({
+  page,
+  baseURL,
+}) => {
+  const mutations = await simulateAccess(page, baseURL)
+  const writes = []
+  page.on('request', (r) => {
+    if (r.url().includes('/api/private/') && r.method() !== 'GET') writes.push(new URL(r.url()).pathname)
   })
   await page.goto('/')
+  await rename(page, 'Access owner')
   await page.locator('.brand').click({ clickCount: 5 })
   await button(page, 'Sign in').click({ clickCount: 5 })
-  await expect(page).toHaveURL('https://admin.example.test/')
+  await expect(accounts(page)).toBeVisible()
+  await expect(page).toHaveURL('/')
+  expect(writes).toEqual(['/api/private/access'])
+  await page.keyboard.press('Escape')
+  await firstSave(page)
+  await page.reload()
+  await button(page, 'My Projects').click()
+  await page.locator('[title="Open Access owner"]').click()
+  await expect(page).toHaveURL(/\?copy=/)
+  const copyURL = page.url()
+  await rename(page, 'Unsynced local edit')
+  await button(page, 'My Projects').click()
+  await accounts(page).click()
+  await expect(page).toHaveURL(adminOrigin + '/')
   await expect(button(page, 'Create account')).toBeEnabled()
-  expect(logins).toHaveLength(0)
-  await button(page, 'Create account').click()
-  await page.getByLabel('Username').fill('second-user')
-  await page.getByLabel('New password').fill(key)
-  await button(modal(page), 'Create account').click()
-  await expect(page.getByText('Account created.')).toBeVisible()
+  await page.getByRole('link', { name: 'My Projects' }).click()
+  await expect(accounts(page)).toBeVisible()
+  await expect(page).toHaveURL(copyURL)
+  await expect(button(page, 'More actions for Access owner')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Project menu')).toContainText('Unsynced local edit')
+  expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).name, draft)).toBe('Access owner')
+  expect(mutations).toEqual([])
+  expect(writes).toEqual(['/api/private/access', '/api/private/projects', '/api/private/access'])
+  await button(page, 'My Projects').click()
+  await button(page, 'Sign out').click()
+  await expect(page).toHaveURL(adminOrigin + '/cdn-cgi/access/logout')
+  expect(writes.at(-1)).toBe('/api/private/logout')
   await page.goto('/')
   await page.locator('.brand').click({ clickCount: 5 })
-  await page.getByLabel('Username').fill('second-user')
-  await page.getByLabel('Password', { exact: true }).fill(key)
-  await button(page, 'Sign in').click()
-  await expect(page.getByText('Choose Save to Cloud to store your first project here.')).toBeVisible()
-  await button(page, 'Sign out').click()
+  await expect(button(page, 'Sign in')).toBeVisible()
+})
+
+test('creating and resetting an account confirm six-character passwords and support other letter cases', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const mutations = await simulateAccess(page, baseURL)
+  const username = 'second-user'
+  const user = await browser.newPage({ baseURL })
+  try {
+    await page.goto(adminOrigin + '/')
+    for (const create of [true, false]) {
+      const label = create ? 'Create account' : 'Reset password'
+      const password = (create ? 'Aa' : 'Bb') + key.slice(0, 4)
+      if (create) await button(page, label).click()
+      else await button(page.getByRole('row').filter({ hasText: username }), label).click()
+      if (create) await page.getByLabel('Username').fill(username)
+      await page.getByLabel('New password').fill(password)
+      const confirm = page.getByLabel('Confirm password')
+      await expect(confirm).toHaveValue('')
+      await confirm.fill('wrong!')
+      await button(modal(page), label).click()
+      await expect(page.getByRole('alert')).toHaveText('Passwords do not match.')
+      expect(mutations).toHaveLength(create ? 0 : 1)
+      await confirm.fill(password.toUpperCase())
+      await button(modal(page), label).click()
+      await expect(page.getByText(create ? 'Account created.' : 'Password reset.')).toBeVisible()
+      expect(mutations.at(-1)).toEqual(create ? ['op', 'password', 'username'] : ['id', 'op', 'password'])
+      await user.goto('/')
+      await user.locator('.brand').click({ clickCount: 5 })
+      await user.getByLabel('Username').fill(username)
+      await user.getByLabel('Password', { exact: true }).fill(password.toLowerCase())
+      await button(user, 'Sign in').click()
+      await expect(user.getByText('Choose Save to Cloud to store your first project here.')).toBeVisible()
+      await expect(accounts(user)).toHaveCount(0)
+      await button(user, 'Sign out').click()
+      await expect(modal(user)).toHaveCount(0)
+    }
+  } finally {
+    await user.close()
+  }
 })

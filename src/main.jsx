@@ -59,10 +59,11 @@ import { idsOf, selectIds } from './editing'
 import './styles.css'
 import './editing.css'
 import ShareDialog from './ShareDialog'
-import { usePrivateProjects } from './PrivateProjects'
+import { restoreAdminDraft, usePrivateProjects } from './PrivateProjects'
 import SharedPage, { copySlot, Landing, LocalCopies } from './SharedPage'
 
 const embedded = document.querySelector('meta[name="stateflow-data"]')
+if (!embedded) restoreAdminDraft()
 const query = new URLSearchParams(location.search)
 const isCopy = !embedded && query.has('copy')
 // Keep the original storage keys so existing projects and preferences stay available.

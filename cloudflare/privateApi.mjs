@@ -1,4 +1,4 @@
-import { adminUrl, isAdmin } from './access.mjs'
+import { adminUrl, verifiedAdmin } from './access.mjs'
 import { coordinator, trustedHost } from './shares.mjs'
 
 const headers = {
@@ -29,11 +29,10 @@ const secret = () =>
     .replaceAll('/', '_')
     .replaceAll('=', '')
 
-async function body(request, max) {
-  if (
-    !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || '') ||
-    request.headers.has('Content-Encoding')
-  )
+const jsonType = /^application\/json(?:\s*;\s*charset=utf-8)?$/i
+const formType = /^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/i
+async function body(request, max, type = jsonType) {
+  if (!type.test(request.headers.get('Content-Type') || '') || request.headers.has('Content-Encoding'))
     throw 415
   if (!request.body) throw 400
   if (Number(request.headers.get('Content-Length')) > max) throw 413
@@ -53,9 +52,84 @@ async function body(request, max) {
   }
 }
 
+async function sessionDigest(request) {
+  const rawCookie = (request.headers.get('Cookie') || '')
+    .split(';')
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(cookie + '='))
+    ?.slice(cookie.length + 1)
+  return /^[A-Za-z0-9_-]{43}$/.test(rawCookie || '') ? await hash('session:' + rawCookie) : null
+}
+
+// The only cross-origin endpoint. No CORS, redirects to user-supplied URLs,
+// bearer assertions, or reusable credentials are accepted from the form.
+async function redeemAccess(request, env, ctx) {
+  const admin = adminUrl(env)
+  if (!admin || request.headers.get('Origin') !== admin) return fail(403)
+  if (request.method !== 'POST') return fail(405)
+  const mode = request.headers.get('Sec-Fetch-Mode')
+  if (mode && mode !== 'navigate') return fail(403)
+  const match = /^grant=([A-Za-z0-9_-]{43})$/.exec(await body(request, 128, formType))
+  if (!match) return fail(400)
+  const value = secret()
+  const result = await coordinator(ctx).privateAccess({
+    op: 'redeem',
+    grant: await hash('grant:' + match[1]),
+    token: await hash('session:' + value),
+    previous: await sessionDigest(request),
+  })
+  if (result.status !== 200)
+    return new Response(
+      `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Sign in · SM Board</title>
+      <p>This sign-in has expired. <a href="${admin}/library">Sign in again</a></p></html>`,
+      {
+        status: result.status,
+        headers: {
+          ...headers,
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        },
+      },
+    )
+  return new Response(null, {
+    status: 303,
+    headers: {
+      ...headers,
+      ...setCookie(value, Math.max(0, Math.floor((result.expiresAt - Date.now()) / 1000))),
+      Location: '/#my-projects',
+    },
+  })
+}
+
+async function adminAccess(request, ctx, identity, logout) {
+  if (request.method !== 'POST') return fail(405)
+  const subject = await hash(JSON.stringify([identity.iss, identity.sub]))
+  const accessSession = await hash(
+    'access:' + (identity.identity_nonce || request.headers.get('Cf-Access-Jwt-Assertion')),
+  )
+  const api = coordinator(ctx)
+  if (logout) {
+    const { status } = await api.privateAccess({ op: 'revoke', subject, accessSession })
+    return status === 200 ? reply({ ok: true }) : fail(status)
+  }
+  const grant = secret()
+  const { status } = await api.privateAccess({
+    op: 'issue',
+    subject,
+    accessSession,
+    expiresAt: identity.exp * 1000,
+    grant: await hash('grant:' + grant),
+  })
+  return status === 200 ? reply({ grant }) : fail(status)
+}
+
 async function invoke(request, env, ctx) {
   const url = new URL(request.url)
   if (!trustedHost(url, env) || url.search || env.PRIVATE_ENABLED !== 'true') return fail(404)
+  if (url.pathname === '/api/private/access') {
+    if (!env.PRIVATE_BUCKET) return fail(503)
+    return redeemAccess(request, env, ctx)
+  }
   // Require an explicit same-origin request, including for login and logout.
   // No credentialed CORS or form navigation is supported on these routes.
   const site = request.headers.get('Sec-Fetch-Site')
@@ -67,8 +141,12 @@ async function invoke(request, env, ctx) {
   )
     return fail(403)
   if (!env.PRIVATE_BUCKET) return fail(503)
-  if (url.pathname === '/api/private/admin/users') {
-    if (!(await isAdmin(request, env))) return fail(403)
+  if (url.pathname.startsWith('/api/private/admin/')) {
+    const identity = await verifiedAdmin(request, env)
+    if (!identity) return fail(403)
+    if (url.pathname === '/api/private/admin/library' || url.pathname === '/api/private/admin/logout')
+      return adminAccess(request, ctx, identity, url.pathname.endsWith('/logout'))
+    if (url.pathname !== '/api/private/admin/users') return fail(404)
     if (!['GET', 'POST'].includes(request.method)) return fail(405)
     const input = request.method === 'POST' ? JSON.parse(await body(request, 2048)) : { op: 'list' }
     if (!input || !['list', 'create', 'disable', 'enable', 'reset'].includes(input.op)) return fail(400)
@@ -80,12 +158,7 @@ async function invoke(request, env, ctx) {
   if (!match || (match[2] && match[1] !== 'projects')) return fail(404)
   const [, path, id] = match
   const method = request.method
-  const rawCookie = (request.headers.get('Cookie') || '')
-    .split(';')
-    .map((s) => s.trim())
-    .find((s) => s.startsWith(cookie + '='))
-    ?.slice(cookie.length + 1)
-  const token = /^[A-Za-z0-9_-]{43}$/.test(rawCookie || '') ? await hash('session:' + rawCookie) : null
+  const token = await sessionDigest(request)
   const api = coordinator(ctx)
   const admin = adminUrl(env)
   if (path === 'login' && method === 'POST') {

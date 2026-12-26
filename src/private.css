@@ -77,7 +77,7 @@
   font-weight: 600;
 }
 .private-filter .small-icon,
-.private-library footer .text-btn {
+.private-account-actions {
   margin-left: auto;
 }
 .private-filter .field {
@@ -154,8 +154,24 @@
   margin-left: auto;
 }
 .private-library footer {
+  flex-wrap: wrap;
   color: var(--muted);
   font-size: 12px;
+}
+.private-account-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.private-account-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+}
+.private-account-actions a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 @media (min-width: 879px) and (max-width: 1580px) {
   .top:has(.private-tools) {
@@ -227,6 +243,13 @@
   .private-file :is(time, span:not(.truncate)) {
     font-size: 11px;
     color: var(--muted);
+  }
+  .private-account-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .private-account-actions .text-btn {
+    min-height: 36px;
   }
   .private-options button {
     padding-inline: 6px;

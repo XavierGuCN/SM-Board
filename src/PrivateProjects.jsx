@@ -10,6 +10,7 @@ import {
   requestProject,
 } from './privateClient.js'
 import PrivateLibrary from './PrivateLibrary.jsx'
+import { copySlot } from './SharedPage.jsx'
 import './private.css'
 
 function fifthClick(taps) {
@@ -26,10 +27,32 @@ function adminDestination(value) {
     const url = new URL(value)
     const local = ['localhost', '127.0.0.1', '[::1]']
     const testing = local.includes(location.hostname) && local.includes(url.hostname)
-    if (url.username || url.password) return null
-    if (url.protocol === 'https:' || (testing && url.protocol === 'http:')) return url.href
+    if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null
+    if (url.protocol === 'https:' || (testing && url.protocol === 'http:')) return url.origin
   } catch {}
   return null
+}
+
+// Keep the copy ID in this tab only. Neither Access nor the administration
+// site needs a draft ID, a project payload, or an arbitrary return URL.
+const returnCopy = 'smboard.private.returnCopy.v1'
+function rememberAdminDraft() {
+  try {
+    const id = new URLSearchParams(location.search).get('copy')
+    if (copySlot(id)) sessionStorage.setItem(returnCopy, id)
+    else sessionStorage.removeItem(returnCopy)
+  } catch {}
+}
+
+export function restoreAdminDraft() {
+  if (location.pathname !== '/' || location.hash !== '#my-projects') return
+  try {
+    const id = sessionStorage.getItem(returnCopy)
+    sessionStorage.removeItem(returnCopy)
+    const key = copySlot(id)
+    if (!location.search && key && localStorage.getItem(key))
+      history.replaceState(history.state, '', '/?copy=' + id + '#my-projects')
+  } catch {}
 }
 
 function SignIn({ busy, submit, adminUrl, setError }) {
@@ -44,9 +67,9 @@ function SignIn({ busy, submit, adminUrl, setError }) {
     clearTimeout(timer.current)
     const form = event.currentTarget.form
     if (fifthClick(taps)) {
-      const destination = adminDestination(adminUrl)
-      if (destination) location.assign(destination)
-      else setError('Administrator sign-in is unavailable.')
+      if (!adminUrl) return setError('Administrator sign-in is unavailable.')
+      rememberAdminDraft()
+      location.assign(adminUrl + '/library')
       return
     }
     if (form.elements.username.value.trim() && form.elements.password.value)
@@ -165,10 +188,16 @@ export function usePrivateProjects({
 
   function accept(data, marker) {
     remember(marker)
-    setAuth({ userId: data.userId, username: data.username, expiresAt: data.expiresAt, marker })
+    setAuth({
+      userId: data.userId,
+      username: data.username,
+      expiresAt: data.expiresAt,
+      admin: data.admin === true,
+      marker,
+    })
   }
 
-  async function check(interactive) {
+  async function check(interactive, fromAccess = false) {
     const id = ++generation.current
     const marker = readMarker()
     if (interactive) {
@@ -178,9 +207,10 @@ export function usePrivateProjects({
     try {
       const data = await privateRequest('session')
       if (generation.current !== id) return
-      setAdminUrl(data.adminUrl || null)
+      setAdminUrl(adminDestination(data.adminUrl))
       if (data.authenticated) {
-        accept(data, marker || crypto.randomUUID())
+        // A fresh Access sign-in must not inherit another session's sync consent.
+        accept(data, fromAccess || !marker ? crypto.randomUUID() : marker)
         if (interactive) show('library')
       } else {
         if (readMarker() === marker) remember(null)
@@ -205,7 +235,10 @@ export function usePrivateProjects({
       forget()
       resume()
     }
-    resume()
+    if (location.hash === '#my-projects') {
+      history.replaceState(history.state, '', location.pathname + location.search)
+      check(true, true)
+    } else resume()
     window.addEventListener('storage', changed)
     window.addEventListener('online', resume)
     return () => {
@@ -261,7 +294,8 @@ export function usePrivateProjects({
       remember(null)
       forget()
       close()
-      notify('Signed out of My Projects.')
+      if (auth.admin && adminUrl) location.assign(adminUrl + '/cdn-cgi/access/logout')
+      else notify('Signed out of My Projects.')
     } catch (err) {
       setError('Could not sign out. Check your connection and try again.')
     } finally {
@@ -415,6 +449,8 @@ export function usePrivateProjects({
           <PrivateLibrary
             key={auth.marker}
             auth={auth}
+            adminUrl={auth.admin ? adminUrl : null}
+            onAccounts={rememberAdminDraft}
             target={target}
             busy={!!busy}
             setBusy={setBusy}

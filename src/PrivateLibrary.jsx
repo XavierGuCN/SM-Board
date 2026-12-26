@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
+  Users,
   X,
 } from 'lucide-react'
 import { requestProject } from './privateClient.js'
@@ -49,7 +50,17 @@ function Rename({ item, cancel, submit, busy }) {
   )
 }
 
-export default function PrivateLibrary({ auth, target, logout, changed, expired, busy, setBusy }) {
+export default function PrivateLibrary({
+  auth,
+  adminUrl,
+  onAccounts,
+  target,
+  logout,
+  changed,
+  expired,
+  busy,
+  setBusy,
+}) {
   const [items, setItems] = useState(null)
   const [reload, setReload] = useState(0)
   const [trash, setTrash] = useState(false)
@@ -283,9 +294,16 @@ export default function PrivateLibrary({ auth, target, logout, changed, expired,
             {size(items.used)} used · {size(items.limit)} shared limit
           </span>
         )}
-        <button className="text-btn" onClick={logout} disabled={busy}>
-          <LogOut size={14} /> Sign out
-        </button>
+        <div className="private-account-actions">
+          {adminUrl && (
+            <a className="text-btn" href={adminUrl} onClick={onAccounts} referrerPolicy="no-referrer">
+              <Users size={14} /> Manage accounts
+            </a>
+          )}
+          <button className="text-btn" onClick={logout} disabled={busy}>
+            <LogOut size={14} /> Sign out
+          </button>
+        </div>
       </footer>
     </section>
   )

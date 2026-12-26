@@ -13,9 +13,9 @@ export function adminUrl(env) {
 
 // Verify the administrator's actual Access assertion on both services.
 // Trust neither the email header nor a browser session from the editor.
-export async function isAdmin(request, env) {
+export async function verifiedAdmin(request, env) {
   const jwt = request.headers.get('Cf-Access-Jwt-Assertion')
-  if (!adminUrl(env) || !jwt || jwt.length > 16384) return false
+  if (!adminUrl(env) || !jwt || jwt.length > 16384) return null
   const issuer = 'https://' + env.ACCESS_TEAM_DOMAIN
   if (lastIssuer !== issuer) {
     keys = createRemoteJWKSet(new URL(issuer + '/cdn-cgi/access/certs'))
@@ -28,13 +28,19 @@ export async function isAdmin(request, env) {
       algorithms: ['RS256'],
       requiredClaims: ['exp', 'iat', 'sub', 'email'],
     })
-    return (
-      payload.type === 'app' &&
+    return payload.type === 'app' &&
+      typeof payload.sub === 'string' &&
       !!payload.sub &&
+      Number.isSafeInteger(payload.exp) &&
       typeof payload.email === 'string' &&
       payload.email.toLowerCase() === env.ACCESS_ADMIN_EMAIL.toLowerCase()
-    )
+      ? payload
+      : null
   } catch {
-    return false
+    return null
   }
+}
+
+export async function isAdmin(request, env) {
+  return !!(await verifiedAdmin(request, env))
 }

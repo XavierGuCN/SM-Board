@@ -1,13 +1,14 @@
+import { derive, dummySalt, freshSalt, validPassword } from './privatePassword.mjs'
+
 // Sessions are per browser. Project ownership uses immutable IDs, never names.
 const lifetime = 30 * 86_400_000
+const accessLifetime = 24 * 60 * 60_000
+const grantLifetime = 60_000
+const digest = (s) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
 const denied = { status: 401 }
 const utf8 = new TextEncoder()
-const iterations = 600000
-const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
 const nameOf = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '')
 const validName = (s) => /^[a-z0-9_.-]{3,48}$/.test(s)
-const validPassword = (s) =>
-  typeof s === 'string' && s.length >= 12 && s.length <= 128 && !!s.trim() && !/[\uD800-\uDFFF]/u.test(s)
 function setup(storage) {
   storage.sql.exec(`
     CREATE TABLE IF NOT EXISTS private_users (
@@ -19,20 +20,114 @@ function setup(storage) {
     );
     CREATE INDEX IF NOT EXISTS private_user_sessions ON private_sessions(userId,expires);
     CREATE INDEX IF NOT EXISTS private_expiry ON private_sessions(expires);
+    CREATE TABLE IF NOT EXISTS access_owners (
+      subject TEXT PRIMARY KEY, userId TEXT UNIQUE NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS access_grants (
+      ticket TEXT PRIMARY KEY, subject TEXT NOT NULL, accessSession TEXT NOT NULL,
+      expires INTEGER NOT NULL, sessionExpires INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS access_grant_expiry ON access_grants(expires);
+    CREATE TABLE IF NOT EXISTS access_sessions (
+      token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES access_owners(userId),
+      accessSession TEXT NOT NULL, expires INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS access_session_expiry ON access_sessions(expires);
+    CREATE INDEX IF NOT EXISTS access_user_sessions ON access_sessions(userId,accessSession);
   `)
 }
 
-// Work runs inside the SQLite Durable Object, including a dummy derivation
-// for unknown usernames. Only the salted verifier is persisted.
-async function derive(password, salt) {
-  const key = await crypto.subtle.importKey('raw', utf8.encode(password), 'PBKDF2', false, ['deriveBits'])
-  return hex(
-    await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt: utf8.encode(salt), hash: 'SHA-256', iterations },
-      key,
-      256,
-    ),
-  )
+// No password row is created. A stable digest of the verified Access subject
+// maps to an opaque library ID even after all sessions and grants have expired.
+const accessUser = (userId, expiresAt) => ({
+  status: 200,
+  userId,
+  username: 'Administrator',
+  admin: true,
+  expiresAt,
+})
+
+function dropPrevious(store, token) {
+  if (!token) return
+  store.sql('DELETE FROM private_sessions WHERE token=?', token)
+  store.sql('DELETE FROM access_sessions WHERE token=?', token)
+}
+
+function expire(store, now) {
+  store.sql('DELETE FROM access_grants WHERE expires<=?', now)
+  store.sql('DELETE FROM access_sessions WHERE expires<=?', now)
+  store.sql('DELETE FROM private_sessions WHERE expires<=?', now)
+}
+
+export function expirePrivateSessions(storage, store) {
+  setup(storage)
+  expire(store, store.now())
+}
+
+// The Worker verifies Access and supplies only digests, never a JWT or a
+// clear-text grant. Consumption and session creation must commit together.
+export function privateAccess(storage, store, action) {
+  setup(storage)
+  store.start()
+  const now = store.now()
+  const { op, subject, accessSession, grant, token, previous } = action
+  const query = (...args) => store.sql(...args)
+  try {
+    if (op === 'redeem') {
+      if (!digest(grant) || !digest(token)) return denied
+      return storage.transactionSync(() => {
+        const row = query(
+          'DELETE FROM access_grants WHERE ticket=? RETURNING subject,accessSession,expires,sessionExpires',
+          grant,
+        )[0]
+        if (!row || row.expires <= now || row.sessionExpires <= now) return denied
+        query('INSERT OR IGNORE INTO access_owners VALUES (?,?)', row.subject, crypto.randomUUID())
+        const { userId } = query('SELECT userId FROM access_owners WHERE subject=?', row.subject)[0]
+        dropPrevious(store, previous)
+        query(
+          'INSERT INTO access_sessions VALUES (?,?,?,?)',
+          token,
+          userId,
+          row.accessSession,
+          row.sessionExpires,
+        )
+        query(
+          'DELETE FROM access_sessions WHERE token IN (SELECT token FROM access_sessions WHERE userId=? ORDER BY rowid DESC LIMIT -1 OFFSET 32)',
+          userId,
+        )
+        return accessUser(userId, row.sessionExpires)
+      })
+    }
+    if (!digest(subject) || !digest(accessSession)) return denied
+    if (op === 'issue') {
+      if (!digest(grant) || !Number.isSafeInteger(action.expiresAt) || action.expiresAt <= now) return denied
+      const until = Math.min(action.expiresAt, now + accessLifetime)
+      expire(store, now)
+      const created = query(
+        'INSERT OR IGNORE INTO access_grants VALUES (?,?,?,?,?) RETURNING ticket',
+        grant,
+        subject,
+        accessSession,
+        Math.min(until, now + grantLifetime),
+        until,
+      )
+      return created.length ? { status: 200 } : denied
+    }
+    if (op === 'revoke') {
+      return storage.transactionSync(() => {
+        query('DELETE FROM access_grants WHERE subject=? AND accessSession=?', subject, accessSession)
+        query(
+          'DELETE FROM access_sessions WHERE userId=(SELECT userId FROM access_owners WHERE subject=?) AND accessSession=?',
+          subject,
+          accessSession,
+        )
+        return { status: 200 }
+      })
+    }
+    return denied
+  } finally {
+    store.budget.flush()
+  }
 }
 
 export async function privateAdmin(storage, store, action) {
@@ -47,8 +142,8 @@ export async function privateAdmin(storage, store, action) {
       const username = nameOf(action.username)
       if (op === 'create' && !validName(username))
         return { status: 400, error: 'Use 3–48 letters, numbers, periods, underscores or hyphens.' }
-      if (!validPassword(password)) return { status: 400, error: 'Use a password of 12–128 characters.' }
-      const salt = hex(crypto.getRandomValues(new Uint8Array(24)))
+      if (!validPassword(password)) return { status: 400, error: 'Use a password of 6–128 characters.' }
+      const salt = freshSalt()
       const hash = await derive(password, salt)
       if (op === 'create') {
         if (
@@ -108,7 +203,8 @@ async function login(storage, store, action) {
   if (limited) return limited
   if (!token || !validName(username) || !validPassword(password)) return denied
   const user = query('SELECT id,salt,hash FROM private_users WHERE username=?', username)[0]
-  const actual = await derive(password, user?.salt || '0'.repeat(48))
+  const salt = user?.salt || dummySalt
+  const actual = await derive(password, salt)
   if (!user || !crypto.subtle.timingSafeEqual(utf8.encode(actual), utf8.encode(user.hash))) return denied
   // Account may have been disabled or had its password reset while awaiting PBKDF2.
   const now = store.now()
@@ -118,8 +214,8 @@ async function login(storage, store, action) {
       !query('SELECT id FROM private_users WHERE id=? AND salt=? AND disabled=0', user.id, user.salt).length
     )
       return denied
-    query('DELETE FROM private_sessions WHERE expires<=?', now)
-    if (previous) query('DELETE FROM private_sessions WHERE token=?', previous)
+    expire(store, now)
+    dropPrevious(store, previous)
     query('INSERT INTO private_sessions VALUES (?,?,?)', token, user.id, expiresAt)
     query(
       'DELETE FROM private_sessions WHERE token IN (SELECT token FROM private_sessions WHERE userId=? ORDER BY expires DESC,rowid DESC LIMIT -1 OFFSET 32)',
@@ -139,6 +235,7 @@ export function privateSession(storage, store, action) {
   if (!token) return denied
   if (op === 'logout') {
     store.sql('DELETE FROM private_sessions WHERE token=? AND userId=?', token, action.userId)
+    store.sql('DELETE FROM access_sessions WHERE token=? AND userId=?', token, action.userId)
     return { status: 200 }
   }
   if (op !== 'check') return denied
@@ -147,5 +244,11 @@ export function privateSession(storage, store, action) {
     token,
     store.now(),
   )[0]
-  return row ? { status: 200, ...row } : denied
+  if (row) return { status: 200, ...row }
+  const owner = store.sql(
+    'SELECT userId,expires FROM access_sessions WHERE token=? AND expires>?',
+    token,
+    store.now(),
+  )[0]
+  return owner ? accessUser(owner.userId, owner.expires) : denied
 }

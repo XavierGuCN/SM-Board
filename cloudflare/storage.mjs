@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { ShareStore } from './shareStore.mjs'
 import { PrivateStore } from './privateStore.mjs'
-import { privateAdmin, privateSession } from './privateSession.mjs'
+import { expirePrivateSessions, privateAccess, privateAdmin, privateSession } from './privateSession.mjs'
 import { validatePrivateBundle } from './privateValidation.mjs'
 
 // One coordinator and request budget for both buckets. The project library
@@ -26,6 +26,10 @@ export class ShareCoordinator extends DurableObject {
 
   privateSession(action) {
     return privateSession(this.ctx.storage, this.store, action)
+  }
+
+  privateAccess(action) {
+    return privateAccess(this.ctx.storage, this.store, action)
   }
 
   privateAdmin(action) {
@@ -55,6 +59,7 @@ export class ShareCoordinator extends DurableObject {
   async maintenance() {
     await this.store.maintenance()
     await this.projects?.maintenance()
+    if (this.projects) expirePrivateSessions(this.ctx.storage, this.store)
   }
 
   metrics() {
