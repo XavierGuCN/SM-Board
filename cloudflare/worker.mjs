@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { origin } from './site.mjs'
+import { handlePrivate } from './privateApi.mjs'
 import { handleShare } from './shares.mjs'
 
 const issuer = 'https://token.actions.githubusercontent.com'
@@ -109,6 +110,7 @@ async function serve(request, env, path) {
 export function createHandler(jwks) {
   return async (request, env, ctx) => {
     const url = new URL(request.url)
+    if (url.pathname.startsWith('/api/private/')) return handlePrivate(request, env, ctx)
     if (url.pathname === '/api/shares' || url.pathname.startsWith('/api/shares/')) {
       try {
         return await handleShare(request, env, ctx)

@@ -2,7 +2,7 @@ import { download, parseProject } from './files.js'
 import { uid } from './model.js'
 import { readShape } from './shapes.js'
 
-const FORMAT = 'StateFlow.history.v1'
+export const HISTORY_FORMAT = 'StateFlow.history.v1'
 const MAX_BACKUP = 128 * 1024 * 1024
 const unavailable = 'Local version history is unavailable. Allow site storage in your browser and try again.'
 
@@ -132,6 +132,15 @@ function withCounter(entries, snapshots, projectId, apply) {
   )
 }
 
+function insertVersion(entries, snapshots, info, doc, receive) {
+  const request = entries.add(info)
+  request.onsuccess = () => {
+    const id = request.result
+    snapshots.add(doc, id)
+    receive({ ...info, id })
+  }
+}
+
 export function saveVersions(versions) {
   return access('readwrite', (entries, snapshots, done) => {
     const created = []
@@ -151,12 +160,9 @@ export function saveVersions(versions) {
           last++
           highest = Math.max(highest, last, versionNumber(name), counter)
           const info = { projectId, projectName: doc.name, name, starred, time }
-          const request = entries.add(info)
-          request.onsuccess = () => {
-            const id = request.result
-            snapshots.add(doc, id)
-            created[i] = { ...info, id }
-          }
+          insertVersion(entries, snapshots, info, doc, (row) => {
+            created[i] = row
+          })
         }
         return highest
       })
@@ -221,55 +227,155 @@ export function loadCanvas(projectId, id) {
   })
 }
 
-// Include the original draft and the live active tab independently. A
-// re-import restores the draft as the working canvas and every named tab.
-export async function exportHistory(doc, entries, activeId = 0) {
-  const ordered = [...entries].reverse()
-  const projectId = doc?.projectId ?? ordered[0]?.projectId
-  if (
-    !projectId ||
-    ordered.some((v) => v.projectId !== projectId) ||
-    (activeId && !ordered.some((v) => v.id === activeId))
-  )
-    throw Error('The version list has changed. Reopen version history.')
-  const data = await access('readonly', (_, snapshots, done) => {
-    const result = {
-      docs: readSnapshots(
-        snapshots,
-        ordered.map((v) => v.id),
-      ),
-    }
-    read(
-      snapshots,
-      counterKey(projectId),
-      (counter) => {
-        result.counter = counter
-      },
-      true,
-    )
-    if (activeId || !doc)
+// Capture a single project at one IndexedDB revision. A live tab can contain
+// newer text than its queued autosave. Never include file handles or IDs from
+// other projects in the returned backup.
+export async function captureTimeline(doc, activeId = 0, selected) {
+  const projectId = doc?.projectId ?? selected?.[0]?.projectId
+  if (!projectId) throw Error('This project has no local identity.')
+  const data = await access('readonly', (entries, snapshots, done) => {
+    function collect(rows) {
+      const result = {
+        rows,
+        docs: readSnapshots(
+          snapshots,
+          rows.map((row) => row.id),
+        ),
+      }
       read(
         snapshots,
-        draftKey(projectId),
-        (draft) => {
-          result.draft = upgradeDisplay(draft)
+        counterKey(projectId),
+        (n) => {
+          result.counter = n
         },
         true,
       )
-    done(result)
+      if (activeId || !doc)
+        read(
+          snapshots,
+          draftKey(projectId),
+          (draft) => {
+            result.draft = upgradeDisplay(draft)
+          },
+          true,
+        )
+      done(result)
+    }
+    if (selected) {
+      if (selected.some((row) => row.projectId !== projectId)) throw Error('The version list has changed.')
+      return collect([...selected].reverse())
+    }
+    const request = entries.getAll()
+    request.onsuccess = () => {
+      const rows = request.result
+        .filter((row) => row.projectId === projectId)
+        .sort((a, b) => a.time - b.time || a.id - b.id)
+      if (rows.length > 1024) return done(null)
+      collect(rows)
+    }
   })
-  const versions = ordered.map(({ id, name, time, starred }, i) => ({
+  if (!data) throw Error('Cloud storage supports up to 1,024 versions per project.')
+  const active = activeId ? data.rows.findIndex((row) => row.id === activeId) + 1 : 0
+  if (activeId && !active) throw Error('This version was removed. Open the draft and try again.')
+  const project = data.draft ?? doc ?? data.docs.at(-1)
+  const versions = data.rows.map(({ id, name, time, starred }, i) => ({
     name,
     time,
     starred,
-    doc: doc && id === activeId ? doc : data.docs[i],
+    doc: id === activeId ? doc : data.docs[i],
   }))
-  const project = data.draft ?? doc ?? data.docs.at(-1)
-  const blob = new Blob([JSON.stringify({ format: FORMAT, project, versions, counter: data.counter })], {
+  if (project.projectId !== projectId || versions.some((row) => row.doc.projectId !== projectId))
+    throw Error('Some versions belong to another project. Backup stopped.')
+  const counter = versions.reduce(
+    (n, row) => Math.max(n, versionNumber(row.name)),
+    Math.max(data.counter ?? 0, versions.length),
+  )
+  return { format: HISTORY_FORMAT, project, versions, active, counter }
+}
+
+// Only call with a newly generated project ID. Publish its recovery slot when
+// all numeric IDs are known. A storage quota error aborts the entire import.
+export function restoreTimeline({ project, versions, active, counter }, publish) {
+  const { projectId } = project
+  let failure
+  return access('readwrite', (entries, snapshots) => {
+    snapshots.add(project, draftKey(projectId))
+    snapshots.add(counter, counterKey(projectId))
+    const finish = (id) => {
+      try {
+        publish(id)
+      } catch (err) {
+        failure = err
+        snapshots.transaction.abort()
+      }
+    }
+    let current = 0
+    if (!versions.length) finish(current)
+    versions.forEach(({ name, time, starred, doc }, i) => {
+      const info = { projectId, projectName: doc.name, name, time, starred }
+      insertVersion(entries, snapshots, info, doc, (row) => {
+        if (active === i + 1) current = row.id
+        if (i === versions.length - 1) finish(current)
+      })
+    })
+  }).catch((err) => {
+    throw failure ?? err
+  })
+}
+
+// Include the original draft and the live active tab independently. A
+// re-import restores the draft as the working canvas and every named tab.
+export async function exportHistory(doc, entries, activeId = 0) {
+  const { format, project, versions, counter } = await captureTimeline(doc, activeId, entries)
+  const blob = new Blob([JSON.stringify({ format, project, versions, counter })], {
     type: 'application/json;charset=utf-8',
   })
   if (blob.size > MAX_BACKUP) throw Error('The backup exceeds 128 MB. Download individual versions instead.')
   download(blob, project.name + '-history.json')
+}
+
+function checkVersion(v, index) {
+  if (
+    typeof v?.name !== 'string' ||
+    !v.name.trim() ||
+    v.name.length > 128 ||
+    /[\x00-\x1f]/.test(v.name) ||
+    !Number.isSafeInteger(v.time) ||
+    v.time < 0 ||
+    v.time > 8640000000000000 ||
+    typeof v.starred !== 'boolean'
+  ) {
+    throw Error('Invalid version record at position ' + (index + 1))
+  }
+}
+
+// Private backups address their active tab by array position, never by an ID
+// from another browser. Reject metadata not needed to reconstruct that tab.
+export function checkTimeline(data) {
+  if (
+    data?.format !== HISTORY_FORMAT ||
+    Object.keys(data).length !== 5 ||
+    !data.project ||
+    !Array.isArray(data.versions) ||
+    data.versions.length > 1024 ||
+    !Number.isSafeInteger(data.active) ||
+    data.active < 0 ||
+    data.active > data.versions.length ||
+    !Number.isSafeInteger(data.counter) ||
+    data.counter < data.versions.length ||
+    data.counter >= Number.MAX_SAFE_INTEGER - 1
+  )
+    throw Error('Invalid project history or more than 1,024 versions.')
+  data.versions.forEach((v, i) => {
+    checkVersion(v, i)
+    if (
+      Object.keys(v).length !== 4 ||
+      !v.doc ||
+      versionNumber(v.name) > data.counter ||
+      /[\uD800-\uDFFF]/u.test(v.name)
+    )
+      throw Error('Invalid version record at position ' + (i + 1))
+  })
 }
 
 export async function readProjectFile(file) {
@@ -282,7 +388,7 @@ export async function readProjectFile(file) {
   } catch {
     throw Error('Invalid JSON. Choose a valid project file.')
   }
-  if (data?.format !== FORMAT) {
+  if (data?.format !== HISTORY_FORMAT) {
     if (file.size > 16 * 1024 * 1024) throw Error('The file exceeds 16 MB.')
     return { next: identify(parseProject(raw)) }
   }
@@ -293,18 +399,7 @@ export async function readProjectFile(file) {
   if (!Array.isArray(data.versions) || !data.versions.length)
     throw Error('Version history is empty or invalid.')
   const versions = data.versions.map((v, i) => {
-    if (
-      typeof v?.name !== 'string' ||
-      !v.name.trim() ||
-      v.name.length > 128 ||
-      /[\x00-\x1f]/.test(v.name) ||
-      !Number.isSafeInteger(v.time) ||
-      v.time < 0 ||
-      v.time > 8640000000000000 ||
-      typeof v.starred !== 'boolean'
-    ) {
-      throw Error('Invalid version record at position ' + (i + 1))
-    }
+    checkVersion(v, i)
     return { name: v.name.trim(), time: v.time, starred: v.starred, doc: read(v.doc) }
   })
   if (Number.isSafeInteger(data.counter) && data.counter > 0 && data.counter < Number.MAX_SAFE_INTEGER) {

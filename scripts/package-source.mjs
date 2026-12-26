@@ -13,6 +13,7 @@ const names = [
   'README.md',
   'README.en.md',
   'docs/development.md',
+  'docs/private-projects.md',
   'docs/sharing.md',
   'docs/sharing-ops.md',
   'docs/sharing-limits.md',

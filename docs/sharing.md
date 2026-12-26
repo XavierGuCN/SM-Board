@@ -84,7 +84,7 @@ npx cf deploy --prebuilt --no-provision --secrets-file /secure/path/sm-board-sec
 
 ## 只使用 R2 免费额度的运行策略
 
-本站按最近 32 个 UTC 日统计 R2 请求，在 A 类 76 万次或 B 类 760 万次时自动暂停常规分享服务。达到 8 GB 后禁止新增和增加容量的写入，包含临时对象的上限为 9 GB。撤销与清理保留。此策略仅限制 SM Board 的操作，账号级免费额度还受其他服务影响。具体的停止和恢复条件见 [运维说明](sharing-ops.md)。
+本站按最近 32 个 UTC 日统计 R2 请求，在 A 类 76 万次或 B 类 760 万次时自动暂停常规分享服务。公开分享的上限为 7 GB（含临时对象），[私人云端工程库](private-projects.md)另有 2 GB，两者共用请求额度。撤销与清理保留。此策略仅限制 SM Board 的操作，账号级免费额度还受其他服务影响。具体的停止和恢复条件见 [运维说明](sharing-ops.md)。
 
 ## 成本估算与维护
 

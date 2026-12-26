@@ -28,7 +28,7 @@ const widget = `<script>if (location.pathname === '/') window.turnstile={
     return 1
   },remove() {}
 }</script>`
-export async function localWorker(bindings = {}, port = 0) {
+export async function localWorker(bindings = {}, port = 0, outboundService = verify) {
   const html = (await readFile('dist/index.html', 'utf8')).replace('</head>', widget + '</head>')
   return new Miniflare(
     convertV4MiniflareOptions({
@@ -40,7 +40,7 @@ export async function localWorker(bindings = {}, port = 0) {
       cf: false,
       kvNamespaces: ['RELEASES'],
       durableObjects: { LOCAL_REGISTRATION: { className: 'ShareCoordinator', useSQLite: true } },
-      r2Buckets: ['SHARE_BUCKET'],
+      r2Buckets: bindings.PRIVATE_ENABLED === 'true' ? ['SHARE_BUCKET', 'PRIVATE_BUCKET'] : ['SHARE_BUCKET'],
       bindings: {
         SHARE_HOSTNAME: '127.0.0.1',
         SHARING_ENABLED: 'true',
@@ -54,7 +54,7 @@ export async function localWorker(bindings = {}, port = 0) {
             headers: { 'content-type': 'text/html;charset=utf-8' },
           }),
       },
-      outboundService: verify,
+      outboundService,
     }),
   )
 }

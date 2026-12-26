@@ -147,3 +147,16 @@ test('reaching the create threshold hides the form before loading a challenge', 
   assert.equal(config.siteKey, null)
   assert.equal((await create()).status, 503)
 })
+
+test('combined deployment accounts both bucket scans once even with no active projects', async (t) => {
+  const { metrics, worker } = await start(t, { PRIVATE_ENABLED: 'true' })
+  const entry = await worker.getWorker()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.equal((await entry.scheduled({ cron: '*/10 * * * *' })).outcome, 'ok')
+    const report = await metrics()
+    assert.equal(report.usage.classA, 2)
+    assert.equal(report.usage.lastScan.drift, 0)
+    assert.deepEqual(report.privateStorage, { used: 0, limit: 2_000_000_000 })
+    assert.equal(report.limits.EMERGENCY_STORAGE_BYTES, 7_000_000_000)
+  }
+})

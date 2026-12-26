@@ -1,0 +1,39 @@
+# 私人云端工程库
+
+## 登录与保存
+
+网站管理员通过 Cloudflare Access 登录账号管理页。仅管理员可开设账号、重置密码、停用和恢复账号。用户登录 SM Board 后只能访问自己的私人云端工程和回收站。普通编辑器不会主动请求登录，也不会自动把本地工程加入项目库。云端项目与公开分享彼此独立。保存工程不会生成公开链接。分享和更新公开链接仍由所有者手动触发，公开内容只含当前画布。
+
+- **My Projects** 显示私有工程、修改时间、压缩容量与回收站。点击名称可在本机独立副本中打开，保留原有工作草稿。更多操作可重命名、复制、下载或移至回收站。
+- **Save to Cloud** 保存当前工程的原始草稿、当前画布、已命名版本、星标、顺序及版本编号进度。每次成功更新替换云端快照。已删除的历史版本不会在后续快照中保留。需要长期存档某一版时请复制项目并下载备份。
+- **Cloud Sync** 逐个工程启用。开启时立即保存，以后在停止编辑约三秒后上传。关闭页面前请等待保存完成。其他设备修改同一工程后，过时的保存将收到 409，自动同步暂停。可从项目库打开最新版本或把本机工作另存为副本。
+- **Sign out** 撤销当前浏览器的云端会话并关闭其同步。原有本机草稿、下载文件和浏览器版本历史保留。请使用可信的设备或独立浏览器配置文件。丢失设备时请管理员停用账号或重置密码，以撤销该账号在所有设备上的会话。
+- **Save** 仍用于本地 JSON，红点仍表示修改尚未保存到本地文件。云端保存与浏览器自动保存不会清除此标记。
+
+## 数据边界
+
+每个项目含版本最多 8 MiB 未压缩 UTF-8 数据，最多 1,024 个版本。每个画布沿用[结构限制](sharing-limits.md)。本地 JSON、历史导入和编辑不受云端上限影响。浏览器空间不足时可从项目库直接下载。云端读取时使用独立本地工程 ID，不继承原设备的文件句柄、公开链接管理凭证或自动同步权限。
+
+已保存的工程与回收站均无到期时间。回收站保留数据并计入容量。后台仅清理被新快照替换的旧对象、写入失败和已中断的临时对象。对账遇到未知对象时保留并计入容量。请勿对私人桶配置对象过期规则。服务依赖 Cloudflare 账号及资源持续可用，重要项目应另存离线备份。
+
+## 登录与权限边界
+
+- 普通用户使用管理员建立的用户名和密码，通过主站登录。用户名不区分大小写，限 3 至 48 个英文字母、数字、点、下划线和短横线。密码限 12 至 128 个字符。后台使用独立随机盐和 PBKDF2-HMAC-SHA256（600,000 轮）。仅保存校验值。管理员不能查回原密码。
+- 站点登录有效期从登录起固定 30 天，每个账号最多同时保持 32 个会话。Cookie 使用 Secure、HttpOnly、SameSite=Strict 和 __Host- 前缀。服务端存会话摘要。每个 IP 每 15 分钟最多 10 次尝试，全站每分钟最多 60 次尝试。停用或重置密码撤销全部会话，工程保留。
+- 云端权限取自服务端会话与不可变账号 ID。所有工程请求同时校验请求头中的预期用户，避免同一浏览器切换账号后旧标签页误写。R2 和 SQLite 资源由站点运营者管理，不提供端到端加密。管理员控制台没有读取用户工程的接口。管理员可重置密码，持有基础设施权限的人员仍有可能接触数据。
+- 本机草稿与 IndexedDB 历史仍采用原编辑器的浏览器级存储。共用设备时使用不同浏览器配置文件。本机工程并不受云端账号隔离保护。
+- 管理员使用独立的 Access 会话，时长由 Cloudflare Access 策略决定。只授权管理员邮箱，普通用户不通过 Access。不要把整个公开站点放到 Access 后面。
+
+## 费用及部署
+
+[Zero Trust Free](https://developers.cloudflare.com/cloudflare-one/setup/) 包含最多 50 个用户席位。按[席位计数规则](https://developers.cloudflare.com/cloudflare-one/faq/getting-started-faq/)多个设备上的同一身份占一个席位。只让管理员使用 Access 时，普通 SM Board 账号不消耗 Access 席位。确认免费方案后再开通，Cloudflare 可能要求付款信息。R2、Workers 和 Durable Objects 有各自的用量限制。
+
+1. 使用独立的 R2 Standard 私有桶，默认名为 `sm-board-projects`。关闭 r2.dev、公开域名及对象过期。分享桶仍使用 `sm-board-shares`。两者不得指向同一个桶。保留既有 `ShareCoordinator` 及实例名 `sharing-v1`，以维持索引、会话与操作配额。公开分享限制为 7 GB，私人库全体账号合计 2 GB，含暂存对象与回收站。可用 `PRIVATE_STORAGE_BYTES` 降低私人库容量。两者共用[操作保护](sharing-ops.md)。
+2. 单独为 `sm-board-admin` Worker 的 workers.dev 主机启用 [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)，只允许指定管理员邮箱。可用 [One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) 或现有身份提供商。启用前无有效管理员令牌，管理接口拒绝请求。不得配置 Bypass。生产部署前先取得站点所有者确认。
+3. 两个 Worker 都需要相同的 `PRIVATE_ADMIN_ORIGIN`（仅 HTTPS 源，无末尾斜线）、`ACCESS_TEAM_DOMAIN`（仅团队域名，如 team.cloudflareaccess.com）、`ACCESS_AUD`（管理员应用的 AUD 标签）。`ACCESS_ADMIN_EMAIL` 为两边的 Secret。两边均核对 JWT 签名、签发者、受众、用户和有效期。管理员 Worker 通过服务绑定 `BOARD` 连接主站，无 R2 绑定。禁止缓存私人接口或记录请求体、密码、JWT 和 Cookie。
+4. 主站设置 `PRIVATE_ENABLED=true`，按[已有部署流程](sharing.md)保留公开分享和原来的密钥，使用 `npm run build:worker`。单独使用 `npm run build:admin` 生成管理员 Worker，确认 `BOARD` 指向 `sm-board`。两次构建共用 .cloudflare/output，每次均须在下一次构建前保存或部署对应产物。先复核目标 Worker 和绑定。将 `PRIVATE_ENABLED` 改为 `false` 可暂停私人服务，保留桶和协调器。公开分享仍然独立运行。
+5. 部署后，未登录访问管理站应由 Access 提示身份验证。管理员首次进入后台后建立普通账号。只有管理员通过 Access 无法读取个人工程，使用项目库需要登录普通账号。
+
+## 本地验收
+
+`npm run test:private` 启动临时 Miniflare 和 Chromium。测试生成本地 RSA 密钥和临时用户，模拟 Access 签发，实际执行两套 Worker 的 JWT 验证及 SQLite 和 R2 逻辑。测试入口不在生产构建中。可通过 `SM_BOARD_FIXTURE_DIR` 指向 A.json 和 B.json 的父目录进行可选回归。使用 `npm run test:share` 复测公开分享。

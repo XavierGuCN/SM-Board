@@ -11,3 +11,14 @@ await build({
     minify: true,
   },
 })
+
+// Build the admin service separately. Never embed the console in the editor.
+await build({
+  configFile: false,
+  build: {
+    target: 'es2022',
+    outDir: '.edge/admin',
+    lib: { entry: 'cloudflare/admin.mjs', formats: ['es'], fileName: () => 'worker.js' },
+    minify: true,
+  },
+})

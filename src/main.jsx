@@ -59,6 +59,7 @@ import { idsOf, selectIds } from './editing'
 import './styles.css'
 import './editing.css'
 import ShareDialog from './ShareDialog'
+import { usePrivateProjects } from './PrivateProjects'
 import SharedPage, { copySlot, Landing, LocalCopies } from './SharedPage'
 
 const embedded = document.querySelector('meta[name="stateflow-data"]')
@@ -94,7 +95,13 @@ async function load() {
         const previous = await restoreBaseline(target, doc.projectId).catch(() => undefined)
         if (previous) target.baseline = prepareFrames(previous)
       }
-      return { doc, activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0, target, dirty }
+      return {
+        doc,
+        activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0,
+        target,
+        dirty,
+        cloud: saved._cloud,
+      }
     }
     if (isCopy) return null
     const doc = embedded ? parseProject(decodeURIComponent(embedded.content)) : blank()
@@ -106,9 +113,10 @@ async function load() {
   }
 }
 
-function Logo() {
+function Logo({ reveal }) {
+  const Brand = reveal ? 'button' : 'div'
   return (
-    <div className="brand">
+    <Brand className="brand" aria-label={reveal ? 'SM Board' : undefined} onClick={reveal}>
       <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
         <rect x="1" y="1" width="34" height="34" rx="9" fill="var(--accent)" />
         <path
@@ -128,7 +136,7 @@ function Logo() {
         />
       </svg>
       <span>SM Board</span>
-    </div>
+    </Brand>
   )
 }
 function Dialog({ title, children, close }) {
@@ -545,6 +553,21 @@ function App({ initial }) {
     activate,
     discard: (id) => tabHistory.current.delete(id),
   })
+  const cloud = usePrivateProjects({
+    enabled: !embedded && location.protocol !== 'file:',
+    initial: initial.cloud,
+    doc,
+    session,
+    activeId,
+    entries: tabs.props.entries,
+    paused: tabs.busy || !!editing,
+    modal,
+    popup,
+    close,
+    notify,
+    Dialog,
+    rename: (name) => commit({ ...doc, name }),
+  })
   function activate(id, next) {
     // Keep undo and redo separate from switching versions.
     const memory = tabHistory.current
@@ -778,6 +801,7 @@ function App({ initial }) {
         _activeVersionId: activeId || undefined,
         _fileToken: target?.token,
         _jsonDirty: projectDirty,
+        _cloud: cloud.target,
       })
       localStorage.setItem(STORAGE, raw)
       recovery = false
@@ -786,7 +810,7 @@ function App({ initial }) {
       setSaved(false)
     }
     document.title = doc.name + ' · SM Board'
-  }, [doc, activeId, target, projectDirty])
+  }, [doc, activeId, target, projectDirty, cloud.target])
   useEffect(() => {
     const key = (e) => {
       if (editing || e.isComposing || modal || tabs.busy) return
@@ -880,7 +904,7 @@ function App({ initial }) {
   return (
     <div className="app">
       <header className="top" inert={tabs.busy}>
-        <Logo />
+        <Logo reveal={cloud.reveal} />
         <i className="split brand-split" />
         <div className="menu-host project">
           <button
@@ -895,17 +919,19 @@ function App({ initial }) {
           </button>
           <span
             className={'save-status' + (!synced ? ' warning' : '')}
+            onClick={cloud.reveal}
             title={
               synced
-                ? 'Autosave only updates this browser. ' + fileAction + ' with Ctrl S or ⌘ S.'
+                ? (cloud.syncing ? 'Cloud Sync is on for this project. ' : 'Autosave only updates this browser. ') +
+                  fileAction + ' with Ctrl S or ⌘ S.'
                 : 'Browser storage is unavailable or full. Use Save to keep a JSON copy.'
             }
             aria-live="polite"
           >
             {synced ? (
               <>
-                <span>Autosaved in browser</span>
-                <span className="short-status">Browser only</span>
+                <span>{cloud.syncing ? 'Cloud Sync on' : 'Autosaved in browser'}</span>
+                <span className="short-status">{cloud.syncing ? 'Sync on' : 'Browser only'}</span>
               </>
             ) : (
               <>
@@ -930,6 +956,7 @@ function App({ initial }) {
                   Local copies
                 </MenuItem>
               )}
+              {cloud.menu}
               <MenuItem icon={FileJson2} action={() => saveProject(doc, true)} end="Ctrl Shift S">
                 Save as…
               </MenuItem>
@@ -960,6 +987,7 @@ function App({ initial }) {
           }}
         />
         <div className="push" />
+        {cloud.toolbar}
         <div className="themes" role="group" aria-label="Theme">
           <button
             aria-label="Light theme"
@@ -1109,6 +1137,7 @@ function App({ initial }) {
         {sidebar && (!editing || (!compact && editing.field === 'code')) && <Sidebar {...sidebarProps} />}
       </div>
       <VersionBar {...tabs.props} />
+      {cloud.dialog}
       {modal?.type === 'tab-action' && (
         <VersionAction
           action={modal.action}

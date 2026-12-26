@@ -12,7 +12,9 @@
     "build:edge": "node scripts/build-edge.mjs",
     "dev:share": "npm run build:cloudflare && npm run build:edge && node scripts/share-local.mjs",
     "test:share": "npm run build:cloudflare && npm run build:edge && node --test scripts/share-*.test.mjs && node scripts/test-share-browser.mjs",
-    "build:worker": "npm run build:cloudflare && vite build --config vite.edge.config.js && node scripts/prepare-worker.mjs"
+    "build:worker": "npm run build:cloudflare && vite build --config vite.edge.config.js && node scripts/prepare-worker.mjs",
+    "build:admin": "SM_BOARD_BUILD_ADMIN=true vite build --config vite.edge.config.js",
+    "test:private": "npm run build:cloudflare && npm run build:edge && node --test scripts/private-*.test.mjs && node scripts/test-private-browser.mjs"
   },
   "keywords": [],
   "author": "",

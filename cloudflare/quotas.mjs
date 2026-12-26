@@ -1,4 +1,4 @@
-// Guardrails for one sharing bucket. Actual account-wide bills and enforcement
+// Shared guardrails for the public snapshot and private project buckets. Actual account-wide bills and enforcement
 // belong to Cloudflare. Other Workers and buckets can use the same allowances.
 export const DAY = 86400000
 // Today and the preceding 31 UTC dates cover every interval of up to 31 days,
@@ -14,8 +14,8 @@ const defaults = {
   MAX_SHARE_REQUESTS_PER_HOUR: 10000,
   MAX_NEW_SHARES_PER_DAY: 3000,
   WARN_STORAGE_BYTES: 6_000_000_000,
-  MAX_STORAGE_BYTES: 8_000_000_000,
-  EMERGENCY_STORAGE_BYTES: 9_000_000_000,
+  MAX_STORAGE_BYTES: 7_000_000_000,
+  EMERGENCY_STORAGE_BYTES: 7_000_000_000,
   R2_A_MONTH: 800_000,
   R2_B_MONTH: 8_000_000,
   WORKER_REQUESTS_DAY: 100_000,
@@ -42,6 +42,9 @@ export function limits(env) {
   // A configuration typo must never raise these guards above the free budget.
   for (const key of ['R2_A_MONTH', 'R2_B_MONTH', 'EMERGENCY_STORAGE_BYTES'])
     result[key] = Math.min(result[key], defaults[key])
+  // Even if the private UI is temporarily disabled its objects persist.
+  // Reserve 2 GB for the private library, plus 1 GB of account headroom.
+  result.MAX_STORAGE_BYTES = Math.min(result.MAX_STORAGE_BYTES, result.EMERGENCY_STORAGE_BYTES)
   return result
 }
 

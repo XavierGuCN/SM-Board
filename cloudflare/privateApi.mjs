@@ -1,0 +1,151 @@
+import { adminUrl, isAdmin } from './access.mjs'
+import { coordinator, trustedHost } from './shares.mjs'
+
+const headers = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'private, no-store',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  'X-Content-Type-Options': 'nosniff',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Referrer-Policy': 'no-referrer',
+}
+const cookie = '__Host-smb-private'
+const projectLimit = 8 * 1024 * 1024
+const utf8 = new TextEncoder()
+const reply = (body, status = 200, extra = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { ...headers, ...extra } })
+const fail = (status, retry) =>
+  reply({ error: status }, status, retry ? { 'Retry-After': String(retry) } : {})
+const setCookie = (value, seconds) => ({
+  'Set-Cookie': cookie + '=' + value + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + seconds,
+})
+async function hash(raw) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(raw)))
+  return Array.from(digest, (v) => v.toString(16).padStart(2, '0')).join('')
+}
+const secret = () =>
+  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '')
+
+async function body(request, max) {
+  if (
+    !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || '') ||
+    request.headers.has('Content-Encoding')
+  )
+    throw 415
+  if (!request.body) throw 400
+  if (Number(request.headers.get('Content-Length')) > max) throw 413
+  const reader = request.body.getReader()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let result = ''
+  let used = 0
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) return result + decoder.decode()
+    used += value.byteLength
+    if (used > max) {
+      await reader.cancel().catch(() => {})
+      throw 413
+    }
+    result += decoder.decode(value, { stream: true })
+  }
+}
+
+async function invoke(request, env, ctx) {
+  const url = new URL(request.url)
+  if (!trustedHost(url, env) || url.search || env.PRIVATE_ENABLED !== 'true') return fail(404)
+  // Require an explicit same-origin request, including for login and logout.
+  // No credentialed CORS or form navigation is supported on these routes.
+  const site = request.headers.get('Sec-Fetch-Site')
+  const origin = request.headers.get('Origin')
+  if (
+    request.headers.get('X-SM-Board') !== '1' ||
+    (site && site !== 'same-origin') ||
+    (origin && origin !== url.origin)
+  )
+    return fail(403)
+  if (!env.PRIVATE_BUCKET) return fail(503)
+  if (url.pathname === '/api/private/admin/users') {
+    if (!(await isAdmin(request, env))) return fail(403)
+    if (!['GET', 'POST'].includes(request.method)) return fail(405)
+    const input = request.method === 'POST' ? JSON.parse(await body(request, 2048)) : { op: 'list' }
+    if (!input || !['list', 'create', 'disable', 'enable', 'reset'].includes(input.op)) return fail(400)
+    if (!['list', 'create'].includes(input.op) && !/^[0-9a-f-]{36}$/.test(input.id || '')) return fail(400)
+    const { status, ...result } = await coordinator(ctx).privateAdmin(input)
+    return reply(result, status)
+  }
+  const match = /^\/api\/private\/(session|login|logout|projects)(?:\/([a-f0-9-]{36}))?$/.exec(url.pathname)
+  if (!match || (match[2] && match[1] !== 'projects')) return fail(404)
+  const [, path, id] = match
+  const method = request.method
+  const rawCookie = (request.headers.get('Cookie') || '')
+    .split(';')
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(cookie + '='))
+    ?.slice(cookie.length + 1)
+  const token = /^[A-Za-z0-9_-]{43}$/.test(rawCookie || '') ? await hash('session:' + rawCookie) : null
+  const api = coordinator(ctx)
+  const admin = adminUrl(env)
+  if (path === 'login' && method === 'POST') {
+    const credentials = JSON.parse(await body(request, 2048))
+    const rateKey = await hash('private-ip:' + (request.headers.get('CF-Connecting-IP') || 'unknown'))
+    const value = secret()
+    const { status, retryAfter, ...details } = await api.privateSession({
+      op: 'login',
+      username: credentials?.username,
+      password: credentials?.password,
+      previous: token,
+      token: await hash('session:' + value),
+      rateKey,
+    })
+    if (status !== 200) return fail(status, retryAfter)
+    return reply(
+      { authenticated: true, ...details, adminUrl: admin },
+      200,
+      setCookie(value, Math.floor((details.expiresAt - Date.now()) / 1000)),
+    )
+  }
+  const { status: authStatus, ...session } = token
+    ? await api.privateSession({ op: 'check', token })
+    : { status: 401 }
+  if (path === 'session' && method === 'GET')
+    return reply({ authenticated: authStatus === 200, ...session, adminUrl: admin })
+  if (authStatus !== 200 || request.headers.get('X-SM-User') !== session.userId) return fail(401)
+  if (path === 'logout' && method === 'POST') {
+    await api.privateSession({ op: 'logout', token, userId: session.userId })
+    return reply({ ok: true }, 200, setCookie('', 0))
+  }
+  if (path !== 'projects') return fail(405)
+  const revision = Number(/^"([1-9][0-9]{0,14})"$/.exec(request.headers.get('If-Match'))?.[1]) || undefined
+  if (id && !revision && (method !== 'GET' || request.headers.has('If-Match'))) return fail(428)
+  const action = { id, revision, owner: session.userId, token }
+  if (method === 'GET') action.op = id ? 'read' : 'list'
+  else if (id && method === 'PATCH') {
+    const change = JSON.parse(await body(request, 2048))
+    if (!['rename', 'trash', 'restore'].includes(change?.op)) return fail(400)
+    action.op = change.op
+    if (change.op === 'rename') action.name = change.name
+  } else if ((!id && method === 'POST') || (id && method === 'PUT')) {
+    action.raw = await body(request, projectLimit)
+    action.op = id ? 'update' : 'create'
+  } else return fail(405)
+  const { status, bytes, retryAfter, ...result } = await api.privateProject(action)
+  if (status !== 200) return fail(status, retryAfter)
+  if (action.op === 'read')
+    return new Response(bytes, {
+      encodeBody: 'manual',
+      headers: { ...headers, 'Content-Encoding': 'gzip', ETag: '"' + result.revision + '"' },
+    })
+  return reply(result)
+}
+export async function handlePrivate(request, env, ctx) {
+  try {
+    return await invoke(request, env, ctx)
+  } catch (error) {
+    if (error === 400 || error === 413 || error === 415) return fail(error)
+    if (error instanceof SyntaxError) return fail(400)
+    return fail(503)
+  }
+}
