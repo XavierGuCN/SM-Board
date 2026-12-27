@@ -1,58 +1,88 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, CodeXml, Copy, Download, FileCode2, TriangleAlert, X } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  CodeXml,
+  Copy,
+  Download,
+  SlidersHorizontal,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
 import { download, fileName } from './files.js'
 import { fsmDefaults, generateFsmCode, indentSizes, normalizeIndentSize } from './fsmCode.js'
-import { highlightVerilog } from './verilogHighlight.js'
+import FsmDiagram from './FsmDiagram'
+import FsmSource, { selectCode } from './FsmSource'
 import './fsm-code.css'
 
 const fields = { current: 'Current state', next: 'Next state', clock: 'Clock', reset: 'Reset (active low)' }
-const links = ['Parameters', 'Part 1', 'Part 2', 'Part 3']
-
-const indentKey = 'stateflow.fsm.indentSize'
+const styleKeys = { indentSize: 'stateflow.fsm.indentSize', beginEnd: 'stateflow.fsm.beginEnd' }
 
 function initialOptions() {
-  let size
+  let size,
+    beginEnd = true
   try {
-    size = Number(localStorage.getItem(indentKey))
+    size = Number(localStorage.getItem(styleKeys.indentSize))
+    beginEnd = localStorage.getItem(styleKeys.beginEnd) !== 'false'
   } catch {}
-  return { ...fsmDefaults, indentSize: normalizeIndentSize(size) }
+  return { ...fsmDefaults, indentSize: normalizeIndentSize(size), beginEnd }
 }
 
-function selectCode(node) {
-  const range = document.createRange()
-  range.selectNodeContents(node)
-  const selection = window.getSelection()
-  selection.removeAllRanges()
-  selection.addRange(range)
+function IssueCount({ items, severity }) {
+  const count = items.filter((d) => d.severity === severity).length
+  const Icon = severity === 'error' ? CircleAlert : TriangleAlert
+  return count > 0 ? (
+    <span data-severity={severity}>
+      <Icon size={15} />
+      {count}{' '}
+      <span>
+        {severity}
+        {count === 1 ? '' : 's'}
+      </span>
+    </span>
+  ) : null
 }
 
-const Source = React.memo(function Source({ code, source }) {
-  const lines = highlightVerilog(code)
-  // Keep line numbers outside the text so selecting and copying a region
-  // returns only the HDL. Tokens are text nodes, even for pasted markup.
+function PaneDivider() {
+  const [width, setWidth] = useState(39)
+  function resize(el, percent) {
+    const value = Math.round(Math.max(26, Math.min(62, percent)))
+    setWidth(value)
+    el.parentElement.style.setProperty('--diagram-width', value + '%')
+  }
   return (
-    <code ref={source}>
-      {lines.map((tokens, i) => (
-        <React.Fragment key={i}>
-          {i > 0 && '\n'}
-          {i < lines.length - 1 && (
-            <span className="fsm-line" data-line={i + 1}>
-              {tokens.map(({ kind, text }, j) =>
-                kind === 'plain' ? (
-                  text
-                ) : (
-                  <span className={'sv-' + kind} key={j}>
-                    {text}
-                  </span>
-                ),
-              )}
-            </span>
-          )}
-        </React.Fragment>
-      ))}
-    </code>
+    <div
+      className="fsm-divider"
+      role="separator"
+      aria-label="Resize diagram"
+      aria-orientation="vertical"
+      aria-valuemin={26}
+      aria-valuemax={62}
+      aria-valuenow={width}
+      tabIndex={0}
+      title="Drag to resize · Double-click to reset"
+      onPointerDown={(e) => {
+        e.preventDefault()
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+        const rect = e.currentTarget.parentElement.getBoundingClientRect()
+        resize(
+          e.currentTarget,
+          (100 * (e.clientX - rect.left - e.currentTarget.clientWidth / 2)) / rect.width,
+        )
+      }}
+      onDoubleClick={(e) => resize(e.currentTarget, 39)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        resize(e.currentTarget, width + (e.key === 'ArrowLeft' ? -2 : 2))
+      }}
+    />
   )
-})
+}
 
 export default function FsmCodeDialog({ doc, close }) {
   const dialog = useRef()
@@ -60,7 +90,11 @@ export default function FsmCodeDialog({ doc, close }) {
   const timer = useRef()
   const [options, setOptions] = useState(initialOptions)
   const [feedback, setFeedback] = useState('')
-  const { code, parts, error, warnings } = useMemo(() => generateFsmCode(doc, options), [doc, options])
+  const [settings, setSettings] = useState(false)
+  const [review, setReview] = useState(false)
+  const [focus, setFocus] = useState(null)
+  const result = useMemo(() => generateFsmCode(doc, options), [doc, options])
+  const { code, errorField, diagnostics } = result
   const filename = fileName(doc.name + '_fsm.sv')
   useLayoutEffect(() => {
     const node = dialog.current
@@ -69,22 +103,27 @@ export default function FsmCodeDialog({ doc, close }) {
   }, [])
   useEffect(() => () => clearTimeout(timer.current), [])
 
-  function changeIndent(e) {
-    const indentSize = Number(e.target.value)
+  function change(key, value) {
     setFeedback('')
-    setOptions({ ...options, indentSize })
-    try {
-      localStorage.setItem(indentKey, String(indentSize))
-    } catch {}
+    setOptions({ ...options, [key]: value })
+    // Formatting can change line numbers. Keep the diagram object as anchor.
+    if (focus)
+      setFocus({ target: focus.target, reveal: true, issue: styleKeys[key] ? focus.issue : undefined })
+    if (styleKeys[key]) {
+      try {
+        localStorage.setItem(styleKeys[key], String(value))
+      } catch {}
+    }
   }
-
-  function jump(index) {
-    if (!source.current) return
-    const line = parts.slice(0, index).reduce((n, text) => n + text.split('\n').length + 1, 1)
-    const target = source.current.querySelector('[data-line="' + line + '"]')
-    const viewport = source.current.parentElement
-    viewport.scrollTop = target.offsetTop - 6
-    viewport.scrollLeft = 0
+  function pickObject(target) {
+    if (!target) return setFocus(null)
+    const related = (d) => d.target?.id === target.id || d.target?.boxId === target.id
+    const omitted = diagnostics.find((d) => !d.line && related(d))
+    if (omitted) setReview(true)
+    setFocus({ target, reveal: true, issue: omitted?.index })
+  }
+  function pickIssue(d) {
+    setFocus({ target: { ...d.target, locate: true }, line: d.line, issue: d.index, reveal: true })
   }
   async function copy() {
     try {
@@ -117,92 +156,118 @@ export default function FsmCodeDialog({ doc, close }) {
             <CodeXml size={20} />
             Generate FSM code
           </h2>
+          <button
+            className="fsm-settings-toggle"
+            aria-expanded={settings}
+            onClick={() => setSettings(!settings)}
+          >
+            <SlidersHorizontal size={15} />
+            Signals
+          </button>
           <button className="small-icon" aria-label="Close" onClick={close}>
             <X size={18} />
           </button>
         </div>
-        <div className="fsm-fields">
+        <div className="fsm-fields" data-expanded={settings}>
           {Object.entries(fields).map(([key, label]) => (
-            <label key={key}>
+            <label key={key} className="fsm-name">
               {label}
               <input
                 className="field"
                 value={options[key]}
                 placeholder={fsmDefaults[key]}
+                aria-invalid={key === errorField}
                 spellCheck={false}
                 autoCapitalize="none"
                 autoComplete="off"
                 maxLength={128}
-                onChange={(e) => {
-                  setFeedback('')
-                  setOptions({ ...options, [key]: e.target.value })
-                }}
+                onChange={(e) => change(key, e.target.value)}
               />
             </label>
           ))}
-        </div>
-        <div className="fsm-editor">
-          <div className="fsm-file">
-            <FileCode2 size={15} />
-            <span className="truncate" title={filename}>
-              {filename}
-            </span>
-            <nav aria-label="Jump to code section">
-              {links.map((label, i) => (
-                <button disabled={!code} key={label} onClick={() => jump(i)}>
-                  {label}
-                </button>
-              ))}
-            </nav>
-            <label className="fsm-indent">
-              <span>Indent</span>
-              <select aria-label="Indentation" value={options.indentSize} onChange={changeIndent}>
-                {indentSizes.map((size) => (
-                  <option key={size} value={size}>
-                    {size} {size === 1 ? 'space' : 'spaces'}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {error ? (
-            <p role="alert" className="fsm-error">
-              {error}
-            </p>
-          ) : (
-            <pre
-              tabIndex={0}
-              aria-label="Verilog code preview"
-              style={{ tabSize: options.indentSize }}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
-                  e.preventDefault()
-                  selectCode(source.current)
-                }
-              }}
+          <label className="fsm-indent">
+            <span>Indent</span>
+            <select
+              className="field"
+              aria-label="Indentation"
+              value={options.indentSize}
+              onChange={(e) => change('indentSize', Number(e.target.value))}
             >
-              <Source code={code} source={source} />
-            </pre>
-          )}
-        </div>
-        {warnings.length > 0 && (
-          <details className="fsm-warnings">
-            <summary>
-              <TriangleAlert size={14} />
-              Review {warnings.length} {warnings.length === 1 ? 'warning' : 'warnings'}
-            </summary>
-            <ul>
-              {warnings.map((w, i) => (
-                <li key={i}>{w}</li>
+              {indentSizes.map((size) => (
+                <option key={size} value={size}>
+                  {size} {size === 1 ? 'space' : 'spaces'}
+                </option>
               ))}
-            </ul>
-          </details>
+            </select>
+          </label>
+          <label className="fsm-branch">
+            <span>Single-statement branches</span>
+            <span>
+              <input
+                type="checkbox"
+                checked={options.beginEnd}
+                aria-label="Use begin/end"
+                onChange={(e) => change('beginEnd', e.target.checked)}
+              />
+              Use begin/end
+            </span>
+          </label>
+        </div>
+        <div className="fsm-panes">
+          <FsmDiagram doc={doc} selection={focus?.target} onSelect={pickObject} />
+          <PaneDivider />
+          <FsmSource
+            {...{ result, source, filename, focus }}
+            indentSize={options.indentSize}
+            onFocus={setFocus}
+          />
+        </div>
+        {review && diagnostics.length > 0 && (
+          <section className="fsm-issues" id="fsm-issues" aria-label="Code diagnostics">
+            {diagnostics.map((d) => {
+              const Icon = d.severity === 'error' ? CircleAlert : TriangleAlert
+              return (
+                <button
+                  key={d.index}
+                  onClick={() => pickIssue(d)}
+                  data-severity={d.severity}
+                  aria-current={focus?.issue === d.index ? 'true' : undefined}
+                >
+                  <Icon size={15} />
+                  <span>{d.line ? 'Line ' + d.line : 'Diagram'}</span>
+                  <span>{d.message}</span>
+                </button>
+              )
+            })}
+          </section>
         )}
         <footer>
-          <p role="status">
+          {diagnostics.length > 0 && (
+            <button
+              className="fsm-review"
+              aria-label={
+                diagnostics.filter((d) => d.severity === 'error').length +
+                ' errors, ' +
+                diagnostics.filter((d) => d.severity === 'warning').length +
+                ' warnings'
+              }
+              aria-expanded={review}
+              aria-controls="fsm-issues"
+              title="Review diagram and syntax checks"
+              onClick={() => setReview(!review)}
+            >
+              <IssueCount items={diagnostics} severity="error" />
+              <IssueCount items={diagnostics} severity="warning" />
+              <ChevronDown size={14} />
+            </button>
+          )}
+          <p role="status" className="truncate">
             {feedback === 'selected'
               ? 'Code selected. Press Ctrl+C or ⌘C to copy.'
-              : 'Insert these blocks inside your module. Each condition is written on one line.'}
+              : (!review && diagnostics[focus?.issue]?.message) ||
+                (diagnostics.length
+                  ? 'Checks cover common condition and diagram issues. Verify the RTL in your simulator.'
+                  : 'Select a state, transition or code line to locate its match.')}
           </p>
           <button className="outline-btn" onClick={copy} disabled={!code}>
             {feedback === 'copied' ? (

@@ -1,0 +1,184 @@
+import React, { useLayoutEffect, useMemo, useRef } from 'react'
+import { FileCode2 } from 'lucide-react'
+import { highlightVerilog } from './verilogHighlight.js'
+
+const links = ['Parameters', 'Part 1', 'Part 2', 'Part 3']
+
+export function selectCode(node) {
+  const range = document.createRange()
+  range.selectNodeContents(node)
+  const selection = window.getSelection()
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+function matches(target, selection) {
+  if (!target || !selection) return false
+  return (
+    (selection.kind === target.kind && selection.id === target.id) ||
+    (selection.kind === 'text' && selection.id === target.boxId)
+  )
+}
+
+function primaryLine(lines, focus) {
+  if (!focus) return null
+  const { target, line } = focus
+  if (line) return lines[line - 1]
+  if (target.kind === 'state') return lines.find((l) => l.role === 'case' && matches(l.target, target))
+  return lines.find((l) => matches(l.target, target))
+}
+
+// Split syntax tokens at the exact character offsets reported by the checks.
+// Markers and inline messages are CSS decorations, never part of copied text.
+function contents(line, tokens, selectedIssue) {
+  const marks = (line.issues || []).filter((i) => i.start !== undefined)
+  if (line.reference) marks.push(line.reference)
+  marks.sort((a, b) => a.start - b.start)
+  let index = 0
+  const elements = []
+  let start = 0
+  for (const { kind, text } of tokens) {
+    const end = start + text.length
+    while (start < end) {
+      while (index < marks.length && marks[index].end <= start) index++
+      const next = marks[index]
+      const mark = next?.start <= start ? next : null
+      const stop = Math.min(end, mark?.end ?? next?.start ?? end)
+      const value = line.text.slice(start, stop)
+      elements.push(
+        kind === 'plain' && !mark ? (
+          value
+        ) : (
+          <span
+            key={start}
+            className={'sv-' + kind}
+            data-ref={mark?.id}
+            data-issue={mark?.index}
+            data-current-issue={mark && mark === selectedIssue ? 'true' : undefined}
+            data-severity={mark?.severity}
+            title={mark?.message || (mark?.id ? 'Locate ' + value : undefined)}
+          >
+            {value}
+          </span>
+        ),
+      )
+      start = stop
+    }
+  }
+  return elements
+}
+
+export default function FsmSource({ result, source, filename, indentSize, focus, onFocus }) {
+  const { lines, code, error, sections, diagnostics } = result
+  const currentIssue = diagnostics[focus?.issue]
+  const active = currentIssue?.line ? lines[currentIssue.line - 1] : primaryLine(lines, focus)
+  const highlighted = useMemo(() => highlightVerilog(code), [code])
+  const tokens = useMemo(() => lines.map((line, i) => contents(line, highlighted[i])), [lines, highlighted])
+  const preview = useRef(null)
+  function jump(number, issue, top = false) {
+    const viewport = preview.current
+    const target = source.current?.querySelector('[data-line="' + number + '"]')
+    if (!target || !viewport) return
+    viewport.scrollTop = target.offsetTop - (top ? 6 : viewport.clientHeight * 0.35)
+    const mark = issue && target.querySelector('[data-issue="' + issue.index + '"]')
+    viewport.scrollLeft = mark ? Math.max(0, mark.offsetLeft - viewport.clientWidth * 0.55) : 0
+  }
+  useLayoutEffect(() => {
+    if (focus?.reveal && active) jump(active.number, currentIssue)
+  }, [focus, active, currentIssue])
+
+  function selectLine(number, reference, reveal = false, issue) {
+    const line = lines[number - 1]
+    if (!line?.target) return
+    const target = reference ? { kind: 'state', id: reference } : line.target
+    onFocus({ target: { ...target, locate: true }, line: number, reveal, issue })
+  }
+  function click(e) {
+    if (!window.getSelection()?.isCollapsed) return
+    const line = e.target.closest('[data-line]')
+    if (line)
+      selectLine(
+        Number(line.dataset.line),
+        e.target.dataset.ref,
+        false,
+        e.target.dataset.issue === undefined ? undefined : Number(e.target.dataset.issue),
+      )
+  }
+  function keyDown(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault()
+      selectCode(source.current)
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      const start = active?.number ?? (step > 0 ? 0 : lines.length + 1)
+      for (let n = start + step; n > 0 && n <= lines.length; n += step)
+        if (lines[n - 1].target) {
+          e.preventDefault()
+          selectLine(n, null, true)
+          break
+        }
+    }
+  }
+  return (
+    <section className="fsm-editor" aria-label="FSM code">
+      <div className="fsm-file">
+        <FileCode2 size={15} />
+        <span className="truncate" title={filename}>
+          {filename}
+        </span>
+        <nav aria-label="Jump to code section">
+          {links.map((label, i) => (
+            <button disabled={!code} key={label} onClick={() => jump(sections[i] + 1, null, true)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+      </div>
+      {error ? (
+        <p role="alert" className="fsm-error">
+          {error}
+        </p>
+      ) : (
+        <pre
+          ref={preview}
+          tabIndex={0}
+          aria-label="Verilog code preview"
+          style={{ tabSize: indentSize }}
+          onKeyDown={keyDown}
+          onClick={click}
+        >
+          <code ref={source}>
+            {lines.map((line, i) => {
+              const selected = active === line
+              const issue =
+                selected && currentIssue
+                  ? currentIssue
+                  : line.issues?.find((d) => d.severity === 'error') || line.issues?.[0]
+              return (
+                <React.Fragment key={line.number}>
+                  <span
+                    className={
+                      'fsm-line' +
+                      (selected ? ' active' : matches(line.target, focus?.target) ? ' related' : '')
+                    }
+                    data-line={line.number}
+                    data-kind={line.target?.kind}
+                    data-object={line.target?.id}
+                    data-role={line.role}
+                    data-severity={issue?.severity}
+                    data-message={issue?.message}
+                    title={issue?.message}
+                    aria-current={selected ? 'location' : undefined}
+                  >
+                    {selected && currentIssue ? contents(line, highlighted[i], currentIssue) : tokens[i]}
+                  </span>
+                  {'\n'}
+                </React.Fragment>
+              )
+            })}
+          </code>
+        </pre>
+      )}
+    </section>
+  )
+}

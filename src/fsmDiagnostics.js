@@ -1,0 +1,103 @@
+import { highlightVerilog } from './verilogHighlight.js'
+
+const pairs = { '(': ')', '[': ']', '{': '}' }
+const bases = {
+  b: ['binary', /[^01_xz?]/i],
+  o: ['octal', /[^0-7_xz?]/i],
+  d: ['decimal', /[^0-9_xz?]/i],
+  h: ['hexadecimal', /[^0-9a-f_xz?]/i],
+}
+const binaryOnly = /^(?:[<>]=?|[!=]=[=?]?|&&|\|\||[*/%]|\*\*|\?)$/
+
+// The preview lexer can split an invalid literal, e.g. 4'hFG, between tokens.
+// Read from the apostrophe so even a bad first digit gets an exact range.
+function checkLiteral(text, quote, report) {
+  const pattern = /'s?([bodh])\s*([\w?]*)/iy
+  pattern.lastIndex = quote
+  const match = pattern.exec(text)
+  if (!match) return
+  const [, base, digits] = match
+  const end = pattern.lastIndex
+  if (!digits) {
+    if (text[end] !== '`') report(quote, text.slice(quote, end).trimEnd(), 'Expected digits after the base.')
+    return
+  }
+  const [name, invalid] = bases[base.toLowerCase()]
+  const bad = digits.search(invalid)
+  if (bad >= 0) report(end - digits.length + bad, digits[bad], 'Invalid digit in ' + name + ' literal.')
+}
+
+// Check the single line inserted inside if (...). Offsets are half-open JS
+// string ranges. No preprocessor expansion, name resolution or width inference.
+export function checkCondition(text) {
+  const issues = []
+  const stack = []
+  const report = (start, token, message, severity = 'error') =>
+    issues.push({ severity, start, end: start + token.length, message })
+
+  let offset = 0
+  let previous
+  function missingOperand() {
+    if (previous?.operator && previous.start > (issues.at(-1)?.start ?? -1))
+      report(previous.start, previous.value, 'Expected an operand after this operator.')
+  }
+  function visit(value, start, operator = false) {
+    if (Object.hasOwn(pairs, value)) {
+      stack.push({
+        value,
+        start,
+        group: value === '(' && (!previous || previous.operator || previous.value === '('),
+      })
+    } else if (/^[)\]}]$/.test(value)) {
+      const open = stack.pop()
+      if (!open) report(start, value, 'Unexpected closing "' + value + '".')
+      else if (pairs[open.value] !== value) report(start, value, 'Expected "' + pairs[open.value] + '" here.')
+      else if (open.group && previous.start === open.start)
+        report(open.start, text.slice(open.start, start + 1), 'Empty condition.')
+      else missingOperand()
+    } else if (operator) {
+      if (value === '=' && !/[-+*/%:|^&]/.test(text[start - 1] || '')) {
+        report(start, value, 'Found a single "=". Use "==" for equality.', 'warning')
+      } else if (
+        binaryOnly.test(value) &&
+        (!previous || previous.operator || Object.hasOwn(pairs, previous.value))
+      ) {
+        report(start, value, 'Expected an operand before this operator.')
+      }
+      // A cast or an assignment pattern starts with an apostrophe. An
+      // increment/decrement may itself end an expression.
+      if (value === "'" || ((value === '+' || value === '-') && text[start - 1] === value)) operator = false
+    }
+    previous = { start, value, operator }
+  }
+
+  for (const token of highlightVerilog(text)[0]) {
+    const { kind, text: value } = token
+    const start = offset
+    offset += value.length
+    if (kind === 'comment') {
+      if (!token.lineComment && value.indexOf('*/', 2) < 0) report(start, '/*', 'Unclosed block comment.')
+      continue
+    }
+    if (kind === 'plain') {
+      // Plain text can contain several delimiters. Escaped identifiers extend
+      // to the next whitespace, even when they contain parentheses or "=".
+      for (const part of value.matchAll(/\\\S+|[()[\]{}]|[^\s\\()[\]{}]+/gu))
+        visit(part[0], start + part.index)
+      continue
+    }
+    if (kind === 'string' && !/^"(?:[^"\\]|\\.)*"$/.test(value)) report(start, '"', 'Unclosed string.')
+    if (kind === 'number' || value === "'") {
+      const quote = value.indexOf("'")
+      if (quote !== -1) checkLiteral(text, start + quote, report)
+    }
+    visit(value, start, kind === 'operator')
+  }
+  if (stack.length) {
+    const open = stack.at(-1)
+    report(open.start, open.value, 'Missing closing "' + pairs[open.value] + '".')
+  } else if (!previous && !issues.length && text.trim()) {
+    report(text.search(/\S/), text.trim(), 'A comment alone is not a condition.')
+  } else missingOperand()
+  return issues
+}

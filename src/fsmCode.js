@@ -1,3 +1,4 @@
+import { checkCondition } from './fsmDiagnostics.js'
 import { sourceSet } from './conditionSources.js'
 import { transitionRows } from './transitionRows.js'
 import { highlightVerilog, isVerilogKeyword } from './verilogHighlight.js'
@@ -16,7 +17,7 @@ const identifier = (name) => /^[A-Za-z_][A-Za-z0-9_$]*$/.test(name) && !isVerilo
 const separator = '// ' + '='.repeat(76)
 const header = (text) => [separator, '// ' + text, separator].join('\n')
 
-function symbols(states, warnings) {
+function symbols(states) {
   const used = new Set()
   const names = new Map()
   for (const [index, state] of states.entries()) {
@@ -27,7 +28,6 @@ function symbols(states, warnings) {
     let name = base
     let suffix = 2
     while (used.has(name)) name = base + '_' + suffix++
-    if (name !== original) warnings.push(state.code + ' uses ' + name + ' as its unique Verilog identifier.')
     used.add(name)
     names.set(state.id, name)
   }
@@ -95,138 +95,234 @@ function singleLineCondition(value) {
   )
 }
 
-function condition(row, scope, warnings, state) {
-  const expressions = [row.box?.text, row.edge.label].filter((v) => v?.trim())
-  const terms = expressions.map((value) => {
-    if (/(^|[^=!<>])=(?!=)/.test(value))
-      warnings.push(
-        (state ? state.code + ' ' : '') +
-          row.priority +
-          ' contains a single "=". Check the condition before synthesis.',
-      )
-    return singleLineCondition(value)
-  })
-  if (scope) terms.push(scope)
-  if (!terms.length) return "1'b1"
-  return terms.length === 1 ? terms[0] : terms.map((term) => '(' + term + ')').join(' && ')
-}
-
-function branch(unit, depth, keyword, expr, assignment) {
-  const indent = unit.repeat(depth)
-  return [
-    indent + keyword + (expr ? ' (' + expr + ')' : '') + ' begin',
-    indent + unit + assignment + ';',
-    indent + 'end',
-  ].join('\n')
-}
-
-function stateLogic(section, names, next, warnings, unit) {
-  const indent = unit.repeat(3)
-  const { state, outgoing } = section
-  const hold = next + ' = ' + names.get(state.id)
-  if (!outgoing.length) return indent + hold + ';'
-  const lines = []
-  for (const [i, row] of outgoing.entries()) {
-    const assign = next + ' = ' + names.get(row.edge.to)
-    if (row.oneClock && i === outgoing.length - 1) {
-      // One Clock is unconditional. It is a direct assignment or the final else.
-      lines.push(i ? branch(unit, 3, 'else', '', assign) : indent + assign + ';')
-      return lines.join('\n')
+// Offsets are relative to the generated expression, including parens around
+// each global term. Identical expressions may belong to different edges.
+function condition(row, scope, label) {
+  const terms = [row.box?.text, row.edge.label].filter((v) => v?.trim()).map(singleLineCondition)
+  const wrap = terms.length + Number(!!scope) > 1
+  const issues = []
+  let text = ''
+  for (const term of terms) {
+    if (text) text += ' && '
+    if (wrap) text += '('
+    for (const issue of checkCondition(term)) {
+      issues.push({
+        ...issue,
+        message: label + ' · ' + issue.message,
+        start: text.length + issue.start,
+        end: text.length + issue.end,
+      })
     }
-    if (row.oneClock)
-      warnings.push(state.code + ' ' + row.priority + ' is unconditional. Later branches cannot run.')
-    lines.push(branch(unit, 3, i ? 'else if' : 'if', condition(row, '', warnings, state), assign))
+    text += term
+    if (wrap) text += ')'
   }
-  lines.push(branch(unit, 3, 'else', '', hold))
-  return lines.join('\n')
+  if (scope) text += text ? ' && (' + scope + ')' : scope
+  return { text: text || "1'b1", issues }
+}
+
+const stateTarget = (id) => ({ kind: 'state', id })
+const edgeTarget = (row) => ({ kind: 'edge', id: row.edge.id, boxId: row.box?.id })
+
+// Record the source object as each line is emitted. No name or condition
+// matching is needed when the user changes indentation or removes blocks.
+function emitter(unit, beginEnd, names) {
+  const lines = []
+  const diagnostics = []
+  const sections = [0]
+  function write(text, target, role) {
+    const line = { number: lines.length + 1, text, target, role }
+    lines.push(line)
+    return line
+  }
+  function report(issue, line, target = line?.target) {
+    const diagnostic = {
+      severity: 'warning',
+      ...issue,
+      line: line?.number,
+      target,
+      index: diagnostics.length,
+    }
+    diagnostics.push(diagnostic)
+    if (line) (line.issues ??= []).push(diagnostic)
+  }
+  function startPart(title) {
+    write('')
+    sections.push(lines.length)
+    for (const text of header(title).split('\n')) write(text)
+  }
+  function assign(depth, lhs, dest, target) {
+    const prefix = unit.repeat(depth) + lhs
+    const name = names.get(dest)
+    const line = write(prefix + name + ';', target, 'assignment')
+    line.reference = { id: dest, start: prefix.length, end: prefix.length + name.length }
+  }
+  function branch(depth, keyword, expr, lhs, dest, target) {
+    const indent = unit.repeat(depth)
+    const prefix = indent + keyword + (expr ? ' (' : '')
+    const line = write(prefix + (expr ? expr.text + ')' : '') + (beginEnd ? ' begin' : ''), target, 'branch')
+    for (const issue of expr?.issues ?? []) {
+      report({ ...issue, start: prefix.length + issue.start, end: prefix.length + issue.end }, line)
+    }
+    if (dest) assign(depth + 1, lhs, dest, target)
+    else write(indent + unit + lhs + ';', target)
+    if (beginEnd) write(indent + 'end', target)
+    return line
+  }
+  function result() {
+    const parts = sections.map((start, i) =>
+      lines
+        .slice(start, sections[i + 1] === undefined ? lines.length : sections[i + 1] - 1)
+        .map((line) => line.text)
+        .join('\n'),
+    )
+    return {
+      code: parts.join('\n\n') + '\n',
+      parts,
+      sections,
+      lines,
+      diagnostics,
+      warnings: diagnostics.map((item) => item.message),
+      error: '',
+    }
+  }
+  return { write, report, startPart, assign, branch, result }
+}
+
+function stateLogic(out, { state, outgoing }, next) {
+  const lhs = next + ' = '
+  const hold = stateTarget(state.id)
+  if (!outgoing.length) return out.assign(3, lhs, state.id, hold)
+  for (const [i, row] of outgoing.entries()) {
+    const target = edgeTarget(row)
+    if (row.oneClock && i === outgoing.length - 1) {
+      if (i) out.branch(3, 'else', null, lhs, row.edge.to, target)
+      else out.assign(3, lhs, row.edge.to, target)
+      return
+    }
+    const label = state.code + ' ' + row.priority
+    const expr = condition(row, '', label)
+    const line = out.branch(3, i ? 'else if' : 'if', expr, lhs, row.edge.to, target)
+    if (row.oneClock) out.report({ message: label + ' is unconditional. Later branches cannot run.' }, line)
+  }
+  out.branch(3, 'else', null, lhs, state.id, hold)
 }
 
 export function generateFsmCode(doc, options = {}) {
-  const warnings = []
-  const invalid = (error) => ({ code: '', parts: [], warnings: [], error })
+  const invalid = (error, errorField) => ({
+    code: '',
+    parts: [],
+    sections: [],
+    lines: [],
+    diagnostics: [],
+    warnings: [],
+    error,
+    errorField,
+  })
   if (!doc.states.length) return invalid('Add a state to generate FSM code.')
   const unit = ' '.repeat(normalizeIndentSize(options.indentSize))
-  const names = symbols(doc.states, warnings)
+  const names = symbols(doc.states)
   const used = new Set(names.values())
   const inputs = {}
   for (const [key, fallback] of Object.entries(fsmDefaults)) {
     const value = options[key]?.trim() || fallback
-    if (!identifier(value)) return invalid('Use a valid, non-reserved Verilog identifier for ' + key + '.')
-    if (used.has(value)) return invalid('“' + value + '” is already in use. Choose a different name.')
+    if (!identifier(value))
+      return invalid('Use a valid, non-reserved Verilog identifier for ' + key + '.', key)
+    if (used.has(value)) return invalid('“' + value + '” is already in use. Choose a different name.', key)
     used.add(value)
     inputs[key] = value
   }
   const { current, next, clock, reset } = inputs
   const { globals, sections } = transitionRows(doc)
-  const initial = names.get(doc.initial) ?? names.get(doc.states[0].id)
+  const initial = names.has(doc.initial) ? doc.initial : doc.states[0].id
   const bits = Math.max(1, Math.ceil(Math.log2(names.size)))
   const width = Array.from(names.values()).reduce((n, name) => Math.max(n, name.length), 7)
-  const encoding = Array.from(
-    names.values(),
-    (name, index) =>
-      'parameter ' +
-      name.padEnd(Math.max(25, width)) +
-      ' = ' +
-      bits +
-      "'h" +
-      index.toString(16).toUpperCase() +
-      ';',
-  )
-  const reg = 'reg  [' + (bits - 1) + ':0]'
-  const declarations = [
-    '// ================ State parameters',
-    ...encoding,
-    '',
-    reg.padEnd(28) + current.padEnd(32) + ';',
-    reg.padEnd(28) + next.padEnd(32) + ';',
-  ]
+  const out = emitter(unit, options.beginEnd !== false, names)
+  out.write('// ================ State parameters')
+  for (const [index, state] of doc.states.entries()) {
+    const name = names.get(state.id)
+    const prefix = 'parameter '
+    const line = out.write(
+      prefix +
+        name.padEnd(Math.max(25, width)) +
+        ' = ' +
+        bits +
+        "'h" +
+        index.toString(16).toUpperCase() +
+        ';',
+      stateTarget(state.id),
+      'parameter',
+    )
+    if (name !== state.name.trim()) {
+      out.report(
+        {
+          message: state.code + ' uses ' + name + ' as its unique Verilog identifier.',
+          start: prefix.length,
+          end: prefix.length + name.length,
+        },
+        line,
+      )
+    }
+  }
+  const reg = 'reg [' + (bits - 1) + ':0] '
+  out.write('')
+  out.write(reg + current + ';')
+  out.write(reg + next + ';')
 
+  out.startPart('FSM Part 1 - State register and global conditions')
+  out.write('always @(posedge ' + clock + ' or negedge ' + reset + ') begin')
   const resetTest = reset + " == 1'b0"
-  const sequential = [
-    header('FSM Part 1 - State register and global conditions'),
-    'always @(posedge ' + clock + ' or negedge ' + reset + ') begin',
-    branch(unit, 1, 'if', resetTest, current + ' <= ' + initial),
-  ]
+  const lhs = current + ' <= '
+  const first = globals[0]
+  const resetRow =
+    first?.edge?.to === initial &&
+    scopeExpression(doc, first, names, current) === '' &&
+    condition(first, '', first.priority).text === resetTest
+      ? first
+      : null
+  out.branch(
+    1,
+    'if',
+    { text: resetTest },
+    lhs,
+    initial,
+    resetRow ? edgeTarget(resetRow) : stateTarget(initial),
+  )
   for (const row of globals) {
+    if (row === resetRow) continue
     if (!row.edge) {
-      warnings.push('A global condition has no destination and was omitted.')
+      out.report({ message: 'A global condition has no destination and was omitted.' }, null, {
+        kind: 'text',
+        id: row.box.id,
+      })
       continue
     }
     const scope = scopeExpression(doc, row, names, current)
+    const target = edgeTarget(row)
     if (scope === null) {
-      warnings.push(row.priority + ' has no source states and was omitted.')
+      out.report({ message: row.priority + ' has no source states and was omitted.' }, null, target)
       continue
     }
-    const test = condition(row, scope, warnings)
-    const target = names.get(row.edge.to)
-    // A diagram may already express the asynchronous reset as G1.
-    if (row.priority === 'G1' && test === resetTest && target === initial) continue
+    const expr = condition(row, scope, row.priority)
+    const line = out.branch(1, 'else if', expr, lhs, row.edge.to, target)
     if (row.oneClock && !scope)
-      warnings.push(row.priority + ' is unconditional and overrides all lower priorities.')
-    sequential.push(branch(unit, 1, 'else if', test, current + ' <= ' + target))
+      out.report({ message: row.priority + ' is unconditional and overrides all lower priorities.' }, line)
   }
-  sequential.push(branch(unit, 1, 'else', '', current + ' <= ' + next), 'end')
-
-  const combinational = [
-    header('FSM Part 2 - Next-state logic'),
-    'always @(*) begin',
-    unit + 'case (' + current + ')',
-  ]
+  out.branch(1, 'else', null, lhs + next)
+  out.write('end')
+  out.startPart('FSM Part 2 - Next-state logic')
+  out.write('always @(*) begin')
+  out.write(unit + 'case (' + current + ')')
   for (const section of sections) {
-    combinational.push(
-      unit.repeat(2) + names.get(section.state.id).padEnd(width) + ': begin',
-      stateLogic(section, names, next, warnings, unit),
-      unit.repeat(2) + 'end',
-    )
+    const target = stateTarget(section.state.id)
+    out.write(unit.repeat(2) + names.get(target.id).padEnd(width) + ': begin', target, 'case')
+    stateLogic(out, section, next)
+    out.write(unit.repeat(2) + 'end', target)
   }
-  combinational.push(
-    unit.repeat(2) + 'default'.padEnd(width) + ': begin',
-    unit.repeat(3) + next + ' = ' + initial + ';',
-    unit.repeat(2) + 'end',
-    unit + 'endcase',
-    'end',
-  )
-  const outputs = [header('FSM Part 3 - Output logic (reserved)')]
-  const parts = [declarations, sequential, combinational, outputs].map((lines) => lines.join('\n'))
-  return { code: parts.join('\n\n') + '\n', parts, warnings, error: '' }
+  out.write(unit.repeat(2) + 'default'.padEnd(width) + ': begin', stateTarget(initial))
+  out.assign(3, next + ' = ', initial, stateTarget(initial))
+  out.write(unit.repeat(2) + 'end', stateTarget(initial))
+  out.write(unit + 'endcase')
+  out.write('end')
+  out.startPart('FSM Part 3 - Output logic (reserved)')
+  return out.result()
 }

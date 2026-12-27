@@ -24,7 +24,7 @@ test('generate a reset, explicit hold, initial-state recovery and a reserved out
   const [decl, seq, comb, outputs] = parts
   assert.equal(code, parts.join('\n\n') + '\n')
   assert.match(decl, /parameter DONE + = 2'h2;/)
-  assert.match(decl, /reg +\[1:0\] +cur_state +;/)
+  assert.ok(decl.endsWith('reg [1:0] cur_state;\nreg [1:0] nxt_state;'))
   for (const [i, part] of [seq, comb, outputs].entries()) {
     const [top, title, bottom] = part.split('\n')
     assert.equal(top, bottom)
@@ -45,7 +45,13 @@ test('an equivalent G1 reset appears once, with custom identifiers used througho
   const doc = project()
   doc.texts = [{ id: 'g', text: "rst_n == 1'b0", sourceIds: ['s2', 's0', 's1'] }]
   doc.transitions = [edge('g', 's0')]
-  const { code } = generateFsmCode(doc, { current: ' q ', next: 'd', clock: 'clk', reset: 'rst_n' })
+  const { code, lines } = generateFsmCode(doc, { current: ' q ', next: 'd', clock: 'clk', reset: 'rst_n' })
+  const reset = lines.find((line) => line.text.includes("rst_n == 1'b0"))
+  assert.deepEqual(reset.target, { kind: 'edge', id: 'g-s0', boxId: 'g' })
+  const assignment = lines[reset.number]
+  assert.deepEqual(assignment.target, reset.target)
+  assert.equal(assignment.reference.id, 's0')
+  assert.equal(assignment.text.slice(assignment.reference.start, assignment.reference.end), 'IDLE')
   assert.equal(code.match(/rst_n == 1'b0/g)?.length, 1)
   assert.match(code, /posedge clk or negedge rst_n/)
   assert.match(code, /q <= d;/)
@@ -240,4 +246,131 @@ test('multiline reset is recognized and blank transitions still mean One Clock',
   const { code } = generateFsmCode(doc)
   assert.equal(code.match(/i_rstn_sync == 1'b0/g)?.length, 1)
   assert.match(code, /IDLE *: begin\n +nxt_state = WORK;/)
+})
+
+test('compact branches retain assignment indentation and always and case blocks', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: 'fault' }]
+  doc.transitions = [
+    edge('g', 's0'),
+    edge('s0', 's1', 'go'),
+    edge('s0', 's2', 'skip'),
+    edge('s1', 's0', 'cancel'),
+    edge('s1', 's2'),
+  ]
+  const {
+    parts: [, seq, comb],
+    lines,
+    code,
+  } = generateFsmCode(doc, { beginEnd: false, indentSize: 3 })
+  assert.equal(lines.map((line) => line.text).join('\n') + '\n', code)
+  assert.equal(
+    seq.slice(seq.indexOf('always')),
+    `always @(posedge i_clk_int or negedge i_rstn_sync) begin
+   if (i_rstn_sync == 1'b0)
+      cur_state <= IDLE;
+   else if (fault)
+      cur_state <= IDLE;
+   else
+      cur_state <= nxt_state;
+end`,
+  )
+  assert.ok(
+    comb.includes(`always @(*) begin
+   case (cur_state)
+      IDLE   : begin
+         if (go)
+            nxt_state = WORK;
+         else if (skip)
+            nxt_state = DONE;
+         else
+            nxt_state = IDLE;
+      end
+      WORK   : begin
+         if (cancel)
+            nxt_state = IDLE;
+         else
+            nxt_state = DONE;
+      end`),
+  )
+  assert.ok(comb.endsWith('      end\n   endcase\nend'))
+})
+
+test('diagnostic ranges select the right token inside scoped global terms and local else-if branches', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: "  urgent &&\n  mode = 1'b1 ", sourceIds: ['s2'] }]
+  doc.transitions = [
+    edge('g', 's0', "tag ==\n 4'b10x2"),
+    edge('s0', 's1', 'ok'),
+    edge('s0', 's2', 'busy ||\n   done &&'),
+  ]
+  for (const options of [{}, { beginEnd: false, indentSize: 8 }]) {
+    const { diagnostics, lines, code } = generateFsmCode(doc, options)
+    const expected = [
+      ['G1', 'g-s0', 'g', 'warning', 'mode ', '='],
+      ['G1', 'g-s0', 'g', 'error', "4'b10x", '2'],
+      ['S10 P2', 's0-s2', undefined, 'error', 'done ', '&&'],
+    ]
+    assert.equal(diagnostics.length, expected.length)
+    assert.equal(diagnostics[0].line, diagnostics[1].line)
+    for (const [index, issue] of diagnostics.entries()) {
+      const [label, id, boxId, severity, prefix, token] = expected[index]
+      const line = lines[issue.line - 1]
+      assert.equal(line.number, issue.line)
+      assert.equal(line.text, code.split('\n')[issue.line - 1])
+      assert.equal(line.role, 'branch')
+      assert.equal(issue.index, index)
+      assert.ok(line.issues.includes(issue))
+      assert.equal(issue.target.kind, 'edge')
+      assert.equal(issue.target.id, id)
+      assert.equal(issue.target.boxId, boxId)
+      assert.ok(issue.message.startsWith(label + ' '))
+      assert.equal(issue.severity, severity)
+      assert.equal(issue.start, line.text.indexOf(prefix) + prefix.length)
+      assert.equal(line.text.slice(issue.start, issue.end), token)
+    }
+  }
+})
+
+test('identical condition strings map to distinct graph edges and destination references', () => {
+  const doc = project()
+  doc.transitions = [edge('s0', 's1', 'a = b'), edge('s1', 's2', 'a = b')]
+  const { diagnostics, lines } = generateFsmCode(doc)
+  const branches = lines.filter((line) => line.text.includes('if (a = b)'))
+  assert.equal(branches.length, 2)
+  assert.equal(branches[0].text, branches[1].text)
+  for (const [i, branch] of branches.entries()) {
+    const assignment = lines[branch.number]
+    const transition = doc.transitions[i]
+    assert.equal(branch.target.id, transition.id)
+    assert.equal(assignment.target.id, transition.id)
+    assert.equal(diagnostics[i].target.id, transition.id)
+    assert.equal(diagnostics[i].line, branch.number)
+    const { id, start, end } = assignment.reference
+    assert.equal(id, transition.to)
+    assert.equal(assignment.text.slice(start, end), doc.states[i + 1].name)
+  }
+})
+
+test('omitted globals provide graph targets even though no preview line exists', () => {
+  const doc = project()
+  doc.texts = [
+    { id: 'disabled', text: 'no_source', sourceIds: [] },
+    { id: 'unconnected', text: 'no_destination' },
+  ]
+  doc.transitions = [edge('disabled', 's0')]
+  const { code, diagnostics } = generateFsmCode(doc)
+  assert.doesNotMatch(code, /no_source|no_destination/)
+  assert.deepEqual(
+    diagnostics.map((issue) => issue.target),
+    [
+      { kind: 'edge', id: 'disabled-s0', boxId: 'disabled' },
+      { kind: 'text', id: 'unconnected' },
+    ],
+  )
+  for (const issue of diagnostics) {
+    assert.equal(issue.line, undefined)
+    assert.equal(issue.severity, 'warning')
+    assert.match(issue.message, /omitted/)
+  }
 })
