@@ -9,6 +9,9 @@ export const fsmDefaults = {
   reset: 'i_rstn_sync',
 }
 
+export const indentSizes = [1, 2, 3, 4, 5, 6, 7, 8]
+export const normalizeIndentSize = (value) => (indentSizes.includes(value) ? value : 2)
+
 const identifier = (name) => /^[A-Za-z_][A-Za-z0-9_$]*$/.test(name) && !isVerilogKeyword(name)
 const separator = '// ' + '='.repeat(76)
 const header = (text) => [separator, '// ' + text, separator].join('\n')
@@ -57,7 +60,7 @@ function scopeExpression(doc, row, names, current) {
       : runs.map((run) => '(' + run + ')').join(' || ')
 }
 
-function condition(row, scope, warnings, state) {
+function condition(row, scope, warnings, unit, state) {
   const expressions = [row.box?.text, row.edge.label].filter((v) => v?.trim())
   // Never reinterpret the author's expression, including multiline HDL.
   // End a trailing line comment before appending generated punctuation.
@@ -68,38 +71,42 @@ function condition(row, scope, warnings, state) {
           row.priority +
           ' contains a single "=". Check the condition before synthesis.',
       )
-    return /\/\/[^\n]*$/.test(value) ? value + '\n' : value
+    // Expand pasted indentation only. Tabs inside HDL literals are data.
+    const text = value.replace(/^[ \t]+/gm, (padding) => padding.replaceAll('\t', unit))
+    return /\/\/[^\n]*$/.test(text) ? text + '\n' : text
   })
   if (scope) terms.push(scope)
   if (!terms.length) return "1'b1"
   return terms.length === 1 ? terms[0] : terms.map((term) => '(' + term + ')').join(' && ')
 }
 
-function branch(indent, keyword, expr, assignment) {
+function branch(unit, depth, keyword, expr, assignment) {
+  const indent = unit.repeat(depth)
   return [
     indent + keyword + (expr ? ' (' + expr + ')' : '') + ' begin',
-    indent + '    ' + assignment + ';',
+    indent + unit + assignment + ';',
     indent + 'end',
   ].join('\n')
 }
 
-function stateLogic(section, names, next, warnings) {
+function stateLogic(section, names, next, warnings, unit) {
+  const indent = unit.repeat(3)
   const { state, outgoing } = section
   const hold = next + ' = ' + names.get(state.id)
-  if (!outgoing.length) return '            ' + hold + ';'
+  if (!outgoing.length) return indent + hold + ';'
   const lines = []
   for (const [i, row] of outgoing.entries()) {
     const assign = next + ' = ' + names.get(row.edge.to)
     if (row.oneClock && i === outgoing.length - 1) {
       // One Clock is unconditional. It is a direct assignment or the final else.
-      lines.push(i ? branch('            ', 'else', '', assign) : '            ' + assign + ';')
+      lines.push(i ? branch(unit, 3, 'else', '', assign) : indent + assign + ';')
       return lines.join('\n')
     }
     if (row.oneClock)
       warnings.push(state.code + ' ' + row.priority + ' is unconditional. Later branches cannot run.')
-    lines.push(branch('            ', i ? 'else if' : 'if', condition(row, '', warnings, state), assign))
+    lines.push(branch(unit, 3, i ? 'else if' : 'if', condition(row, '', warnings, unit, state), assign))
   }
-  lines.push(branch('            ', 'else', '', hold))
+  lines.push(branch(unit, 3, 'else', '', hold))
   return lines.join('\n')
 }
 
@@ -107,6 +114,7 @@ export function generateFsmCode(doc, options = {}) {
   const warnings = []
   const invalid = (error) => ({ code: '', parts: [], warnings: [], error })
   if (!doc.states.length) return invalid('Add a state to generate FSM code.')
+  const unit = ' '.repeat(normalizeIndentSize(options.indentSize))
   const names = symbols(doc.states, warnings)
   const used = new Set(names.values())
   const inputs = {}
@@ -146,7 +154,7 @@ export function generateFsmCode(doc, options = {}) {
   const sequential = [
     header('FSM Part 1 - State register and global conditions'),
     'always @(posedge ' + clock + ' or negedge ' + reset + ') begin',
-    branch('    ', 'if', resetTest, current + ' <= ' + initial),
+    branch(unit, 1, 'if', resetTest, current + ' <= ' + initial),
   ]
   for (const row of globals) {
     if (!row.edge) {
@@ -158,33 +166,33 @@ export function generateFsmCode(doc, options = {}) {
       warnings.push(row.priority + ' has no source states and was omitted.')
       continue
     }
-    const test = condition(row, scope, warnings)
+    const test = condition(row, scope, warnings, unit)
     const target = names.get(row.edge.to)
     // A diagram may already express the asynchronous reset as G1.
     if (row.priority === 'G1' && test === resetTest && target === initial) continue
     if (row.oneClock && !scope)
       warnings.push(row.priority + ' is unconditional and overrides all lower priorities.')
-    sequential.push(branch('    ', 'else if', test, current + ' <= ' + target))
+    sequential.push(branch(unit, 1, 'else if', test, current + ' <= ' + target))
   }
-  sequential.push(branch('    ', 'else', '', current + ' <= ' + next), 'end')
+  sequential.push(branch(unit, 1, 'else', '', current + ' <= ' + next), 'end')
 
   const combinational = [
     header('FSM Part 2 - Next-state logic'),
     'always @(*) begin',
-    '    case (' + current + ')',
+    unit + 'case (' + current + ')',
   ]
   for (const section of sections) {
     combinational.push(
-      '        ' + names.get(section.state.id).padEnd(width) + ': begin',
-      stateLogic(section, names, next, warnings),
-      '        end',
+      unit.repeat(2) + names.get(section.state.id).padEnd(width) + ': begin',
+      stateLogic(section, names, next, warnings, unit),
+      unit.repeat(2) + 'end',
     )
   }
   combinational.push(
-    '        ' + 'default'.padEnd(width) + ': begin',
-    '            ' + next + ' = ' + initial + ';',
-    '        end',
-    '    endcase',
+    unit.repeat(2) + 'default'.padEnd(width) + ': begin',
+    unit.repeat(3) + next + ' = ' + initial + ';',
+    unit.repeat(2) + 'end',
+    unit + 'endcase',
     'end',
   )
   const outputs = [header('FSM Part 3 - Output logic (reserved)')]

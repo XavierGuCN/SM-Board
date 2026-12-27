@@ -1,12 +1,22 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, CodeXml, Copy, Download, FileCode2, TriangleAlert, X } from 'lucide-react'
 import { download, fileName } from './files.js'
-import { fsmDefaults, generateFsmCode } from './fsmCode.js'
+import { fsmDefaults, generateFsmCode, indentSizes, normalizeIndentSize } from './fsmCode.js'
 import { highlightVerilog } from './verilogHighlight.js'
 import './fsm-code.css'
 
 const fields = { current: 'Current state', next: 'Next state', clock: 'Clock', reset: 'Reset (active low)' }
 const links = ['Parameters', 'Part 1', 'Part 2', 'Part 3']
+
+const indentKey = 'stateflow.fsm.indentSize'
+
+function initialOptions() {
+  let size
+  try {
+    size = Number(localStorage.getItem(indentKey))
+  } catch {}
+  return { ...fsmDefaults, indentSize: normalizeIndentSize(size) }
+}
 
 function selectCode(node) {
   const range = document.createRange()
@@ -48,7 +58,7 @@ export default function FsmCodeDialog({ doc, close }) {
   const dialog = useRef()
   const source = useRef()
   const timer = useRef()
-  const [options, setOptions] = useState(fsmDefaults)
+  const [options, setOptions] = useState(initialOptions)
   const [feedback, setFeedback] = useState('')
   const { code, parts, error, warnings } = useMemo(() => generateFsmCode(doc, options), [doc, options])
   const filename = fileName(doc.name + '_fsm.sv')
@@ -59,12 +69,21 @@ export default function FsmCodeDialog({ doc, close }) {
   }, [])
   useEffect(() => () => clearTimeout(timer.current), [])
 
+  function changeIndent(e) {
+    const indentSize = Number(e.target.value)
+    setFeedback('')
+    setOptions({ ...options, indentSize })
+    try {
+      localStorage.setItem(indentKey, String(indentSize))
+    } catch {}
+  }
+
   function jump(index) {
     if (!source.current) return
     const line = parts.slice(0, index).reduce((n, text) => n + text.split('\n').length + 1, 1)
     const target = source.current.querySelector('[data-line="' + line + '"]')
     const viewport = source.current.parentElement
-    viewport.scrollTop = target.offsetTop - 12
+    viewport.scrollTop = target.offsetTop - 6
     viewport.scrollLeft = 0
   }
   async function copy() {
@@ -135,6 +154,16 @@ export default function FsmCodeDialog({ doc, close }) {
                 </button>
               ))}
             </nav>
+            <label className="fsm-indent">
+              <span>Indent</span>
+              <select aria-label="Indentation" value={options.indentSize} onChange={changeIndent}>
+                {indentSizes.map((size) => (
+                  <option key={size} value={size}>
+                    {size} {size === 1 ? 'space' : 'spaces'}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           {error ? (
             <p role="alert" className="fsm-error">
@@ -144,6 +173,7 @@ export default function FsmCodeDialog({ doc, close }) {
             <pre
               tabIndex={0}
               aria-label="Verilog code preview"
+              style={{ tabSize: options.indentSize }}
               onKeyDown={(e) => {
                 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
                   e.preventDefault()

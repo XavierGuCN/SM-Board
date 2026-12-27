@@ -30,7 +30,7 @@
   margin: 0;
 }
 .fsm-dialog h2,
-.fsm-file,
+.fsm-indent,
 .fsm-file nav,
 .fsm-dialog footer,
 .fsm-warnings summary {
@@ -56,24 +56,83 @@
   font: 13px var(--code);
   height: 35px;
 }
+/* GitHub Light */
 .fsm-editor {
-  background: #333;
-  color: #fff;
-  color-scheme: dark;
+  --sv-bg: #fff;
+  --sv-fg: #1f2328;
+  --sv-bar: #f6f8fa;
+  --sv-border: #d1d9e0;
+  --sv-gutter: #e6e9ed;
+  --sv-muted: #59636e;
+  --sv-selection: #b6d7ff;
+  --sv-scrollbar: #afb8c1;
+  --sv-comment: #59636e;
+  --sv-keyword: #cf222e;
+  --sv-type: #cf222e;
+  --sv-constant: #0550ae;
+  --sv-number: #0550ae;
+  --sv-string: #0a3069;
+  --sv-preproc: #8250df;
+  --sv-error: #b62324;
+  background: var(--sv-bg);
+  color: var(--sv-fg);
   overflow: hidden;
   border-radius: 9px;
-  border: 1px solid #292929;
+  border: 1px solid var(--sv-border);
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 160px;
 }
+/* Vim Desert */
+:root[data-theme='dark'] .fsm-editor {
+  --sv-bg: #333;
+  --sv-fg: #fff;
+  --sv-bar: #292929;
+  --sv-border: #424242;
+  --sv-gutter: #494949;
+  --sv-muted: #aaa;
+  --sv-selection: #626262;
+  --sv-scrollbar: #666;
+  --sv-comment: #87ceeb;
+  --sv-keyword: #f0e68c;
+  --sv-type: #bdb76b;
+  --sv-constant: #98fb98;
+  --sv-number: #ffa0a0;
+  --sv-string: #ffa0a0;
+  --sv-preproc: #ef8282;
+  --sv-error: #ffb6a4;
+}
 .fsm-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
   padding: 8px 12px 8px 16px;
-  background: #292929;
-  border-bottom: 1px solid #424242;
-  color: #e5e5e5;
-  font: 12px var(--code);
+  background: var(--sv-bar);
+  border-bottom: 1px solid var(--sv-border);
+  color: var(--ink);
+  font-size: 12px;
+}
+.fsm-file .truncate {
+  font-family: var(--code);
+}
+.fsm-indent {
+  gap: 6px;
+  color: var(--soft);
+}
+.fsm-indent select {
+  cursor: pointer;
+  padding: 3px 5px;
+  height: 27px;
+  color: var(--ink);
+  background: var(--sv-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.fsm-indent select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 .fsm-file nav {
   margin-left: auto;
@@ -85,12 +144,12 @@
   font:
     12px Inter,
     sans-serif;
-  color: #ccc;
+  color: var(--soft);
   white-space: nowrap;
 }
 .fsm-file nav button:hover:enabled {
-  background: #444;
-  color: white;
+  background: var(--hover);
+  color: var(--ink);
 }
 .fsm-editor pre {
   margin: 0;
@@ -99,10 +158,9 @@
   overflow: auto;
   padding: 12px 18px 14px 0;
   font: 13px/1.6 var(--code);
-  tab-size: 4;
   user-select: text;
   white-space: pre;
-  scrollbar-color: #666 #333;
+  scrollbar-color: var(--sv-scrollbar) var(--sv-bg);
   outline-offset: -2px;
   outline-color: #999;
 }
@@ -115,40 +173,42 @@
   width: 5ch;
   margin-right: 2ch;
   padding-right: 1.4ch;
-  border-right: 1px solid #494949;
+  border-right: 1px solid var(--sv-gutter);
   text-align: right;
-  color: #aaa;
+  color: var(--sv-muted);
   font-size: 12px;
   user-select: none;
 }
 .fsm-line::selection,
 .fsm-line span::selection {
-  background: #626262;
+  background: var(--sv-selection);
 }
 .fsm-editor .sv-comment {
-  color: #87ceeb;
+  color: var(--sv-comment);
 }
 .fsm-editor .sv-type {
-  color: #bdb76b;
+  color: var(--sv-type);
 }
-.fsm-editor .sv-number,
+.fsm-editor .sv-number {
+  color: var(--sv-number);
+}
 .fsm-editor .sv-string {
-  color: #ffa0a0;
+  color: var(--sv-string);
 }
 .fsm-editor .sv-preproc {
-  color: #ef8282;
+  color: var(--sv-preproc);
 }
 .fsm-editor .sv-statement,
 .fsm-editor .sv-operator {
-  color: #f0e68c;
+  color: var(--sv-keyword);
 }
 .fsm-editor .sv-constant {
-  color: #98fb98;
+  color: var(--sv-constant);
 }
 .fsm-error {
   margin: auto;
   padding: 20px;
-  color: #ffb6a4;
+  color: var(--sv-error);
 }
 .fsm-warnings {
   font-size: 12px;
@@ -192,14 +252,12 @@
     gap: 8px 12px;
   }
   .fsm-file {
-    flex-wrap: wrap;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     padding: 8px 10px;
     gap: 6px;
   }
-  .fsm-file .truncate {
-    max-width: calc(100% - 25px);
-  }
   .fsm-file nav {
+    grid-area: 2 / 1 / 3 / -1;
     margin: 0;
     width: 100%;
     justify-content: space-between;
@@ -226,5 +284,10 @@
     font-size: 11px;
     padding-right: 0.8ch;
     margin-right: 1.2ch;
+  }
+}
+@media (max-width: 430px) {
+  .fsm-indent span {
+    display: none;
   }
 }

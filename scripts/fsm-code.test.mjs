@@ -145,3 +145,69 @@ test('renamed and duplicate state symbols stay unique in declarations and assign
   )
   assert.match(code, /STATE_0 *: begin\s+nxt_state = A_B_2;/)
 })
+
+test('use two spaces by default and fall back to two for unsupported indent sizes', () => {
+  const doc = project()
+  const { code } = generateFsmCode(doc)
+  assert.match(code, /^  case \(cur_state\)$/m)
+  for (const indentSize of [2, 0, -1, 9, 1.5, NaN, Infinity, null, 'invalid']) {
+    assert.equal(generateFsmCode(doc, { indentSize }).code, code)
+  }
+})
+
+test('one to eight spaces per level for G and P branches, One Clock, hold and default', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: 'fault' }]
+  doc.transitions = [edge('g', 's0'), edge('s0', 's1', 'go'), edge('s0', 's2', 'skip'), edge('s1', 's2')]
+  const declarations = generateFsmCode(doc).parts[0]
+  const indents = (part) =>
+    part
+      .split('\n')
+      .filter((line) => !line.startsWith('//'))
+      .map((line) => line.length - line.trimStart().length)
+  for (let indentSize = 1; indentSize <= 8; indentSize++) {
+    const {
+      code,
+      parts: [decl, seq, comb],
+    } = generateFsmCode(doc, { indentSize })
+    const widths = (levels) => levels.map((level) => level * indentSize)
+    assert.doesNotMatch(code, /\t/)
+    assert.equal(decl, declarations)
+    const registerBranch = [1, 2, 1]
+    const localBranch = [3, 4, 3]
+    const singleAssignment = [2, 3, 2]
+    assert.deepEqual(indents(seq), widths([0, ...registerBranch, ...registerBranch, ...registerBranch, 0]))
+    assert.deepEqual(
+      indents(comb),
+      widths([
+        0,
+        1,
+        2,
+        ...localBranch,
+        ...localBranch,
+        ...localBranch,
+        2,
+        ...singleAssignment, // One Clock
+        ...singleAssignment, // Hold
+        ...singleAssignment, // Default
+        1,
+        0,
+      ]),
+    )
+  }
+})
+
+test('expand leading tabs in multiline conditions without changing manual spaces or the project', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: 'error ||\n\turgent' }]
+  doc.transitions = [edge('g', 's0'), edge('s0', 's1', "  go &&\n\t\t(count  <  4'd7) &&\n   ready")]
+  const snapshot = structuredClone(doc)
+  for (const indentSize of [1, 2, 4, 8]) {
+    const { code } = generateFsmCode(doc, { indentSize })
+    const spaces = ' '.repeat(indentSize)
+    assert.doesNotMatch(code, /\t/)
+    assert.ok(code.includes('else if (error ||\n' + spaces + 'urgent) begin'))
+    assert.ok(code.includes('if (  go &&\n' + spaces.repeat(2) + "(count  <  4'd7) &&\n   ready) begin"))
+  }
+  assert.deepEqual(doc, snapshot)
+})
