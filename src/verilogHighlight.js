@@ -69,7 +69,8 @@ export function highlightVerilog(code) {
         blockComment = end < 0
         emit('comment', line.slice(i, blockComment ? line.length : end + 2))
       } else if (!continuedString && line.startsWith('//', i)) {
-        emit('comment', line.slice(i))
+        tokens.push({ kind: 'comment', text: line.slice(i), lineComment: true })
+        break
       } else if (continuedString || line[i] === '"') {
         let end = continuedString ? i : i + 1
         continuedString = false

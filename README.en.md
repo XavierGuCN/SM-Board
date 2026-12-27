@@ -4,7 +4,7 @@
 
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
-- **FSM code**  Choose `Export → Generate FSM code` to preview the state register with global priorities and the combinational next-state logic. Conditions appear verbatim. A blank condition means an unconditional transition. Rename signals, copy the code or download the `.sv` file. Part 3 reserves space for output logic.
+- **FSM code**  Choose `Export → Generate FSM code` to preview the state register with global priorities and the combinational next-state logic. Each condition occupies one line in the code, even when it spans several lines on the canvas. A blank condition means an unconditional transition. Rename signals, copy the code or download the `.sv` file. Part 3 reserves space for output logic.
 - **Project sharing**  Choose `Share → Create link` to share a read-only snapshot. Anyone with the link can see hidden signals and notes and use `Edit a copy` to work independently. Changes stay local until you update the link.
 - **Shared transitions**  Select the source states, press `G` to place a condition, then choose a destination. The box fits the longest line. Press Enter to break the expression across lines. Check `From all following states` to keep the sources in sync with the states after the target.
 - **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to add a source. Shift-drag a dot onto a state to anchor it in place, or onto an alignment guide to anchor it at the snapped position. Double-click to reset.

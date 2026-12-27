@@ -1,6 +1,6 @@
 import { sourceSet } from './conditionSources.js'
 import { transitionRows } from './transitionRows.js'
-import { isVerilogKeyword } from './verilogHighlight.js'
+import { highlightVerilog, isVerilogKeyword } from './verilogHighlight.js'
 
 export const fsmDefaults = {
   current: 'cur_state',
@@ -60,10 +60,43 @@ function scopeExpression(doc, row, names, current) {
       : runs.map((run) => '(' + run + ')').join(' || ')
 }
 
-function condition(row, scope, warnings, unit, state) {
+// Layout breaks belong to the diagram. Retain a token separator at each
+// break, but leave spacing within an expression (including strings) alone.
+function singleLineCondition(value) {
+  let source = value.replace(/\r\n?|[\u2028\u2029]/g, '\n')
+  let terminator = ''
+  if (source.includes('//') || source.includes('\\')) {
+    // A real // would swallow the rest of the expression and the closing
+    // parenthesis. The lexer distinguishes it from // in strings or comments.
+    const lines = highlightVerilog(source.trimEnd())
+    const last = lines.at(-1).at(-1)
+    // A Verilog escaped identifier ends at whitespace, not at ")".
+    if (last?.kind === 'plain' && /\\\S+$/.test(last.text)) terminator = ' '
+    source = lines
+      .map((tokens, i) => {
+        const line = tokens
+          .map(({ text, lineComment }) =>
+            lineComment ? '/* ' + text.slice(2).trim().replaceAll('*/', '* /') + ' */' : text,
+          )
+          .join('')
+        // A backslash-newline inside a string continues the same literal.
+        if (i < lines.length - 1 && tokens.at(-1)?.kind === 'string' && line.endsWith('\\'))
+          return line.slice(0, -1)
+        return line + '\n'
+      })
+      .join('')
+  }
+  return (
+    source
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join(' ') + terminator
+  )
+}
+
+function condition(row, scope, warnings, state) {
   const expressions = [row.box?.text, row.edge.label].filter((v) => v?.trim())
-  // Never reinterpret the author's expression, including multiline HDL.
-  // End a trailing line comment before appending generated punctuation.
   const terms = expressions.map((value) => {
     if (/(^|[^=!<>])=(?!=)/.test(value))
       warnings.push(
@@ -71,9 +104,7 @@ function condition(row, scope, warnings, unit, state) {
           row.priority +
           ' contains a single "=". Check the condition before synthesis.',
       )
-    // Expand pasted indentation only. Tabs inside HDL literals are data.
-    const text = value.replace(/^[ \t]+/gm, (padding) => padding.replaceAll('\t', unit))
-    return /\/\/[^\n]*$/.test(text) ? text + '\n' : text
+    return singleLineCondition(value)
   })
   if (scope) terms.push(scope)
   if (!terms.length) return "1'b1"
@@ -104,7 +135,7 @@ function stateLogic(section, names, next, warnings, unit) {
     }
     if (row.oneClock)
       warnings.push(state.code + ' ' + row.priority + ' is unconditional. Later branches cannot run.')
-    lines.push(branch(unit, 3, i ? 'else if' : 'if', condition(row, '', warnings, unit, state), assign))
+    lines.push(branch(unit, 3, i ? 'else if' : 'if', condition(row, '', warnings, state), assign))
   }
   lines.push(branch(unit, 3, 'else', '', hold))
   return lines.join('\n')
@@ -166,7 +197,7 @@ export function generateFsmCode(doc, options = {}) {
       warnings.push(row.priority + ' has no source states and was omitted.')
       continue
     }
-    const test = condition(row, scope, warnings, unit)
+    const test = condition(row, scope, warnings)
     const target = names.get(row.edge.to)
     // A diagram may already express the asynchronous reset as G1.
     if (row.priority === 'G1' && test === resetTest && target === initial) continue

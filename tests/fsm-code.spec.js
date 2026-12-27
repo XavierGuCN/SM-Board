@@ -56,10 +56,15 @@ test('FSM code preview, clipboard and .sv file agree without editing the project
   expect(await preview.textContent()).toContain('\n    case (cur_state)\n')
 })
 
-test('FSM code preserves multiline text as text in the narrow-screen Export menu', async ({ page }) => {
-  const expression = 'valid &&\n    ready /* <img src=x> */'
+test('FSM code joins multiline conditions only in preview, clipboard and .sv on narrow screens', async ({
+  page,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   const doc = structuredClone(fixture)
-  doc.transitions[0].label = expression
+  doc.transitions[0].label = '  valid  &&  \n \t \n    ready /* <img src=x> */  '
+  doc.transitions[4].label = "\n  retry ||\n\t(count  ==  4'd3) \n"
+  doc.texts[0].text = '  fault ||  \n  timeout  '
+  doc.transitions.at(-1).label = '\tenabled &&\n\n   !masked'
   await page.addInitScript(
     (data) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(data)),
     doc,
@@ -67,18 +72,35 @@ test('FSM code preserves multiline text as text in the narrow-screen Export menu
   await page.setViewportSize({ width: 350, height: 700 })
   await page.goto('/')
   await button(page, 'Export').click()
+  const project = () => page.evaluate(() => JSON.parse(localStorage.getItem('stateflow.editor.project.v1')))
+  const before = await project()
   await page.getByRole('menuitem', { name: /Generate FSM code/ }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('pre')).toBeVisible()
   const indent = dialog.getByRole('combobox', { name: 'Indentation' })
   await expect(indent).toBeInViewport({ ratio: 1 })
   await indent.selectOption('8')
-  expect(await dialog.locator('pre').textContent()).toContain('\n        case (cur_state)\n')
-  expect(await dialog.locator('pre').textContent()).toContain('if (' + expression + ')')
+  const code = await dialog.locator('pre').textContent()
+  expect(code).toContain('\n        case (cur_state)\n')
+  expect(code).toContain('if (valid  && ready /* <img src=x> */) begin')
+  expect(code).toContain("else if (retry || (count  ==  4'd3)) begin")
+  expect(code).toContain('else if ((fault || timeout) && (enabled && !masked)) begin')
   await expect(dialog.locator('img')).toHaveCount(0)
   await expect(button(dialog, 'Download .sv')).toBeInViewport({ ratio: 1 })
+  await button(dialog, 'Copy code').click()
+  await expect(button(dialog, 'Copied')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code)
+  const pending = page.waitForEvent('download')
+  await button(dialog, 'Download .sv').click()
+  const file = await pending
+  expect(file.suggestedFilename()).toMatch(/\.sv$/)
+  expect(await readFile(await file.path(), 'utf8')).toBe(code)
   await button(dialog, 'Close').click()
   await expect(dialog).toHaveCount(0)
+  const after = await project()
+  expect(after).toEqual(before)
+  expect(after.texts[0].text).toBe(doc.texts[0].text)
+  expect(after.transitions.map((t) => t.label)).toEqual(doc.transitions.map((t) => t.label))
 })
 
 test('FSM code on a blank project explains how to start', async ({ page }) => {

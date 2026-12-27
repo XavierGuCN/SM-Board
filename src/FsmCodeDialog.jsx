@@ -202,7 +202,7 @@ export default function FsmCodeDialog({ doc, close }) {
           <p role="status">
             {feedback === 'selected'
               ? 'Code selected. Press Ctrl+C or ⌘C to copy.'
-              : 'Insert these blocks inside your module. Conditions are used as written.'}
+              : 'Insert these blocks inside your module. Each condition is written on one line.'}
           </p>
           <button className="outline-btn" onClick={copy} disabled={!code}>
             {feedback === 'copied' ? (

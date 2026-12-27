@@ -111,13 +111,13 @@ test('One Clock becomes a direct assignment or final else, with a warning if it 
   assert.match(result.code, /if \(1'b1\) begin\s+nxt_state = DONE;\s+end\s+else if \(cancel\)/)
 })
 
-test('keep multiline and non-HDL conditions verbatim and terminate trailing line comments', () => {
+test('inline trailing comments safely and leave non-HDL conditions intact', () => {
   const doc = project()
   const expr = "  req &&\n  (value < 8'h10) // 条件"
   doc.transitions = [edge('s0', 's1', expr), edge('s0', 's2', 'ready = <text>')]
   const snapshot = structuredClone(doc)
   const { code, warnings } = generateFsmCode(doc)
-  assert.ok(code.includes('if (' + expr + '\n) begin'))
+  assert.ok(code.includes("if (req && (value < 8'h10) /* 条件 */) begin"))
   assert.ok(code.includes('else if (ready = <text>) begin'))
   assert.match(warnings.join(' '), /P2.*single "="/)
   assert.deepEqual(doc, snapshot)
@@ -197,17 +197,47 @@ test('one to eight spaces per level for G and P branches, One Clock, hold and de
   }
 })
 
-test('expand leading tabs in multiline conditions without changing manual spaces or the project', () => {
+test('join diagram lines for global and local branches independently of code indentation', () => {
   const doc = project()
-  doc.texts = [{ id: 'g', text: 'error ||\n\turgent' }]
-  doc.transitions = [edge('g', 's0'), edge('s0', 's1', "  go &&\n\t\t(count  <  4'd7) &&\n   ready")]
+  doc.texts = [{ id: 'g', text: '  error ||  \r\n\turgent  \r', sourceIds: ['s1'] }]
+  doc.transitions = [
+    edge('g', 's0', '  enabled && \n \r\n  !masked   '),
+    edge('s0', 's1', "  go &&   \n\t\t(count  <  4'd7) &&\n   ready\t "),
+    edge('s0', 's2', ' \n mode\u2028inside\u2029{A, B}   \n'),
+  ]
   const snapshot = structuredClone(doc)
   for (const indentSize of [1, 2, 4, 8]) {
     const { code } = generateFsmCode(doc, { indentSize })
-    const spaces = ' '.repeat(indentSize)
-    assert.doesNotMatch(code, /\t/)
-    assert.ok(code.includes('else if (error ||\n' + spaces + 'urgent) begin'))
-    assert.ok(code.includes('if (  go &&\n' + spaces.repeat(2) + "(count  <  4'd7) &&\n   ready) begin"))
+    assert.doesNotMatch(code, /[\r\t\u2028\u2029]/)
+    assert.ok(
+      code.includes('else if ((error || urgent) && (enabled && !masked) && (cur_state == WORK)) begin'),
+    )
+    assert.ok(code.includes("if (go && (count  <  4'd7) && ready) begin"))
+    assert.ok(code.includes('else if (mode inside {A, B}) begin'))
   }
   assert.deepEqual(doc, snapshot)
+})
+
+test('keep strings, escaped identifiers and comment boundaries valid when joining lines', () => {
+  const doc = project()
+  doc.transitions = [
+    edge('s0', 's1', 'tag == "x  //  y" && // first */ test\n ok /* block\n // text */ &&\n \\ready.pin  '),
+    edge('s0', 's2', 'name == "ab\\\ncd" &&\nflag'),
+  ]
+  const { code } = generateFsmCode(doc)
+  assert.ok(
+    code.includes(
+      'if (tag == "x  //  y" && /* first * / test */ ok /* block // text */ && \\ready.pin ) begin',
+    ),
+  )
+  assert.ok(code.includes('else if (name == "abcd" && flag) begin'))
+})
+
+test('multiline reset is recognized and blank transitions still mean One Clock', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: " i_rstn_sync ==  \n 1'b0 \n" }]
+  doc.transitions = [edge('g', 's0'), edge('s0', 's1', ' \n\t\r\n ')]
+  const { code } = generateFsmCode(doc)
+  assert.equal(code.match(/i_rstn_sync == 1'b0/g)?.length, 1)
+  assert.match(code, /IDLE *: begin\n +nxt_state = WORK;/)
 })
