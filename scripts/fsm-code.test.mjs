@@ -107,7 +107,8 @@ test('One Clock becomes a direct assignment or final else, with a warning if it 
   const doc = project()
   doc.transitions = [edge('s0', 's1'), edge('s1', 's0', 'cancel'), edge('s1', 's2', '  ')]
   const { code, warnings } = generateFsmCode(doc)
-  assert.deepEqual(warnings, [])
+  assert.equal(warnings.length, 2)
+  assert.ok(warnings.every((w) => w.includes('Unconfirmed One Clock')))
   assert.match(code, /IDLE *: begin\s+nxt_state = WORK;/)
   assert.match(code, /if \(cancel\) begin\s+nxt_state = IDLE;\s+end\s+else begin\s+nxt_state = DONE;/)
   assert.doesNotMatch(code, /One Clock|if \(1'b1\)/)
@@ -142,7 +143,7 @@ test('empty projects and invalid signal names block generation, while one state 
 
 test('renamed and duplicate state symbols stay unique in declarations and assignments', () => {
   const doc = project(['', '状态', 'case', 'A B', 'A_B'])
-  doc.transitions = [edge('s0', 's4')]
+  doc.transitions = [edge('s0', 's4', 'One Clock')]
   const { code, warnings } = generateFsmCode(doc)
   assert.equal(warnings.length, 5)
   assert.deepEqual(
@@ -373,4 +374,60 @@ test('omitted globals provide graph targets even though no preview line exists',
     assert.equal(issue.severity, 'warning')
     assert.match(issue.message, /omitted/)
   }
+})
+
+test('confirming or typing One Clock preserves single, fallback, masked and scoped global semantics', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: 'fault', sourceIds: ['s1'] }]
+  doc.transitions = [
+    edge('s0', 's1'),
+    edge('s1', 's0', 'cancel'),
+    edge('s1', 's2'),
+    edge('s2', 's0'),
+    edge('s2', 's1', 'later'),
+    edge('g', 's0'),
+  ]
+  for (const beginEnd of [true, false]) {
+    const before = generateFsmCode(doc, { beginEnd })
+    const pending = before.diagnostics.filter((d) => d.message.includes('Unconfirmed One Clock'))
+    assert.deepEqual(
+      pending.map((d) => d.target.id),
+      ['s0-s1', 's1-s2', 's2-s0'],
+    )
+    for (const issue of pending) assert.equal(before.lines[issue.line - 1].target.id, issue.target.id)
+    for (const confirmed of [{ oneClockConfirmed: true }, { label: ' One Clock ' }]) {
+      const transitions = doc.transitions.map((e) => (e.label ? e : { ...e, ...confirmed }))
+      const { code, diagnostics } = generateFsmCode({ ...doc, transitions }, { beginEnd })
+      assert.equal(code, before.code)
+      assert.doesNotMatch(code, /One Clock/)
+      assert.match(code, /else if \(\(fault\) && \(cur_state == WORK\)\)/)
+      assert.equal(diagnostics.length, 1)
+      assert.match(diagnostics[0].message, /Later branches cannot run/)
+      assert.equal(diagnostics[0].target.id, 's2-s0')
+    }
+  }
+})
+
+test('an RTL override replaces only its own term, preserving descriptions and all global guards', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: 'when fault arrives', rtlCondition: 'fault', sourceIds: ['s2'] }]
+  doc.transitions = [
+    { ...edge('s0', 's1', 'fetch next word'), rtlCondition: 'req &&\n !busy' },
+    { ...edge('g', 's0', 'Guard: enabled'), rtlCondition: 'enabled' },
+    edge('s1', 's2', 'tag == "One Clock"'),
+  ]
+  const original = structuredClone(doc)
+  const { code, warnings } = generateFsmCode(doc)
+  assert.deepEqual(warnings, [])
+  assert.deepEqual(doc, original)
+  assert.match(code, /if \(req && !busy\)/)
+  assert.ok(code.includes('else if ((fault) && (enabled) && (cur_state == DONE))'))
+  assert.ok(code.includes('if (tag == "One Clock")'))
+  assert.doesNotMatch(code, /when fault|Guard:|fetch next/)
+  delete doc.transitions[0].rtlCondition
+  const draft = generateFsmCode(doc)
+  const issue = draft.diagnostics[0]
+  assert.equal(issue.target.id, 's0-s1')
+  assert.ok(issue.draft)
+  assert.match(draft.lines[issue.line - 1].text, /if \(fetch next word\)/)
 })

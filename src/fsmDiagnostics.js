@@ -36,20 +36,39 @@ export function checkCondition(text) {
     issues.push({ severity, start, end: start + token.length, message })
 
   let offset = 0
-  let previous
+  let previous, suspectedDescription
+  let ternary = 0
   function missingOperand() {
     if (previous?.operator && previous.start > (issues.at(-1)?.start ?? -1))
       report(previous.start, previous.value, 'Expected an operand after this operator.')
   }
-  function visit(value, start, operator = false) {
+  // Catch a few forms of diagram prose without interpreting user HDL.
+  // Colons in selects, casts, assignment patterns, package names and nested
+  // ternaries are valid. A function call may follow a name but not a number.
+  function visit(value, start, kind = 'plain') {
+    let operator = kind === 'operator'
+    const name = kind === 'constant' || (kind === 'plain' && /^[A-Za-z_][\w$]*$/.test(value))
+    if (value === '?') ternary++
+    else if (value === ':' && ternary) ternary--
+    else if (
+      (!stack.length && value === ':') ||
+      (value === '(' && previous?.kind === 'number') ||
+      (previous?.name && (name || kind === 'number')) ||
+      (kind === 'plain' && !value.startsWith('\\') && /[^\x00-\x7F]/.test(value))
+    ) {
+      suspectedDescription ??= { start, value }
+    }
     if (Object.hasOwn(pairs, value)) {
       stack.push({
         value,
         start,
+        ternary,
         group: value === '(' && (!previous || previous.operator || previous.value === '('),
       })
+      ternary = 0
     } else if (/^[)\]}]$/.test(value)) {
       const open = stack.pop()
+      ternary = open?.ternary ?? 0
       if (!open) report(start, value, 'Unexpected closing "' + value + '".')
       else if (pairs[open.value] !== value) report(start, value, 'Expected "' + pairs[open.value] + '" here.')
       else if (open.group && previous.start === open.start)
@@ -68,7 +87,7 @@ export function checkCondition(text) {
       // increment/decrement may itself end an expression.
       if (value === "'" || ((value === '+' || value === '-') && text[start - 1] === value)) operator = false
     }
-    previous = { start, value, operator }
+    previous = { start, value, operator, name, kind }
   }
 
   for (const token of highlightVerilog(text)[0]) {
@@ -82,7 +101,7 @@ export function checkCondition(text) {
     if (kind === 'plain') {
       // Plain text can contain several delimiters. Escaped identifiers extend
       // to the next whitespace, even when they contain parentheses or "=".
-      for (const part of value.matchAll(/\\\S+|[()[\]{}]|[^\s\\()[\]{}]+/gu))
+      for (const part of value.matchAll(/\\\S+|::|[()[\]{}:]|[^\s\\()[\]{}:]+/gu))
         visit(part[0], start + part.index)
       continue
     }
@@ -91,7 +110,7 @@ export function checkCondition(text) {
       const quote = value.indexOf("'")
       if (quote !== -1) checkLiteral(text, start + quote, report)
     }
-    visit(value, start, kind === 'operator')
+    visit(value, start, kind)
   }
   if (stack.length) {
     const open = stack.at(-1)
@@ -99,5 +118,13 @@ export function checkCondition(text) {
   } else if (!previous && !issues.length && text.trim()) {
     report(text.search(/\S/), text.trim(), 'A comment alone is not a condition.')
   } else missingOperand()
+  if (suspectedDescription && !issues.length) {
+    report(
+      suspectedDescription.start,
+      suspectedDescription.value,
+      'This looks like diagram text. Enter an RTL condition in the inspector.',
+      'warning',
+    )
+  }
   return issues
 }

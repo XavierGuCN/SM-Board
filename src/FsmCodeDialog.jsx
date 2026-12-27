@@ -95,6 +95,7 @@ export default function FsmCodeDialog({ doc, close }) {
   const [focus, setFocus] = useState(null)
   const result = useMemo(() => generateFsmCode(doc, options), [doc, options])
   const { code, errorField, diagnostics } = result
+  const draft = diagnostics.some((issue) => issue.draft)
   const filename = fileName(doc.name + '_fsm.sv')
   useLayoutEffect(() => {
     const node = dialog.current
@@ -265,9 +266,11 @@ export default function FsmCodeDialog({ doc, close }) {
             {feedback === 'selected'
               ? 'Code selected. Press Ctrl+C or ⌘C to copy.'
               : (!review && diagnostics[focus?.issue]?.message) ||
-                (diagnostics.length
-                  ? 'Checks cover common condition and diagram issues. Verify the RTL in your simulator.'
-                  : 'Select a state, transition or code line to locate its match.')}
+                (draft
+                  ? 'Review the flagged RTL conditions before using this draft.'
+                  : diagnostics.length
+                    ? 'Checks cover common condition and diagram issues. Verify the RTL in your simulator.'
+                    : 'Select a state, transition or code line to locate its match.')}
           </p>
           <button className="outline-btn" onClick={copy} disabled={!code}>
             {feedback === 'copied' ? (
@@ -288,7 +291,7 @@ export default function FsmCodeDialog({ doc, close }) {
             onClick={() => download(new Blob([code], { type: 'text/plain;charset=utf-8' }), filename)}
           >
             <Download size={15} />
-            Download .sv
+            {draft ? 'Download draft .sv' : 'Download .sv'}
           </button>
         </footer>
       </div>

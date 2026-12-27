@@ -79,6 +79,7 @@ test('删除全局转移或整个条件框后跨来源补位，状态转移仍�
   await expect(rank(page, 'resetB')).toHaveCount(0)
   await expectRanks(page, ['alarmB'])
   await page.locator('svg.drawing [data-state="a"] .node-base').click()
-  await rows(page).first().click()
+  await expect(rows(page).locator('.count')).toHaveText(['G1', 'P1', 'P2'])
+  await rows(page).filter({ hasText: 'P1' }).click()
   await expect(selector(page).locator('option')).toHaveText([/^P1/, /^P2/])
 })

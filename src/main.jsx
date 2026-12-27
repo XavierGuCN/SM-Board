@@ -63,20 +63,20 @@ import ShareDialog from './ShareDialog'
 import FsmCodeDialog from './FsmCodeDialog'
 import { restoreAdminDraft, usePrivateProjects } from './PrivateProjects'
 import SharedPage, { copySlot, Landing, LocalCopies } from './SharedPage'
+import { draftWriter } from './draftStorage.js'
+import { mainSlot } from './workspaceStorage.js'
 
 const embedded = document.querySelector('meta[name="stateflow-data"]')
 if (!embedded) restoreAdminDraft()
 const query = new URLSearchParams(location.search)
 const isCopy = !embedded && query.has('copy')
 // Keep the original storage keys so existing projects and preferences stay available.
-const STORAGE = isCopy
-  ? copySlot(query.get('copy'))
-  : 'stateflow.editor.project.v1' + (embedded?.dataset.key || '')
+const STORAGE = isCopy ? copySlot(query.get('copy')) : mainSlot + (embedded?.dataset.key || '')
 const onlineBuild = location.protocol !== 'file:' && !import.meta.env.DEV
 let recovery = false
 async function load() {
+  let raw = null
   try {
-    let raw
     try {
       if (STORAGE) raw = localStorage.getItem(STORAGE)
     } catch {
@@ -86,7 +86,7 @@ async function load() {
       const saved = JSON.parse(raw)
       if (!embedded && !isCopy && raw.length < 4500 && (await isUntouchedAutosave(saved))) {
         if (localStorage.getItem(STORAGE) !== raw) return load()
-        return { doc: blank(), activeId: 0 }
+        return { doc: blank(), activeId: 0, raw }
       }
       const doc = parseProject(raw)
       const tab = saved._activeVersionId
@@ -104,15 +104,16 @@ async function load() {
         target,
         dirty,
         cloud: saved._cloud,
+        raw,
       }
     }
     if (isCopy) return null
     const doc = embedded ? parseProject(decodeURIComponent(embedded.content)) : blank()
-    return { doc, activeId: 0 }
+    return { doc, activeId: 0, raw }
   } catch {
     if (isCopy) return null
     recovery = true
-    return { doc: blank(), activeId: 0 }
+    return { doc: blank(), activeId: 0, raw }
   }
 }
 
@@ -287,9 +288,9 @@ function Shortcuts({ close }) {
         <p>
           Drag a state by its handle to change its order. Drag a condition to change its priority, or focus a
           handle and use Alt + ↑ or ↓. Global priorities are shared. Each state has its own outgoing priorities.
-          A gray One Clock is a placeholder. Double-click the exclamation mark on the diagram to save One Clock
-          as the actual condition, or type a condition in the table. Deleting a state also removes its incoming
-          and outgoing transitions. Use Undo to restore them.
+          A gray One Clock is an unconfirmed unconditional transition. Double-click the exclamation mark to
+          confirm it. Set an optional RTL condition in the inspector to keep a description on the diagram.
+          Deleting a state also removes its incoming and outgoing transitions. Use Undo to restore them.
         </p>
         <h3>Transition coverage</h3>
         <p>
@@ -496,7 +497,10 @@ function App({ initial }) {
   const [{ doc, activeId, session }, setCurrent] = useState(() => {
       return { doc: prepareFrames(identify(initial.doc)), activeId: initial.activeId, session: uid() }
     }),
-    [saved, setSaved] = useState(!recovery)
+    [storageStatus, setStorageStatus] = useState(recovery ? 'failed' : 'saving')
+  const [writer] = useState(() => draftWriter(STORAGE, initial.raw, !embedded && location.protocol !== 'file:'))
+  useLayoutEffect(writer.connect, [writer])
+  const lastCanvas = useRef(null)
   const firstDoc = useRef(doc)
   // Undo across an import must restore its file too. Separate sessions even
   // when two imported copies have the same project ID.
@@ -546,6 +550,7 @@ function App({ initial }) {
   }
   const tabHistory = useRef(new Map())
   const tabs = useVersionTabs({
+    currentWorkspace: writer.current,
     doc,
     activeId,
     popup,
@@ -569,7 +574,6 @@ function App({ initial }) {
     close,
     notify,
     Dialog,
-    rename: (name) => commit({ ...doc, name }),
   })
   function activate(id, next) {
     // Keep undo and redo separate from switching versions.
@@ -585,12 +589,15 @@ function App({ initial }) {
     canvas.current.cancel()
     requestAnimationFrame(() => canvas.current.fit(true))
   }
-  function commit(next, group, version = activeId, nextSession = session) {
+  function commit(next, group, version = activeId, nextSession = session, renamed = false) {
     if (next === doc && version === activeId) return
     next = reconcileRich(doc, next)
     const now = Date.now()
     if (!group || group !== last.current.group || now - last.current.time > 1100) {
-      undoRef.current = [...undoRef.current.slice(-79), { doc, activeId, session }]
+      undoRef.current = [
+        ...undoRef.current.slice(-79),
+        { doc, activeId, session, renameTo: renamed ? projectTitle : undefined },
+      ]
     }
     last.current = { group, time: now }
     redoRef.current = []
@@ -603,8 +610,9 @@ function App({ initial }) {
       to = redo ? undoRef : redoRef
     if (!from.current.length) return
     last.current = {}
-    to.current.push({ doc, activeId, session })
     const previous = from.current.pop()
+    to.current.push({ doc, activeId, session, renameTo: previous.renameTo ? projectTitle : undefined })
+    if (previous.renameTo) cloud.rename(previous.renameTo)
     const next = previous.doc
     if (previous.session !== session) tabHistory.current.clear()
     if (selection?.kind === 'multi') {
@@ -793,27 +801,55 @@ function App({ initial }) {
     }
   }, [])
   useEffect(() => {
-    try {
-      if (recovery && doc === firstDoc.current) {
-        notify('Could not load the local project. A blank canvas opened. Your original data is still saved.')
-        return
+    function check(event) {
+      if (event.type === 'storage' && event.key !== STORAGE && event.key !== null) return
+      try {
+        if (!writer.current()) setStorageStatus('stale')
+      } catch {
+        setStorageStatus('failed')
       }
-      // Keep browser-only metadata out of the project JSON.
-      const raw = JSON.stringify({
-        ...doc,
-        _activeVersionId: activeId || undefined,
-        _fileToken: target?.token,
-        _jsonDirty: projectDirty,
-        _cloud: cloud.target,
-      })
-      localStorage.setItem(STORAGE, raw)
-      recovery = false
-      setSaved(true)
-    } catch {
-      setSaved(false)
     }
-    document.title = doc.name + ' · SM Board'
-  }, [doc, activeId, target, projectDirty, cloud.target])
+    window.addEventListener('storage', check)
+    window.addEventListener('pageshow', check)
+    return () => {
+      window.removeEventListener('storage', check)
+      window.removeEventListener('pageshow', check)
+    }
+  }, [writer])
+  useEffect(() => {
+    if (recovery && doc === firstDoc.current) {
+      notify('Could not load the local project. A blank canvas opened. Your original data is still saved.')
+      return
+    }
+    recovery = false
+    const previous = lastCanvas.current
+    const changed = !previous || previous.doc !== doc || previous.activeId !== activeId
+    lastCanvas.current = { doc, activeId }
+    const metadata = {
+      _activeVersionId: activeId || undefined,
+      _fileToken: target?.token,
+      _jsonDirty: projectDirty,
+      _cloud: cloud.target,
+    }
+    let live = true
+    writer
+      .write(changed ? doc : null, metadata, changed && !!previous, () => setStorageStatus('saving'))
+      .then(
+        (result) => {
+          if (result === 'recovered')
+            notify('Another tab edited this workspace. Its previous canvas is in Local copies.')
+          if (live) setStorageStatus(result)
+        },
+        () => live && setStorageStatus('failed'),
+      )
+    return () => {
+      live = false
+    }
+  }, [doc, activeId, target, projectDirty, cloud.target, writer])
+  const projectTitle = cloud.target?.renameTo || cloud.target?.name || doc.name
+  useEffect(() => {
+    document.title = projectTitle + ' · SM Board'
+  }, [projectTitle])
   useEffect(() => {
     const key = (e) => {
       if (editing || e.isComposing || modal || tabs.busy) return
@@ -885,7 +921,8 @@ function App({ initial }) {
   })
   // Preserve the JSON baseline even when the cloud status replaces the dot.
   const showSaveDot = !cloud.target && (projectDirty || inlineDirty)
-  const synced = saved && !tabs.writeFailed
+  const stale = storageStatus === 'stale'
+  const synced = !stale && storageStatus !== 'failed' && !tabs.writeFailed
   const fileAction = target
     ? 'Save to ' + target.handle.name
     : canSaveFiles()
@@ -915,11 +952,11 @@ function App({ initial }) {
           <button
             aria-label="Project menu"
             className="project-title"
-            title={doc.name}
+            title={projectTitle}
             aria-expanded={menu === 'project'}
             onClick={() => setMenu(menu === 'project' ? '' : 'project')}
           >
-            <span className="truncate">{doc.name}</span>
+            <span className="truncate">{projectTitle}</span>
             <ChevronDown size={15} />
           </button>
           <span
@@ -927,23 +964,32 @@ function App({ initial }) {
             onClick={cloud.reveal}
             title={
               synced
-                ? (cloud.syncing ? 'Cloud Sync is on for this project. ' : 'Autosave only updates this browser. ') +
-                  fileAction + ' with Ctrl S or ⌘ S.'
-                : 'Browser storage is unavailable or full. Use Save to keep a JSON copy.'
+                ? (cloud.syncing
+                    ? 'Cloud Sync is on for this project. '
+                    : 'Autosave only updates this browser. ') +
+                  fileAction +
+                  ' with Ctrl S or ⌘ S.'
+                : stale
+                  ? 'Another tab changed this draft. Save a JSON copy before reloading.'
+                  : 'Browser storage is unavailable or full. Use Save to keep a JSON copy.'
             }
             aria-live="polite"
           >
             {synced ? (
-              cloud.status || (
-                <>
-                  <span>Autosaved in browser</span>
-                  <span className="short-status">Browser only</span>
-                </>
+              storageStatus === 'saving' ? (
+                'Saving in browser…'
+              ) : (
+                cloud.status || (
+                  <>
+                    <span>Autosaved in browser</span>
+                    <span className="short-status">Browser only</span>
+                  </>
+                )
               )
             ) : (
               <>
                 <TriangleAlert size={13} />
-                Unsaved
+                {stale ? 'Draft changed elsewhere' : 'Unsaved'}
               </>
             )}
           </span>
@@ -1244,13 +1290,14 @@ function App({ initial }) {
       {modal?.type === 'help' && <Shortcuts close={close} />}
       {['new', 'rename'].includes(modal?.type) && (
         <ProjectForm
-          name={doc.name}
+          name={projectTitle}
           create={modal.type === 'new'}
           close={close}
           save={(name) => {
             if (modal.type === 'new') replace(blank(name))
             else {
-              commit({ ...doc, name })
+              cloud.rename(name)
+              commit({ ...doc, name }, undefined, activeId, session, true)
               close()
             }
           }}

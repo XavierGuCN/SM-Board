@@ -90,3 +90,25 @@ test('accept common SystemVerilog without interpreting comments, macros or escap
   ])
     assert.deepEqual(checkCondition(text), [], text)
 })
+
+test('recognize prose in condition text while allowing HDL punctuation, comments and ternaries', () => {
+  for (const [text, token] of [
+    ["count == 12'd600 (wait 6us)", '('],
+    ['Mode: !ready', ':'],
+    ['after FIRST STATE', 'FIRST'],
+    ['CHECKING ADDRESS', 'ADDRESS'],
+    ['等待数据', '等待数据'],
+  ])
+    issue(text, token, /diagram text/, 'warning')
+  for (const text of [
+    'req ? mode ? a : b : c',
+    'req ? (cond ? addr[3:2] : 0) : {a, b}',
+    'data[i +: 8] == {pkt.high, low[2:0]}',
+    "pkg::valid ? pkg::state_t'(state[2:1]) : IDLE",
+    "ok && (counter == 12'd600 /* wait 6us */)",
+    'flag && ready // after FIRST STATE',
+    'label == "CHECKING ADDRESS"',
+    'mode inside {[4:6], 2, 8}',
+  ])
+    assert.deepEqual(checkCondition(text), [], text)
+})

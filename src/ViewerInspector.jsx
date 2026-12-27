@@ -4,15 +4,17 @@ import { DisplayOptions } from './Sidebar'
 import { Formatted } from './TransitionTable'
 import { shapeNames } from './shapes'
 import { toggled } from './model'
-import { conditionSummary, isOneClock, oneClockLabel } from './conditionText'
+import { conditionSummary, editableLabel, isUnconfirmedClock, oneClockLabel } from './conditionText'
 import { includesSource, sourceLabel, sourceSet } from './conditionSources'
-import { transitionPriorities } from './priorities'
+import { orderedRules, rulesForState } from './priorities'
 
 function Field({ item, field, fallback }) {
-  return item?.rich?.[field] ? <Formatted rich={item.rich[field]} /> : (item?.[field] ?? fallback)
+  if (item?.rich?.[field] && (field !== 'label' || item.label?.trim()))
+    return <Formatted rich={item.rich[field]} />
+  return field === 'label' ? editableLabel(item) : (item?.[field] ?? fallback)
 }
 
-function StateLinks({ states, select }) {
+function StateLinks({ states, select, holdId }) {
   return states.map((s) => (
     <button
       key={s.id}
@@ -20,7 +22,10 @@ function StateLinks({ states, select }) {
       onClick={() => select({ kind: 'state', id: s.id, locate: true })}
     >
       <b>{s.code}</b>
-      <span>{s.name}</span>
+      <span>
+        {s.name}
+        {s.id === holdId && <small>Global hold</small>}
+      </span>
       <ChevronRight size={14} />
     </button>
   ))
@@ -54,26 +59,26 @@ function Search({ doc, select }) {
 function Details({ doc, graph, panel, select, commit }) {
   const states = new Map(doc.states.map((s) => [s.id, s]))
   const boxes = new Map(doc.texts.map((t) => [t.id, t]))
-  const ranks = transitionPriorities(doc)
+  const rules = orderedRules(doc)
   function transitions(list, title, incoming = false) {
     if (!list.length) return null
     return (
       <section>
         <h3>{title}</h3>
-        {list.map((edge) => {
-          const box = boxes.get(edge.from)
+        {list.map(({ edge, box, priority }) => {
+          const hold = !incoming && box && panel.kind === 'state' && panel.id === edge.to
           return (
             <button
               key={edge.id}
               className="viewer-link code"
               onClick={() => select({ kind: 'edge', id: edge.id, locate: true })}
             >
-              <b>{ranks.get(edge.id).label}</b>
+              <b>{priority}</b>
               <span>
                 <small>
                   {incoming
                     ? states.get(edge.from)?.code || 'Global condition'
-                    : 'To ' + states.get(edge.to)?.code}
+                    : (hold ? 'Global hold · ' : 'To ') + states.get(edge.to)?.code}
                 </small>
                 {conditionSummary(edge, box)}
               </span>
@@ -84,14 +89,24 @@ function Details({ doc, graph, panel, select, commit }) {
       </section>
     )
   }
-  function sources(box, edge) {
-    const set = sourceSet(doc, box, edge?.to)
-    const matches = doc.states.filter((s) => s.id !== edge?.to && includesSource(set, s.id))
+  function sources(box, rule) {
+    const edge = rule?.edge
+    const set = rule ? rule.sourceIds : sourceSet(doc, box)
+    const matches = doc.states.filter((s) => includesSource(set, s.id))
     return (
       <section>
         <h3>Source states</h3>
         <div className="viewer-scope">{sourceLabel(doc.states, box, edge ? [edge] : doc.transitions)}</div>
-        <StateLinks states={matches} select={select} />
+        <StateLinks states={matches} select={select} holdId={edge?.to} />
+      </section>
+    )
+  }
+  function rtl(item) {
+    if (!item.rtlCondition?.trim()) return null
+    return (
+      <section>
+        <h3>{item.role === 'global' ? 'Global RTL condition' : 'RTL condition'}</h3>
+        <div className="viewer-content code">{item.rtlCondition}</div>
       </section>
     )
   }
@@ -121,9 +136,7 @@ function Details({ doc, graph, panel, select, commit }) {
   if (panel.kind === 'state') {
     const item = states.get(id)
     const groups = doc.groups.filter((g) => g.ids.includes(id))
-    const shared = doc.transitions.filter(
-      (e) => boxes.has(e.from) && e.to !== id && includesSource(sourceSet(doc, boxes.get(e.from), e.to), id),
-    )
+    const applicable = rulesForState(rules, id)
     return (
       <>
         <section>
@@ -148,12 +161,15 @@ function Details({ doc, graph, panel, select, commit }) {
         </section>
         {note(item)}
         {transitions(
-          doc.transitions.filter((e) => e.from === id),
+          applicable.filter((rule) => rule.box),
+          'Global conditions',
+        )}
+        {transitions(
+          applicable.filter((rule) => !rule.box),
           'Outgoing transitions',
         )}
-        {transitions(shared, 'Global conditions')}
         {transitions(
-          doc.transitions.filter((e) => e.to === id),
+          rules.filter(({ edge }) => edge.to === id),
           'Incoming transitions',
           true,
         )}
@@ -182,12 +198,12 @@ function Details({ doc, graph, panel, select, commit }) {
     )
   }
   if (panel.kind === 'edge') {
-    const edge = doc.transitions.find((e) => e.id === id)
-    const box = boxes.get(edge.from)
+    const rule = rules.find(({ edge }) => edge.id === id)
+    const { edge, box, priority } = rule
     return (
       <>
         <section>
-          <h3>{ranks.get(id).label} · Condition</h3>
+          <h3>{priority} · Condition</h3>
           {box && (
             <button
               className="viewer-link code"
@@ -200,9 +216,11 @@ function Details({ doc, graph, panel, select, commit }) {
             </button>
           )}
           <div className="viewer-content code">
-            {isOneClock(edge, box) ? oneClockLabel : <Field item={edge} field="label" />}
+            {isUnconfirmedClock(edge, box) ? oneClockLabel : <Field item={edge} field="label" />}
           </div>
         </section>
+        {box && rtl(box)}
+        {rtl(edge)}
         {note(edge)}
         <section>
           {!box && (
@@ -214,7 +232,7 @@ function Details({ doc, graph, panel, select, commit }) {
           <h3>To</h3>
           <StateLinks states={[states.get(edge.to)]} select={select} />
         </section>
-        {box && sources(box, edge)}
+        {box && sources(box, rule)}
         <section>
           <h3>Line style</h3>
           <div className="viewer-scope">
@@ -231,8 +249,9 @@ function Details({ doc, graph, panel, select, commit }) {
         <section className={'viewer-content' + (box.role === 'note' ? '' : ' code')}>
           <Field item={box} field="text" />
         </section>
+        {rtl(box)}
         {transitions(
-          doc.transitions.filter((e) => e.from === id),
+          rules.filter(({ edge }) => edge.from === id),
           'Outgoing transitions',
         )}
         {box.role !== 'note' && sources(box)}
@@ -258,7 +277,7 @@ function Details({ doc, graph, panel, select, commit }) {
   }
   const joint = graph.junctions.find((j) => j.key === id)
   return transitions(
-    doc.transitions.filter((e) => joint?.edgeIds.includes(e.id)),
+    rules.filter(({ edge }) => joint?.edgeIds.includes(edge.id)),
     'Transitions',
     joint?.incoming,
   )

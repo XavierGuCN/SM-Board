@@ -251,3 +251,35 @@ if (process.env.SM_BOARD_FIXTURE_DIR) {
     })
   }
 }
+
+test('accept only typed One Clock confirmation and bounded RTL conditions on edges and global boxes', () => {
+  const data = structuredClone(fixture)
+  const [a, b, c] = data.transitions
+  a.label = ''
+  a.oneClockConfirmed = true
+  b.label = 'One Clock'
+  b.rich = { label: rich(b.label) }
+  c.label = 'Read one sample'
+  c.rtlCondition = 'valid &&\n !stalled'
+  data.texts[0].rtlCondition = 'fault'
+  const saved = snapshot(data)
+  assert.deepEqual(snapshot(saved), saved)
+  assert.equal(saved.transitions[0].oneClockConfirmed, true)
+  assert.equal(saved.transitions[0].label, '')
+  assert.equal(saved.transitions[1].label, b.label)
+  assert.deepEqual(saved.transitions[1].rich, b.rich)
+  assert.equal(saved.transitions[2].rtlCondition, c.rtlCondition)
+  assert.equal(saved.texts[0].rtlCondition, 'fault')
+  for (const invalid of ['yes', 1, null]) {
+    a.oneClockConfirmed = invalid
+    assert.throws(() => snapshot(data))
+  }
+  a.oneClockConfirmed = true
+  for (const invalid of [{}, 1, 'x '.repeat(2049), '<script>alert(0)</script>']) {
+    c.rtlCondition = invalid
+    assert.throws(() => snapshot(data))
+  }
+  c.rtlCondition = 'ok'
+  data.texts.push({ id: 'note', role: 'note', text: 'note', x: 40, y: 10, rtlCondition: 'invalid_here' })
+  assert.throws(() => snapshot(data))
+})

@@ -2,8 +2,8 @@ import React, { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { clamp } from './model.js'
 import { conditionSummary } from './conditionText.js'
-import { transitionPriorities } from './priorities.js'
-import { includesSource, sourceSet } from './conditionSources.js'
+import { orderedRules } from './priorities.js'
+import { includesSource } from './conditionSources.js'
 import './transition-coverage.css'
 
 // Count each ordered pair once, including overlaps between ordinary and global
@@ -21,20 +21,13 @@ function countSources(to, { direct, rules }, size) {
 
 function indexEdges(doc) {
   const columns = new Map(doc.states.map((state) => [state.id, { state, direct: new Map(), rules: [] }]))
-  const sources = new Map()
-  for (const box of doc.texts) {
-    if (box.role === 'note') continue
-    sources.set(box.id, box)
-  }
-  const priorities = transitionPriorities(doc)
   let hasGlobal = false
-  for (const edge of doc.transitions) {
+  for (const { edge, box, priority, sourceIds } of orderedRules(doc)) {
     const column = columns.get(edge.to)
     if (!column || edge.from === edge.to) continue
-    const source = sources.get(edge.from)
-    const condition = { priority: priorities.get(edge.id).label, text: conditionSummary(edge, source) }
-    if (source) {
-      column.rules.push({ ids: sourceSet(doc, source, edge.to), condition })
+    const condition = { priority, text: conditionSummary(edge, box) }
+    if (box) {
+      column.rules.push({ ids: sourceIds, condition })
       hasGlobal = true
     } else {
       if (!column.direct.has(edge.from)) column.direct.set(edge.from, [])
@@ -56,7 +49,7 @@ function conditionsFor({ direct, rules }, from, includeGlobal) {
   if (!includeGlobal || !rules.length) return local
   const applicable = rules.filter((rule) => includesSource(rule.ids, from))
   if (!applicable.length) return local
-  return (local || []).concat(applicable.map((rule) => rule.condition))
+  return applicable.map((rule) => rule.condition).concat(local ?? [])
 }
 
 const fullName = (state) => state.code + ' · ' + state.name
@@ -127,7 +120,10 @@ function CellDetails({ preview, setPreview }) {
           {conditions.map(({ priority, text }) => (
             <div key={priority} className="tt-condition">
               <b>{priority}</b>
-              <span>{text}</span>
+              <span>
+                {from.id === to.id && 'Global hold · '}
+                {text}
+              </span>
             </div>
           ))}
         </div>
@@ -165,10 +161,11 @@ const Matrix = memo(function Matrix({ states, columns, includeGlobal, setPreview
     header?.setAttribute('data-active', '')
   }
   function inspect(cell, tap = false) {
-    if (!cell || cell.classList.contains('tt-ignored')) return setPreview(null)
+    if (!cell) return setPreview(null)
     const from = columns.get(cell.parentElement.dataset.from).state
     const column = columns.get(cell.dataset.to)
     const conditions = conditionsFor(column, from.id, includeGlobal)
+    if (from.id === column.state.id && !conditions) return setPreview(null)
     setPreview((prev) => (tap && prev?.cell === cell ? null : { cell, from, to: column.state, conditions }))
   }
   function trackScroll(e) {
@@ -221,16 +218,22 @@ const Matrix = memo(function Matrix({ states, columns, includeGlobal, setPreview
             <tr key={from.id} aria-rowindex={start + i + 2} data-from={from.id}>
               <Heading state={from} scope="row" />
               {states.map((to) => {
-                // The diagonal is always excluded, including when a global rule targets this state.
+                const conditions = conditionsFor(columns.get(to.id), from.id, includeGlobal)
+                const summary = conditions?.map(({ priority, text }) => priority + ' ' + text).join(', ')
+                // A global hold can explain why a state did not advance. It
+                // never contributes to the coverage count or a green cell.
                 if (from.id === to.id) {
                   return (
-                    <td key={to.id} data-to={to.id} className="tt-ignored" aria-label="Self-loop, excluded">
+                    <td
+                      key={to.id}
+                      data-to={to.id}
+                      className="tt-ignored"
+                      aria-label={'Self-loop, excluded' + (summary ? '. Global hold, ' + summary : '')}
+                    >
                       —
                     </td>
                   )
                 }
-                const conditions = conditionsFor(columns.get(to.id), from.id, includeGlobal)
-                const summary = conditions?.map(({ priority, text }) => priority + ' ' + text).join(', ')
                 return (
                   <td
                     key={to.id}

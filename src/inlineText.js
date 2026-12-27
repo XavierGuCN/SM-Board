@@ -1,3 +1,4 @@
+import { editableLabel } from './conditionText.js'
 import { richText, validateRich } from './richData.js'
 
 const tables = { state: 'states', edge: 'transitions', text: 'texts', group: 'groups', signal: 'signals' }
@@ -25,7 +26,7 @@ export function describeField(doc, target) {
   // Compare edits to the blank display value so closing an untouched
   // whitespace-only condition leaves the original project unchanged.
   const blankLabel = field === 'label' && !item.label?.trim()
-  const value = blankLabel ? '' : signal ? item.values[signal] : (item[field] ?? '')
+  const value = blankLabel ? editableLabel(item).trim() : signal ? item.values[signal] : (item[field] ?? '')
   const rich = blankLabel ? undefined : item.rich?.[field]
   const title = comment
     ? kind === 'edge'
@@ -93,6 +94,7 @@ function formatField(item, field, value, format) {
   const next = { ...item }
   if (field.startsWith('value:')) next.values = { ...item.values, [field.slice(6)]: value }
   else next[field] = value
+  if (field === 'label') delete next.oneClockConfirmed
   if (Object.keys(rich).length) next.rich = rich
   else delete next.rich
   return next

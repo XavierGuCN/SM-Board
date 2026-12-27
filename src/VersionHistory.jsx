@@ -572,6 +572,7 @@ export default function VersionHistory({
   const ref = useDialog()
   const [all, setAll] = useState(null)
   const [projectId, setProject] = useState(doc.projectId)
+  const [missingDraft, setMissingDraft] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [action, setAction] = useState(null)
@@ -610,6 +611,12 @@ export default function VersionHistory({
     } finally {
       setBusy(false)
     }
+  }
+  function backup(versionsOnly = false) {
+    run(async () => {
+      const saved = await exportHistory(projectId, isCurrent ? doc : null, activeId, versionsOnly)
+      setMissingDraft(saved ? null : projectId)
+    })
   }
   async function create(name) {
     const [v] = await saveVersions([{ doc, name }])
@@ -690,9 +697,7 @@ export default function VersionHistory({
               aria-label="Back up history"
               disabled={busy}
               title="Download the project and all versions as JSON. Open it with Import project."
-              onClick={() =>
-                run(() => exportHistory(isCurrent ? doc : null, entries, isCurrent ? activeId : 0))
-              }
+              onClick={() => backup()}
             >
               <Download size={16} />
               <span>Back up history</span>
@@ -700,6 +705,15 @@ export default function VersionHistory({
           )}
           <IconButton label="Close" icon={X} onClick={close} disabled={busy} />
         </header>
+        {!isCurrent && missingDraft === projectId && (
+          <div className="vh-error" role="alert">
+            No local draft was found. Open the project for a full backup, or use the latest saved version as
+            the draft.
+            <button className="vh-backup" disabled={busy} onClick={() => backup(true)}>
+              <Download size={16} /> Back up versions only
+            </button>
+          </div>
+        )}
         {error && !action && (
           <p role="alert" className="vh-error">
             {error}

@@ -52,6 +52,7 @@ for (const signalRows of [false, true]) {
     await expect(headers).toHaveText(sorted)
     await expect(dialog.locator('.sm-state')).toHaveText(fixture.states.map((s) => s.code))
     await button(dialog, 'Cancel').click()
+    await button(page, 'Discard changes').click()
     await expect(names(page)).toHaveText(order)
     await open()
     const value = dialog.getByRole('textbox', { name: 'STATE_2 · sig_0', exact: true })

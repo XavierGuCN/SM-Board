@@ -39,7 +39,6 @@ import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
 import { LayoutGuides } from './LayoutGuides'
 import InlineEditor, { renderNote } from './InlineEditor'
 import { fieldAt } from './inlineText'
-import { oneClockLabel } from './conditionText.js'
 import CanvasComments from './CanvasComments'
 import { Drawing } from './Graph'
 import { Outline } from './Shape'
@@ -703,7 +702,7 @@ const Canvas = forwardRef(function Canvas(
   }
   function confirmClock(id) {
     clearTimeout(pendingOpen.current)
-    commit(changedEdge(doc, id, { label: oneClockLabel }))
+    commit(changedEdge(doc, id, { oneClockConfirmed: true }))
   }
   function pointerDown(e) {
     clearTimeout(pendingOpen.current)

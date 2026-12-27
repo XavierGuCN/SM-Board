@@ -1,20 +1,17 @@
 import { isOneClock, oneClockLabel } from './conditionText.js'
-import { sourceLabel, sourceSet } from './conditionSources.js'
-import { transitionPriorities } from './priorities.js'
+import { sourceLabel } from './conditionSources.js'
+import { orderedRules } from './priorities.js'
 
 // This is an index of the existing project, not a second list of transitions.
 // One global box can have multiple targets with their own G rank and note.
 export function transitionRows(doc) {
-  const priorities = transitionPriorities(doc)
   const states = new Map(doc.states.map((state) => [state.id, { state, outgoing: [], shared: [] }]))
-  const boxes = new Map(doc.texts.filter((box) => box.role !== 'note').map((box) => [box.id, box]))
   const connected = new Set()
   const globals = []
-  for (const edge of doc.transitions) {
-    const box = boxes.get(edge.from)
-    const target = states.get(edge.to)?.state
-    const { label } = priorities.get(edge.id)
-    const row = { edge, box, target, priority: label, oneClock: isOneClock(edge, box) }
+  for (const row of orderedRules(doc)) {
+    const { edge, box } = row
+    row.target = states.get(edge.to)?.state
+    row.oneClock = isOneClock(edge, box)
     if (!box) {
       states.get(edge.from)?.outgoing.push(row)
       continue
@@ -22,12 +19,11 @@ export function transitionRows(doc) {
     connected.add(box.id)
     row.sources = sourceLabel(doc.states, box, [edge])
     globals.push(row)
-    for (const id of sourceSet(doc, box, edge.to) ?? states.keys()) {
-      if (id !== edge.to) states.get(id)?.shared.push(row)
-    }
+    for (const id of row.sourceIds ?? states.keys()) states.get(id)?.shared.push(row)
   }
-  for (const box of boxes.values()) {
-    if (!connected.has(box.id)) globals.push({ box, sources: sourceLabel(doc.states, box, []) })
+  for (const box of doc.texts) {
+    if (box.role !== 'note' && !connected.has(box.id))
+      globals.push({ box, sources: sourceLabel(doc.states, box, []) })
   }
   return { globals, sections: [...states.values()] }
 }
@@ -43,7 +39,10 @@ export function matchRows(index, query, editing) {
     (editing?.kind === 'text' && editing.id === box?.id) ||
     matches(
       box?.text,
-      oneClock ? oneClockLabel : edge?.label,
+      box?.rtlCondition,
+      edge?.rtlCondition,
+      edge?.label,
+      oneClock ? oneClockLabel : undefined,
       edge?.note,
       target?.code,
       target?.name,
@@ -57,7 +56,9 @@ export function matchRows(index, query, editing) {
         (editing?.kind === 'state' && editing.id === state.id) ||
         matches(state.name, state.code, state.note) ||
         outgoing.some(rowMatches) ||
-        shared.some((row) => matches(row.priority, row.box.text)),
+        shared.some(({ priority, box, edge }) =>
+          matches(priority, box.text, box.rtlCondition, edge.rtlCondition),
+        ),
     ),
   }
 }

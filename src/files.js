@@ -373,6 +373,10 @@ export function parseProject(rawString) {
       check(item.role !== 'note', field + ' cannot have source states.')
       item.sourceIds = references(box.sourceIds, stateIds, field + ' source states')
     }
+    if (box.rtlCondition !== undefined) {
+      check(item.role !== 'note', field + ' cannot have an RTL condition.')
+      item.rtlCondition = text(box.rtlCondition, field + ' RTL condition')
+    }
     if (box.noteFor !== undefined) {
       check(
         item.role === 'note' && stateIds.has(box.noteFor) && !withRemark.has(box.noteFor),
@@ -404,6 +408,11 @@ export function parseProject(rawString) {
       ...(t.note === undefined ? {} : { note: text(t.note, field + ' note', 32768) }),
       ...(t.route === undefined ? {} : { route: text(t.route, field + ' path') }),
       ...transitionShape(t, field),
+    }
+    if (t.rtlCondition !== undefined) item.rtlCondition = text(t.rtlCondition, field + ' RTL condition')
+    if (t.oneClockConfirmed !== undefined) {
+      check(typeof t.oneClockConfirmed === 'boolean', field + ' has an invalid One Clock confirmation.')
+      item.oneClockConfirmed = t.oneClockConfirmed
     }
     return readRich(t, item, ['label', 'note'], field)
   })

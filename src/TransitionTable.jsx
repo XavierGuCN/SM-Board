@@ -3,7 +3,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { Globe, GripVertical, ListTree, Plus, Printer, Redo2, Search, Trash2, Undo2, X } from 'lucide-react'
 import { applyInlineEdit, describeField } from './inlineText'
 import { createEditor, renderFormattedNote } from './richEditor'
-import { conditionSummary, oneClockLabel } from './conditionText'
+import { conditionSummary, editableLabel, isUnconfirmedClock, oneClockLabel } from './conditionText'
 import { useTableOrder } from './useTableOrder'
 import { matchRows, transitionRows } from './transitionRows'
 import { appendTableState } from './tableCreation'
@@ -37,10 +37,10 @@ function Field({ kind, item, field, occurrence = '', placeholder, oneClock }) {
   const name = labels[field] ?? (kind === 'state' ? 'State note' : 'Transition note')
   const key = fieldKey(kind, item.id, field, occurrence)
   const active = key === ui.active
-  const value = oneClock ? '' : item[field]
+  const value = oneClock ? '' : field === 'label' ? editableLabel(item) : item[field]
   const display = oneClock ? (
     <span className="td-clock">{oneClockLabel}</span>
-  ) : item.rich?.[field] ? (
+  ) : item.rich?.[field] && (field !== 'label' || item.label?.trim()) ? (
     <Formatted rich={item.rich[field]} />
   ) : (
     value
@@ -230,15 +230,17 @@ function Transitions({ rows, global = false, state }) {
                     placeholder="Add global condition"
                   />
                 )}
-                {edge && (!readOnly || !box || oneClock || edge.label?.trim()) && (
+                {box?.rtlCondition?.trim() && <div className="td-sources">Global RTL · {box.rtlCondition}</div>}
+                {edge && (!readOnly || !box || oneClock || editableLabel(edge)?.trim()) && (
                   <Field
                     kind="edge"
                     field="label"
                     item={edge}
-                    oneClock={oneClock}
+                    oneClock={isUnconfirmedClock(edge, box)}
                     placeholder="+ Add edge condition"
                   />
                 )}
+                {edge?.rtlCondition?.trim() && <div className="td-sources">RTL · {edge.rtlCondition}</div>}
                 {box && <div className="td-sources">{sources}</div>}
               </td>
               {!readOnly && (
@@ -307,9 +309,10 @@ function Sections({ rows, filter = false }) {
                     key={edge.id}
                     type="button"
                     onClick={() => jump('global', edge.id)}
-                    title={conditionSummary(edge, box)}
+                    title={(edge.to === state.id ? 'Global hold · ' : '') + conditionSummary(edge, box)}
                   >
                     {priority}
+                    {edge.to === state.id && ' · Hold'}
                   </button>
                 ))}
               </div>

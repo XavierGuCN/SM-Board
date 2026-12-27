@@ -1,5 +1,5 @@
 import { checkCondition } from './fsmDiagnostics.js'
-import { sourceSet } from './conditionSources.js'
+import { conditionTerms, isUnconfirmedClock } from './conditionText.js'
 import { transitionRows } from './transitionRows.js'
 import { highlightVerilog, isVerilogKeyword } from './verilogHighlight.js'
 
@@ -37,7 +37,7 @@ function symbols(states) {
 // Encodings are consecutive in state-list order. Ranges therefore work even
 // for custom display IDs. Keep disjoint ranges separate.
 function scopeExpression(doc, row, names, current) {
-  const sources = sourceSet(doc, row.box, row.edge.to)
+  const sources = row.sourceIds
   if (sources === null) return ''
   const states = doc.states
   const runs = []
@@ -98,7 +98,7 @@ function singleLineCondition(value) {
 // Offsets are relative to the generated expression, including parens around
 // each global term. Identical expressions may belong to different edges.
 function condition(row, scope, label) {
-  const terms = [row.box?.text, row.edge.label].filter((v) => v?.trim()).map(singleLineCondition)
+  const terms = conditionTerms(row.edge, row.box).map(singleLineCondition)
   const wrap = terms.length + Number(!!scope) > 1
   const issues = []
   let text = ''
@@ -108,6 +108,7 @@ function condition(row, scope, label) {
     for (const issue of checkCondition(term)) {
       issues.push({
         ...issue,
+        draft: true,
         message: label + ' · ' + issue.message,
         start: text.length + issue.start,
         end: text.length + issue.end,
@@ -155,6 +156,7 @@ function emitter(unit, beginEnd, names) {
     const name = names.get(dest)
     const line = write(prefix + name + ';', target, 'assignment')
     line.reference = { id: dest, start: prefix.length, end: prefix.length + name.length }
+    return line
   }
   function branch(depth, keyword, expr, lhs, dest, target) {
     const indent = unit.repeat(depth)
@@ -188,20 +190,32 @@ function emitter(unit, beginEnd, names) {
   return { write, report, startPart, assign, branch, result }
 }
 
+function checkClock(out, row, label, line) {
+  if (isUnconfirmedClock(row.edge, row.box)) {
+    out.report(
+      { message: label + ' · Unconfirmed One Clock. Verify that no additional condition is needed.' },
+      line,
+    )
+  }
+}
+
 function stateLogic(out, { state, outgoing }, next) {
   const lhs = next + ' = '
   const hold = stateTarget(state.id)
   if (!outgoing.length) return out.assign(3, lhs, state.id, hold)
   for (const [i, row] of outgoing.entries()) {
     const target = edgeTarget(row)
+    const label = state.code + ' ' + row.priority
     if (row.oneClock && i === outgoing.length - 1) {
-      if (i) out.branch(3, 'else', null, lhs, row.edge.to, target)
-      else out.assign(3, lhs, row.edge.to, target)
+      const line = i
+        ? out.branch(3, 'else', null, lhs, row.edge.to, target)
+        : out.assign(3, lhs, row.edge.to, target)
+      checkClock(out, row, label, line)
       return
     }
-    const label = state.code + ' ' + row.priority
     const expr = condition(row, '', label)
     const line = out.branch(3, i ? 'else if' : 'if', expr, lhs, row.edge.to, target)
+    checkClock(out, row, label, line)
     if (row.oneClock) out.report({ message: label + ' is unconditional. Later branches cannot run.' }, line)
   }
   out.branch(3, 'else', null, lhs, state.id, hold)
@@ -304,6 +318,7 @@ export function generateFsmCode(doc, options = {}) {
     }
     const expr = condition(row, scope, row.priority)
     const line = out.branch(1, 'else if', expr, lhs, row.edge.to, target)
+    checkClock(out, row, row.priority, line)
     if (row.oneClock && !scope)
       out.report({ message: row.priority + ' is unconditional and overrides all lower priorities.' }, line)
   }

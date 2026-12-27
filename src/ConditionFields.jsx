@@ -53,6 +53,24 @@ export function GlobalTarget({ doc, item, commit, to, onChange }) {
   )
 }
 
+export function RtlCondition({ item, update }) {
+  return (
+    <label className="stack rtl-condition">
+      RTL condition
+      <textarea
+        rows={2}
+        aria-label="RTL condition"
+        className="field code"
+        value={item.rtlCondition ?? ''}
+        placeholder="Optional · defaults to diagram text"
+        maxLength={4096}
+        spellCheck={false}
+        onChange={(event) => update(event.target.value || undefined)}
+      />
+    </label>
+  )
+}
+
 export function ConditionFields({ doc, item, commit }) {
   const outgoing = doc.transitions.filter((edge) => edge.from === item.id)
 
@@ -63,6 +81,13 @@ export function ConditionFields({ doc, item, commit }) {
 
   return (
     <>
+      <RtlCondition
+        item={item}
+        update={(rtlCondition) => {
+          const texts = doc.texts.map((box) => (box.id === item.id ? { ...box, rtlCondition } : box))
+          commit({ ...doc, texts }, item.id + '-rtl')
+        }}
+      />
       {outgoing.length <= 1 ? (
         <GlobalTarget {...{ doc, item, commit }} to={outgoing[0]?.to} onChange={changeTarget} />
       ) : (

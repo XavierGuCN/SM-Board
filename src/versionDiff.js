@@ -1,3 +1,4 @@
+import { editableLabel } from './conditionText.js'
 import { defaultVerticalGap, neutralColor, priorityModes } from './model.js'
 import { followingLabel } from './conditionSources.js'
 import { isAutoCode } from './numbering.js'
@@ -219,7 +220,8 @@ function transitionFields(edge, ctx, other, extra) {
   return {
     From: ctx.ref(edge.from),
     To: ctx.ref(edge.to),
-    'Transition condition': edge.label,
+    'Transition condition': editableLabel(edge),
+    'RTL condition': edge.rtlCondition,
     'Condition formatting': formatting(edge.rich?.label),
     'Condition position': extra(
       edge.labelRatio === undefined ? 'Auto' : number(edge.labelRatio * 100) + '%',
@@ -250,6 +252,7 @@ function textFields(box, ctx, other, extra) {
     'Note owner': box.noteFor && ctx.ref(box.noteFor),
     // An external remark is the same text as its owner's note.
     Text: box.noteFor ? undefined : box.text,
+    'RTL condition': box.rtlCondition,
     'Text formatting': box.noteFor ? undefined : formatting(box.rich?.text),
     'Anchored to': anchor ? ctx.ref(anchor.id) : anchor === null ? 'Free' : 'Auto',
     Position: anchor ? undefined : point(box),

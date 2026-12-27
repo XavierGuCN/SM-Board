@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, CircleAlert, Columns3, Download, Info, Plus, Rows3, Trash2, X } from 'lucide-react'
 import { uid } from './model.js'
 import { moveState, moveWithKeys, useOrderDrag, moveVisibleSignal, useSignalOrder } from './order.js'
@@ -248,8 +248,7 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) 
   )
 }
 
-function SignalEditor({ signal, signals, onSubmit, onRemove, onCancel }) {
-  const [form, setForm] = useState(signal)
+function SignalEditor({ signal, signals, form, setForm, direct, onSubmit, onRemove, onCancel }) {
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const set = (key, value) => {
@@ -362,11 +361,54 @@ function SignalEditor({ signal, signals, onSubmit, onRemove, onCancel }) {
             Cancel
           </button>
           <button type="submit" className="sm-btn sm-primary">
-            {signal.id ? 'Save' : 'Add signal'}
+            {signal.id ? (direct ? 'Save' : 'Apply to table') : 'Add signal'}
           </button>
         </footer>
       )}
     </form>
+  )
+}
+
+function DiscardChanges({ editing, cancel, discard }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    el.showModal()
+    return () => el.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className="sm-dialog sm-compact"
+      aria-labelledby="sm-discard-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        cancel()
+      }}
+    >
+      <div className="sm-footer sm-confirm">
+        <p id="sm-discard-title">
+          {editing ? 'Discard changes to this signal?' : 'Discard unsaved changes to the output table?'}
+        </p>
+        <button type="button" className="sm-btn" onClick={cancel}>
+          Keep editing
+        </button>
+        <button type="button" className="sm-btn sm-danger" onClick={discard}>
+          Discard changes
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
+// Matrix edits are immutable. Compare only changed rows so that typing a
+// value and then restoring it does not leave a false unsaved warning.
+function changedRows(rows, original) {
+  return (
+    rows !== original &&
+    (rows.length !== original.length ||
+      rows.some((row, i) => row !== original[i] && JSON.stringify(row) !== JSON.stringify(original[i])))
   )
 }
 
@@ -380,9 +422,40 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
   const [editing, setEditing] = useState(() =>
     readOnly ? null : initial === 'new' ? blankSignal() : doc.signals.find((s) => s.id === initial),
   )
-  const close = () => {
+  const [form, setForm] = useState(editing)
+  const [confirming, setConfirming] = useState(false)
+  const dirtyTable = useMemo(
+    () =>
+      !readOnly &&
+      (changedRows(draft.signals, doc.signals) ||
+        changedRows(draft.states, doc.states) ||
+        changedRows(draft.visible, doc.visible) ||
+        draft.useStateOrder !== doc.useStateOrder),
+    [draft, doc, readOnly],
+  )
+  const dirtyForm = editing && Object.keys(form).some((key) => String(form[key]) !== String(editing[key]))
+  const unsaved = Boolean(dirtyTable || dirtyForm)
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (e) => {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
+  const edit = (signal) => {
+    setEditing(signal)
+    setForm(signal)
+  }
+  const discard = () => {
+    setConfirming(false)
     if (initial || !editing) onClose()
     else setEditing(null)
+  }
+  const close = () => {
+    if (editing ? dirtyForm : dirtyTable) setConfirming(true)
+    else discard()
   }
   const commit = (next) => {
     if (initial) onSave(next)
@@ -415,6 +488,11 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
             <h2 id="sm-title">
               {editing ? (editing.id ? 'Edit output signal' : 'Add output signal') : 'Output signals'}
             </h2>
+            {unsaved && (
+              <p className="sm-unsaved" role="status">
+                Unsaved changes
+              </p>
+            )}
             {!editing && (
               <p>
                 {draft.states.length} {draft.states.length === 1 ? 'state' : 'states'} ·{' '}
@@ -452,7 +530,7 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
               </div>
               <SignalFilter signals={draft.signals} hidden={hidden} filter={filter} count={signals.length} />
               {!readOnly && (
-                <button type="button" className="sm-btn sm-add" onClick={() => setEditing(blankSignal())}>
+                <button type="button" className="sm-btn sm-add" onClick={() => edit(blankSignal())}>
                   <Plus size={16} /> Add signal
                 </button>
               )}
@@ -466,6 +544,9 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
           <SignalEditor
             signal={editing}
             signals={draft.signals}
+            form={form}
+            setForm={setForm}
+            direct={!!initial}
             onCancel={close}
             onSubmit={(s) => commit(saveSignal(draft, s))}
             onRemove={() => commit(removeSignal(draft, editing.id))}
@@ -477,7 +558,7 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
               signals={signals}
               columns={columns}
               setDoc={setDraft}
-              edit={setEditing}
+              edit={edit}
               clearFilter={clearFilter}
               readOnly={readOnly}
             />
@@ -507,10 +588,14 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
                 )}
                 {!readOnly && (
                   <>
-                    <button type="button" className="sm-btn" onClick={onClose}>
+                    <button type="button" className="sm-btn" onClick={close}>
                       Cancel
                     </button>
-                    <button type="button" className="sm-btn sm-primary" onClick={() => onSave(draft)}>
+                    <button
+                      type="button"
+                      className="sm-btn sm-primary"
+                      onClick={() => (dirtyTable ? onSave(draft) : onClose())}
+                    >
                       Save changes
                     </button>
                   </>
@@ -520,6 +605,9 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
           </>
         )}
       </div>
+      {confirming && (
+        <DiscardChanges editing={editing} cancel={() => setConfirming(false)} discard={discard} />
+      )}
     </dialog>
   )
 }

@@ -35,11 +35,11 @@ function project() {
   }
 }
 
-async function open(page) {
+async function open(page, doc = project()) {
   await page.addInitScript((doc) => {
     const key = 'stateflow.editor.project.v1'
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
-  }, project())
+  }, doc)
   await page.goto('/')
   await expect(page.locator('[data-state]')).toHaveCount(4)
 }
@@ -51,7 +51,7 @@ test('Auto counts global transitions at their effective sources, not by total nu
   // Two disjoint global rules. Neither state has a choice.
   const solo = canvasPriorities(doc)
   expect(solo.labels.size).toBe(0)
-  expect([...solo.globals.keys()].sort()).toEqual(['s2', 's3'])
+  expect([...solo.globals.keys()].sort()).toEqual(['s2', 's3', 's4'])
   doc.texts[0].sourceIds.push('s2')
   expect([...canvasPriorities(doc).labels.values()]).toEqual(['G1', 'G2'])
   doc.texts[0].sourceIds = []
@@ -73,7 +73,7 @@ test('Priorities switch between Auto, Always and Off without changing transition
   await expect(badges(page, 's1')).toHaveCount(0)
   await expect(badges(page, 's2')).toHaveText(['G1', 'G2'])
   await expect(badges(page, 's3')).toHaveText(['G1'])
-  await expect(badges(page, 's4')).toHaveText(['G1'])
+  await expect(badges(page, 's4')).toHaveText(['G1', 'G2'])
   const badge = await page.locator('[data-global-state=s2]').boundingBox()
   const state = await page.locator('[data-state=s2] .node-base').boundingBox()
   expect(badge.x).toBeGreaterThan(state.x + state.width / 2)
@@ -99,6 +99,9 @@ test('Changing global order, source scope and state order updates badges and loc
   await page.locator('[data-text=fault]').click()
   await page.getByRole('checkbox', { name: 'S2 STATE_2' }).uncheck()
   await expect(badges(page, 's2')).toHaveText(['G2'])
+  // S4 still chooses between G1 (hold) and G2 (reset).
+  await expect(rank(page, 'f')).toHaveText('G1')
+  await page.getByRole('checkbox', { name: 'S4 STATE_4' }).uncheck()
   await expect(rank(page, 'f')).toHaveCount(0)
   await click(page, 'State order')
   await click(page, 'Move S1 down')
@@ -110,4 +113,80 @@ test('Changing global order, source scope and state order updates badges and loc
   await expect(badges(page, 's3')).toHaveText(['G2'])
   await badges(page, 's3').click()
   await expect(page.locator('.global-box.active')).toHaveAttribute('data-text', 'reset')
+})
+
+function holdingProject() {
+  const doc = project()
+  doc.texts[1].sourceIds = ['s2']
+  doc.texts.push({
+    id: 'hold',
+    role: 'global',
+    x: -360,
+    y: 414,
+    text: 'pause',
+    rtlCondition: 'pause_req',
+    sourceIds: ['s3', 's4'],
+  })
+  doc.transitions.push(
+    { id: 'next', from: 's4', to: 's1', label: 'advance' },
+    { id: 'h', from: 'hold', to: 's4', label: '' },
+  )
+  return doc
+}
+
+test('Global holds remain visible before local exits while diagonal coverage stays excluded', async ({
+  page,
+}) => {
+  await open(page, holdingProject())
+  await page.locator('[data-state=s3] .node-base').click()
+  const priorities = page.locator('.route-row .count')
+  await expect(priorities).toHaveText(['G1', 'G3', 'P1'])
+  await expect(page.locator('.route-row').nth(1)).not.toContainText('Global hold')
+  await page.locator('[data-state=s4] .node-base').click()
+  await expect(priorities).toHaveText(['G1', 'G3', 'P1'])
+  await expect(page.locator('.route-row').nth(1)).toContainText('Global hold')
+  await expect(page.locator('[data-global-state=s4] [data-global-edge=h]')).toHaveAccessibleName(
+    /G3.*Global hold.*pause/,
+  )
+  await expect(page.locator('[data-edge=h] .edge-flow')).toHaveCount(1)
+  await click(page, 'Transition table')
+  await expect(page.locator('[data-edge-id=h]')).toContainText('Global RTL · pause_req')
+  await expect(page.locator('[data-state-id=s3] .td-applicable button')).toHaveText(['G1', 'G3'])
+  await expect(page.locator('[data-state-id=s4] .td-applicable button')).toHaveText(['G1', 'G3 · Hold'])
+  await page.keyboard.press('Escape')
+  await click(page, 'Transition coverage')
+  const conditions = page.getByRole('tooltip').locator('.tt-condition')
+  await page.locator('[data-from=s3] [data-to=s4]').hover()
+  await expect(conditions).toHaveText([/G3.*pause/, /P1.*done/])
+  const diagonal = page.locator('[data-from=s4] [data-to=s4]')
+  await expect(diagonal).toHaveText('—')
+  await diagonal.hover()
+  await expect(conditions).toHaveText([/G3.*Global hold.*pause/])
+  await page.getByRole('checkbox', { name: 'Include global conditions' }).uncheck()
+  await diagonal.hover()
+  await expect(page.getByRole('tooltip')).toBeHidden()
+})
+
+test('Shared views show global holds and retain the target among source states', async ({ page }) => {
+  const id = 'A'.repeat(22)
+  await page.route('**/api/shares/' + id, (route) =>
+    route.fulfill({
+      json: holdingProject(),
+      headers: { 'X-Share-Expires': String(Date.now() + 60000) },
+    }),
+  )
+  await page.addInitScript((id) => history.replaceState(null, '', '/s/' + id), id)
+  await page.goto('/')
+  await page.locator('[data-state=s4] .node-base').click()
+  const inspector = page.locator('.viewer-inspector')
+  await expect(inspector.getByRole('heading')).toHaveText([
+    'State properties',
+    'Global conditions',
+    'Outgoing transitions',
+    'Incoming transitions',
+  ])
+  const hold = inspector.getByRole('button', { name: /G3.*Global hold.*pause/ })
+  await hold.click()
+  await expect(inspector.getByText('pause_req', { exact: true })).toBeVisible()
+  await expect(inspector.getByRole('button', { name: /S4.*STATE_4.*Global hold/ })).toBeVisible()
 })

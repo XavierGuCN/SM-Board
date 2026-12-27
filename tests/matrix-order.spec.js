@@ -37,6 +37,7 @@ for (const stateColumns of [false, true]) {
         .getByRole('textbox'),
     ).toHaveValue('111')
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('button', { name: 'Discard changes' }).click()
     await open()
     await expect(axis).toHaveAttribute('aria-pressed', 'true')
     await expect(codes).toHaveText(original)

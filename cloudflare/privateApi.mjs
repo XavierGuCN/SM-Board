@@ -201,6 +201,13 @@ async function invoke(request, env, ctx) {
     action.op = change.op
     if (change.op === 'rename') action.name = change.name
   } else if ((!id && method === 'POST') || (id && method === 'PUT')) {
+    if (id && request.headers.has('X-SM-Rename')) {
+      try {
+        action.renameTo = decodeURIComponent(request.headers.get('X-SM-Rename'))
+      } catch {
+        return fail(400)
+      }
+    }
     action.raw = await body(request, projectLimit)
     action.op = id ? 'update' : 'create'
   } else return fail(405)

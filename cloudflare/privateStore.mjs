@@ -105,7 +105,8 @@ export class PrivateStore {
       if (!['create', 'update', 'read', 'rename', 'trash', 'restore'].includes(op)) return invalid
       const id = op === 'create' ? crypto.randomUUID() : action.id
       if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) return invalid
-      if (['create', 'update', 'rename'].includes(op) && !validName(name)) return invalid
+      if ((op === 'create' || op === 'rename' || (op === 'update' && name !== undefined)) && !validName(name))
+        return invalid
       const row = this.lookup(owner, id)
       const error = this.check(action, row)
       if (error) return error
@@ -182,7 +183,7 @@ export class PrivateStore {
         if (previous) {
           this.sql(
             'UPDATE private_projects SET name=?,revision=revision+1,updatedAt=?,path=? WHERE owner=? AND id=?',
-            name.trim(),
+            name === undefined ? previous.name : name.trim(),
             at,
             path,
             owner,

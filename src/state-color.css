@@ -126,6 +126,9 @@
   font-size: 13px;
   color: var(--ink);
 }
+.route-target > span:first-child {
+  white-space: nowrap;
+}
 .route-target {
   display: flex;
   align-items: center;

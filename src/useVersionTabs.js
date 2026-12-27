@@ -3,7 +3,17 @@ import { listVersions, loadCanvas, saveCanvas, saveVersions, updateVersion } fro
 
 // The draft has ID 0. It remains reachable even after opening a saved version.
 // The working document in localStorage always mirrors the tab on screen.
-export function useVersionTabs({ doc, activeId, popup, modal, close, notify, activate, discard }) {
+export function useVersionTabs({
+  doc,
+  activeId,
+  popup,
+  modal,
+  close,
+  notify,
+  activate,
+  discard,
+  currentWorkspace,
+}) {
   const { projectId } = doc
   const [rows, setRows] = useState([])
   const [loaded, setLoaded] = useState(false)
@@ -43,8 +53,8 @@ export function useVersionTabs({ doc, activeId, popup, modal, close, notify, act
 
   // Serialize tab writes. Switching waits for this queue so a fast edit and
   // click cannot read a stale snapshot or write to the destination tab.
-  function write() {
-    const save = () => saveCanvas(projectId, activeId, doc)
+  function write(guard) {
+    const save = () => saveCanvas(projectId, activeId, doc, guard)
     const task = pending.current.then(save, save)
     pending.current = task
     return task
@@ -56,7 +66,7 @@ export function useVersionTabs({ doc, activeId, popup, modal, close, notify, act
     // A switch has just read or created this snapshot. Only edits and
     // recovering the last local document on page load need a write.
     if (!activeId || (previous !== null && previous !== activeId)) return
-    const task = write()
+    const task = write(previous === null ? currentWorkspace : undefined)
     task.catch((err) => {
       if (pending.current === task) {
         setWriteFailed(true)

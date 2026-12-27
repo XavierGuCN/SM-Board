@@ -4,7 +4,7 @@
 
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
-- **FSM code**  Choose `Export → Generate FSM code` to explore the diagram and Verilog side by side. Click a state, transition or code line to find its match. Select a diagnostic to locate the issue. Set indentation and choose whether single-statement branches use `begin/end`, then copy or download the `.sv` file. The generator includes the state register and next-state logic, with Part 3 reserved for outputs.
+- **FSM code**  Choose `Export → Generate FSM code` to explore the diagram and Verilog side by side. Click a state, transition or code line to find its match. Select a diagnostic to locate the issue. To keep a description on the diagram, enter a separate `RTL condition` in the inspector for code generation. Set indentation and choose whether single-statement branches use `begin/end`, then copy or download the `.sv` file. The generator includes the state register and next-state logic, with Part 3 reserved for outputs.
 - **Project sharing**  Choose `Share → Create link` to share a read-only snapshot. Anyone with the link can see hidden signals and notes and use `Edit a copy` to work independently. Changes stay local until you update the link.
 - **Shared transitions**  Select the source states, press `G` to place a condition, then choose a destination. The box fits the longest line. Press Enter to break the expression across lines. Check `From all following states` to keep the sources in sync with the states after the target.
 - **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to add a source. Shift-drag a dot onto a state to anchor it in place, or onto an alignment guide to anchor it at the snapped position. Double-click to reset.
@@ -31,7 +31,7 @@ Signals appear in columns and states in rows by default. Swap the axes, filter s
 
 ## Transition table
 
-Global conditions appear first. Each outgoing transition is indented under its state and shows the priority, destination, and condition, with the note below. A blank condition shows a gray `One Clock` placeholder in the table and an exclamation mark on the diagram. Double-click the mark to save `One Clock` as the actual condition.
+Global conditions appear first. Each outgoing transition is indented under its state and shows the priority, destination, and condition, with the note below. A blank condition shows a gray `One Clock` placeholder in the table and an exclamation mark on the diagram. Double-click the mark to confirm the transition on the next clock. Confirmation leaves the generated code unchanged.
 
 Add or delete states, global conditions, and outgoing transitions in the table. Choose an existing destination or create one as you add a transition. Drag the handles on the left to reorder states or change priorities within one state (`P`) or across the diagram (`G`). Click a destination ID or a label such as `G1` to jump to its entry.
 

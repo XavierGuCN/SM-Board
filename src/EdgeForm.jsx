@@ -2,12 +2,12 @@ import React, { useMemo } from 'react'
 import { ArrowDownUp, Trash2 } from 'lucide-react'
 import { transitionPriorities, movePriority } from './priorities'
 import { changedEdge, reversePatch } from './editing'
-import { oneClockLabel } from './conditionText.js'
+import { editableLabel, oneClockLabel } from './conditionText.js'
 import { edgeDetails } from './geometry'
 import { junctionPreference, setJunction } from './junctions.js'
 import { LineChoices, changeLineStyle } from './LineChoices'
 import { NoteField } from './NoteForm'
-import { GlobalTarget } from './ConditionFields'
+import { GlobalTarget, RtlCondition } from './ConditionFields'
 
 const ports = { auto: 'Auto', top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' }
 const routes = {
@@ -212,13 +212,23 @@ export default function EdgeForm({ doc, item, commit, remove, choose, selection,
           id="edge-label"
           aria-label="Transition condition"
           className="field code"
-          value={item.label}
-          placeholder={fromText?.text?.trim() ? 'Optional edge condition' : oneClockLabel}
+          value={editableLabel(item)}
+          placeholder={
+            item.rtlCondition?.trim()
+              ? 'Optional diagram text'
+              : fromText?.text?.trim() || fromText?.rtlCondition?.trim()
+                ? 'Optional edge condition'
+                : oneClockLabel
+          }
           maxLength={4096}
           spellCheck={false}
-          onChange={(e) => patch({ label: e.target.value }, 'label')}
+          onChange={(e) => patch({ label: e.target.value, oneClockConfirmed: undefined }, 'label')}
         />
       </label>
+      <RtlCondition
+        item={item}
+        update={(rtlCondition) => patch({ rtlCondition, oneClockConfirmed: undefined }, 'rtl')}
+      />
       {item.labelRatio !== undefined && (
         <div className="label-position">
           <span>Label position · {Math.round(item.labelRatio * 100)}%</span>

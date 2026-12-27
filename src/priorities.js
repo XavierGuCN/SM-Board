@@ -1,5 +1,5 @@
 import { conditionSummary } from './conditionText.js'
-import { sourceSet } from './conditionSources.js'
+import { includesSource, sourceSet } from './conditionSources.js'
 
 // Older projects stored a single on/off switch. Preserve their display on import.
 export function priorityMode(doc) {
@@ -9,18 +9,37 @@ export function priorityMode(doc) {
 // Transition order is persisted in the project. All global sources share
 // one list, while each ordinary state has its own list.
 export function transitionPriorities(doc) {
-  const globals = new Set(doc.texts?.filter((t) => t.role !== 'note').map((t) => t.id))
+  const boxes = new Map(doc.texts?.filter((t) => t.role !== 'note').map((t) => [t.id, t]))
   const groups = new Map()
   const result = new Map()
   for (const edge of doc.transitions) {
-    const global = globals.has(edge.from)
-    const key = global ? null : edge.from
+    const box = boxes.get(edge.from)
+    const key = box ? null : edge.from
     if (!groups.has(key)) groups.set(key, [])
     const siblings = groups.get(key)
     const rank = siblings.push(edge)
-    result.set(edge.id, { siblings, rank, label: (global ? 'G' : 'P') + rank })
+    result.set(edge.id, { box, siblings, rank, label: (box ? 'G' : 'P') + rank })
   }
   return result
+}
+
+// The register evaluates global conditions before applying any local result.
+// A destination included among its own sources still holds the state
+// even if a local condition would otherwise advance it.
+export function orderedRules(doc) {
+  const priorities = transitionPriorities(doc)
+  const global = []
+  const local = []
+  for (const edge of doc.transitions) {
+    const { label: priority, box } = priorities.get(edge.id)
+    if (box) global.push({ edge, box, priority, sourceIds: sourceSet(doc, box, edge.to) })
+    else local.push({ edge, priority })
+  }
+  return global.concat(local)
+}
+
+export function rulesForState(rules, id) {
+  return rules.filter(({ edge, box, sourceIds }) => (box ? includesSource(sourceIds, id) : edge.from === id))
 }
 
 // Reorder just the slots in this priority list so unrelated edges keep
@@ -44,25 +63,22 @@ export function canvasPriorities(doc) {
   const globals = new Map()
   if (mode === 'off') return { labels, globals }
 
-  const priorities = transitionPriorities(doc)
-  const boxes = new Map(doc.texts?.filter((t) => t.role !== 'note').map((t) => [t.id, t]))
   const states = new Map(doc.states.map((s) => [s.id, s.code]))
   const local = new Map()
-  for (const edge of doc.transitions) {
-    const box = boxes.get(edge.from)
-    const priority = priorities.get(edge.id)
-    if (mode === 'always') labels.set(edge.id, priority.label)
+  for (const rule of orderedRules(doc)) {
+    const { edge, box, priority, sourceIds } = rule
+    if (mode === 'always') labels.set(edge.id, priority)
     if (!box) {
-      local.set(edge.from, priority.siblings)
+      if (!local.has(edge.from)) local.set(edge.from, [])
+      local.get(edge.from).push(rule)
       continue
     }
-    const sources = sourceSet(doc, box, edge.to) ?? states.keys()
     const condition = conditionSummary(edge, box)
-    const rule = { id: edge.id, boxId: box.id, label: priority.label, condition, target: states.get(edge.to) }
-    for (const id of sources) {
-      if (id === edge.to || !states.has(id)) continue
+    const badge = { id: edge.id, boxId: box.id, label: priority, condition, target: states.get(edge.to) }
+    for (const id of sourceIds ?? states.keys()) {
+      if (!states.has(id)) continue
       if (!globals.has(id)) globals.set(id, [])
-      globals.get(id).push(rule)
+      globals.get(id).push(id === edge.to ? { ...badge, hold: true } : badge)
     }
   }
   if (mode === 'auto') {
@@ -70,7 +86,7 @@ export function canvasPriorities(doc) {
       const outgoing = local.get(id) ?? []
       const rules = globals.get(id) ?? []
       if (outgoing.length + rules.length < 2) continue
-      for (const edge of outgoing) labels.set(edge.id, priorities.get(edge.id).label)
+      for (const { edge, priority } of outgoing) labels.set(edge.id, priority)
       for (const rule of rules) labels.set(rule.id, rule.label)
     }
   }

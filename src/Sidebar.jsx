@@ -17,10 +17,10 @@ import {
   Table2,
   ChevronRight,
 } from 'lucide-react'
-import { conditionSummary, isOneClock } from './conditionText.js'
+import { conditionSummary, isUnconfirmedClock } from './conditionText.js'
 import { followsNumber, isAutoCode, numberByPosition } from './numbering'
 import { StateNumber } from './StateNumber'
-import { priorityMode, transitionPriorities } from './priorities.js'
+import { orderedRules, priorityMode, rulesForState } from './priorities.js'
 import { applyVerticalGap } from './geometry'
 import {
   defaultVerticalGap,
@@ -38,7 +38,6 @@ import { ShapePicker } from './Shape'
 import { NoteField, NoteForm } from './NoteForm'
 import { AnchorFields } from './AnchorFields'
 import { ConditionFields } from './ConditionFields'
-import { includesSource, sourceSet } from './conditionSources.js'
 import { editRemark } from './annotations'
 import { moveState, moveWithKeys, useOrderDrag, moveSignal, useSignalOrder } from './order'
 import { PositionField } from './StateOrder'
@@ -249,12 +248,12 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
   const reorder = (id, index) => commit(moveState(doc, id, index))
   const drag = useOrderDrag(doc.states, reorder)
   const signalDrag = useSignalOrder(doc, (id, index) => commit(moveSignal(doc, id, index)))
-  const sortable = doc.states.length > 1
   const numbered = numberByPosition(doc.states)
   const [search, setSearch] = useState(null)
+  const query = search?.trim().toLowerCase()
+  const sortable = doc.states.length > 1 && !query
   const list = doc.states.filter(
-    (s) =>
-      !search || [s.code, s.name].some((value) => value.toLowerCase().includes(search.trim().toLowerCase())),
+    (s) => !query || [s.code, s.name].some((value) => value.toLowerCase().includes(query)),
   )
   return (
     <>
@@ -310,16 +309,16 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
                   locate(s.id)
                 }}
                 className="nav-state"
-                {...(sortable && !search ? drag.bind(s.id) : {})}
-                onKeyDown={(e) => moveWithKeys(e, doc, s.id, reorder)}
-                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                {...(sortable && {
+                  ...drag.bind(s.id),
+                  onKeyDown: (e) => moveWithKeys(e, doc, s.id, reorder),
+                  'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
+                })}
                 title={
                   s.code +
                   ' · ' +
                   s.name +
-                  (sortable && !search
-                    ? '. Drag or press Alt + ↑ / ↓ to reorder and update automatic IDs.'
-                    : '')
+                  (sortable ? '. Drag or press Alt + ↑ / ↓ to reorder and update automatic IDs.' : '')
                 }
               >
                 <span className="code truncate">{s.code}</span>
@@ -447,20 +446,9 @@ function StateColor({ tint, patch }) {
 }
 
 function Outgoing({ doc, item, choose }) {
-  const outgoing = doc.transitions.filter((edge) => edge.from === item.id)
-  const shared = new Map()
-  if (item.code) {
-    for (const box of doc.texts) {
-      if (box.role !== 'note') shared.set(box.id, box)
-    }
-    for (const edge of doc.transitions) {
-      const box = shared.get(edge.from)
-      if (box && edge.to !== item.id && includesSource(sourceSet(doc, box, edge.to), item.id))
-        outgoing.push(edge)
-    }
-  }
+  const rules = orderedRules(doc)
+  const outgoing = item.code ? rulesForState(rules, item.id) : rules.filter(({ edge }) => edge.from === item.id)
   if (!outgoing.length) return null
-  const priorities = transitionPriorities(doc)
   const targets = new Map(doc.states.map((s) => [s.id, s]))
   return (
     <section className="form-group">
@@ -468,17 +456,16 @@ function Outgoing({ doc, item, choose }) {
         <h3>Outgoing transitions</h3>
         <span className="count">{outgoing.length}</span>
       </div>
-      {outgoing.map((edge) => {
+      {outgoing.map(({ edge, box, priority }) => {
         const target = targets.get(edge.to)
-        const box = shared.get(edge.from) ?? item
-        const oneClock = isOneClock(edge, box)
+        const oneClock = isUnconfirmedClock(edge, box)
         const condition = conditionSummary(edge, box)
-        const priority = priorities.get(edge.id).label
+        const hold = box && edge.to === item.id
         return (
           <button
             key={edge.id}
             className="route-row priority-row"
-            title={priority + ' ' + condition + ' → ' + target.code + ' · ' + target.name}
+            title={`${priority}${hold ? ' · Global hold ·' : ''} ${condition} → ${target.code} · ${target.name}`}
             onClick={() => choose({ kind: 'edge', id: edge.id })}
           >
             <span className="count">{priority}</span>
@@ -487,7 +474,7 @@ function Outgoing({ doc, item, choose }) {
                 {condition}
               </span>
               <span className="route-target">
-                <ArrowRight size={13} />
+                {hold ? <span>Global hold</span> : <ArrowRight size={13} />}
                 <span className="truncate code">{target.code}</span>
                 <span className="truncate">{target.name}</span>
               </span>

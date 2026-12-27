@@ -141,7 +141,6 @@ export function usePrivateProjects({
   popup,
   close,
   notify,
-  rename,
   Dialog,
 }) {
   const [auth, setAuth] = useState(null)
@@ -163,6 +162,13 @@ export function usePrivateProjects({
 
   function link(value) {
     setLinks((old) => new Map(old).set(session, value))
+  }
+
+  // A library title belongs to the cloud record. Version switches and
+  // restored snapshots can have entirely different document names.
+  function rename(name) {
+    if (upload.current?.session === session) upload.current.renameTo = name
+    if (localLink) link({ ...localLink, renameTo: name })
   }
 
   function show(view) {
@@ -320,14 +326,20 @@ export function usePrivateProjects({
       // A late acknowledgement advances the remote revision, but cannot
       // acknowledge edits made after this upload started.
       const status = attempt.changed ? (sync ? 'pending' : undefined) : 'saved'
-      link(cloudTarget({ ...saved, userId: auth.userId, sync, status }))
+      link(cloudTarget({ ...saved, userId: auth.userId, sync, status, renameTo: attempt.renameTo }))
       if (open) close()
       if (!automatic && !attempt.changed) notify(enable ? 'Cloud Sync enabled.' : 'Saved to the cloud.')
     } catch (err) {
       if (upload.current !== attempt || readMarker() !== auth.marker) return
       if (err.status === 401) return expired()
       // Never silently take the latest revision as our own after a conflict.
-      if (target) link({ ...target, sync: false, status: syncing ? 'paused' : undefined })
+      if (target)
+        link({
+          ...target,
+          renameTo: attempt.renameTo ?? target.renameTo,
+          sync: false,
+          status: syncing ? 'paused' : undefined,
+        })
       if (err.status === 409 || err.status === 404) {
         if (automatic) notify('Cloud Sync paused. Save to Cloud to review this conflict.')
         else {
@@ -375,8 +387,7 @@ export function usePrivateProjects({
     if (item.id !== target?.id) return
     if (op === 'trash') link(undefined)
     if (op === 'rename' && item.revision === target.revision) {
-      link({ ...target, revision: saved.revision })
-      rename(saved.name)
+      link({ ...target, revision: saved.revision, name: saved.name, renameTo: undefined })
     }
   }
 
@@ -439,6 +450,7 @@ export function usePrivateProjects({
   return {
     reveal: enabled ? reveal : undefined,
     target: localLink,
+    rename,
     syncing,
     status,
     toolbar: auth && (

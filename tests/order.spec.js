@@ -114,3 +114,25 @@ test('状态属性可以指定位置，信号表同步显示新顺序', async ({
   await expect(page.locator('.sm-state-name')).toHaveText(['STATE_2', 'STATE_0', 'STATE_1', ...names.slice(3)])
   await expect(page.getByRole('textbox', { name: 'STATE_2 · sig_2', exact: true })).toHaveValue("8'hA0")
 })
+
+test('State search disables drag, accessible reorder shortcuts and Alt+arrows together', async ({ page }) => {
+  const before = await saved(page)
+  await button(page, 'Search states')
+  const filter = page.locator('.state-search')
+  await filter.fill('STATE_3')
+  const row = page.locator('.state-section .nav-state').filter({ hasText: 'STATE_3' })
+  await expect(sidebarNames(page)).toHaveText(['STATE_3'])
+  await expect(row).not.toHaveAttribute('data-order-id')
+  await expect(row).not.toHaveAttribute('aria-keyshortcuts')
+  await expect(row).not.toHaveAttribute('title', /Drag|Alt/)
+  for (const key of ['Alt+ArrowUp', 'Alt+ArrowDown']) {
+    await row.press(key)
+    expect(await saved(page)).toEqual(before)
+  }
+  await filter.clear()
+  await expect(row).toHaveAttribute('data-order-id', 'n3')
+  await expect(row).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown')
+  await row.press('Alt+ArrowUp')
+  await expect(sidebarNames(page).nth(2)).toHaveText('STATE_3')
+  await expect.poll(async () => (await saved(page)).states[2].id).toBe('n3')
+})

@@ -7,7 +7,7 @@ import {
   routeJunctions,
   junctionPosition,
 } from './junctions.js'
-import { isOneClock, oneClockLabel } from './conditionText.js'
+import { displayLabel, isUnconfirmedClock, oneClockLabel } from './conditionText.js'
 import { sourceLabel } from './conditionSources.js'
 import { measureGlobal } from './globalBox.js'
 import { anchor, routeAnchor } from './outline.js'
@@ -146,7 +146,11 @@ export function nodeRects(doc) {
     }
     const sourceText = sourceLabel(doc.states, box, doc.transitions)
     // Older projects predate the role field. Only notes are plain text boxes.
-    return { ...box, kind: 'text', role: 'global', ...measureGlobal(ctx, box, sourceText) }
+    const content =
+      !box.text?.trim() && box.rtlCondition?.trim()
+        ? { ...box, text: box.rtlCondition, rich: undefined }
+        : box
+    return { ...content, kind: 'text', role: 'global', ...measureGlobal(ctx, content, sourceText) }
   })
   return [...states, ...texts]
 }
@@ -416,9 +420,8 @@ export function edgeDetails(doc, edgeId) {
 // A label between frames wraps at a stable width so its own gap cannot
 // change its line breaks on the next layout pass.
 function measureCondition(doc, e, a, b, priority = '', crossing = false) {
-  const oneClock = isOneClock(e, a)
-  const label = e.label?.trim() ? e.label : ''
-  const text = doc.showLabels === false ? '' : oneClock ? oneClockLabel : label
+  const oneClock = isUnconfirmedClock(e, a)
+  const text = doc.showLabels === false ? '' : oneClock ? oneClockLabel : displayLabel(e)
   const pw = priority ? Math.ceil(measure(priority, 12)) + 16 : 0
   const room = Math.abs(a.x - b.x) - (a.w + b.w) / 2
   const horizontal = room > 0 && Math.abs(a.y - b.y) < (a.h + b.h) / 2

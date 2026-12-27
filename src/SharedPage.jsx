@@ -2,10 +2,9 @@ import React, { useEffect, useLayoutEffect, useState } from 'react'
 import { openShared, shareId } from './shareClient.js'
 import { prepareFrames } from './geometry.js'
 import ShareViewer from './ShareViewer.jsx'
+import { copyPrefix, copySlot } from './workspaceStorage.js'
 
-export const copyPrefix = 'stateflow.editor.copy.v1.'
-const copyID = /^[a-f0-9-]{36}$/
-export const copySlot = (id) => (copyID.test(id) ? copyPrefix + id : null)
+export { copyPrefix, copySlot }
 
 export function LocalCopies() {
   const copies = []

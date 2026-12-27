@@ -43,7 +43,8 @@ export class ShareCoordinator extends DurableObject {
     if (!this.projects.authorized(action)) return { status: 401 }
     // Only the authenticated Worker can send project JSON here. Run the
     // complete timeline validation and compression on the DO CPU budget.
-    // Never trust a client-supplied name or a pre-compressed object.
+    // Create from the active snapshot. Existing library titles change only
+    // on explicit rename, validated by PrivateStore before any R2 write.
     if (typeof raw !== 'string' || 'bytes' in action || 'name' in action) return { status: 422 }
     let bundle
     try {
@@ -53,7 +54,8 @@ export class ShareCoordinator extends DurableObject {
     }
     const stream = new Response(bundle.json).body.pipeThrough(new CompressionStream('gzip'))
     const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
-    return this.projects.execute({ op, id, revision, owner, token, name: bundle.name, bytes })
+    const name = op === 'create' ? bundle.name : action.renameTo
+    return this.projects.execute({ op, id, revision, owner, token, name, bytes })
   }
 
   async maintenance() {

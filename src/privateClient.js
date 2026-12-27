@@ -21,22 +21,25 @@ export function remember(marker) {
 // This field lives exclusively in the editor's browser autosave envelope.
 // Never accept it from a JSON import, a history snapshot or a shared project.
 export function cloudTarget(value) {
-  const { id, userId, revision, sync, status } = value || {}
+  const { id, userId, revision, sync, status, name, renameTo } = value || {}
   if (!/^[a-f0-9-]{36}$/.test(id) || !Number.isSafeInteger(revision) || revision < 1) return
   if (!/^[a-f0-9-]{36}$/.test(userId)) return
   return {
     id,
     userId,
     revision,
+    name: typeof name === 'string' ? name : undefined,
+    renameTo: typeof renameTo === 'string' ? renameTo : undefined,
     sync: typeof sync === 'string' ? sync : false,
     status: ['saved', 'pending', 'paused'].includes(status) ? status : undefined,
   }
 }
 
 const unavailable = 'Private storage is temporarily unavailable. Your local project is safe.'
-export async function privateRequest(path, { method = 'GET', body, revision, userId } = {}) {
+export async function privateRequest(path, { method = 'GET', body, revision, userId, renameTo } = {}) {
   const headers = { 'X-SM-Board': '1' }
   if (userId) headers['X-SM-User'] = userId
+  if (renameTo && method === 'PUT') headers['X-SM-Rename'] = encodeURIComponent(renameTo)
   if (body) headers['Content-Type'] = 'application/json'
   if (revision) headers['If-Match'] = '"' + revision + '"'
   let response
@@ -83,6 +86,7 @@ export async function requestProject(auth, item, method, body) {
   const data = await privateRequest(item ? 'projects/' + item.id : 'projects', {
     method,
     revision: item?.revision,
+    renameTo: item?.renameTo,
     body,
     userId: auth.userId,
   })

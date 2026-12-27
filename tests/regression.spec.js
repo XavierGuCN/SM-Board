@@ -56,7 +56,7 @@ test('信号矩阵可新增信号，分别编辑各状态和隐藏信号的值',
   await value('STATE_2 · limit').fill('63')
   await button('Edit signal limit').click()
   await value('Signal name').fill('limit_out')
-  await button('Save').click()
+  await button('Apply to table').click()
   await expect(value('STATE_2 · limit_out')).toHaveValue('63')
   await button('Save changes').click()
   await expect(dialog).toHaveCount(0)

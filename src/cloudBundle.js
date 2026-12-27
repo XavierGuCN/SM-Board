@@ -17,8 +17,8 @@ function mapBundle(data, transform) {
   checkTimeline(data)
   return {
     ...data,
-    project: transform(data.project, data.active === 0),
-    versions: data.versions.map((row, i) => ({ ...row, doc: transform(row.doc, data.active === i + 1) })),
+    project: transform(data.project),
+    versions: data.versions.map((row) => ({ ...row, doc: transform(row.doc) })),
   }
 }
 
@@ -29,9 +29,9 @@ export async function buildCloudBundle(doc, activeId = 0) {
   return bundle
 }
 
-function imported(data, name, projectId) {
-  return mapBundle(data, (source, current) => {
-    const doc = portable(name && current ? { ...source, name } : source)
+function imported(data, projectId) {
+  return mapBundle(data, (source) => {
+    const doc = portable(source)
     if (projectId) doc.projectId = projectId
     return doc
   })
@@ -40,7 +40,7 @@ function imported(data, name, projectId) {
 export async function openCloudBundle(bundle, name, target) {
   const projectId = crypto.randomUUID()
   const key = copySlot(projectId)
-  const timeline = imported(bundle, name, projectId)
+  const timeline = imported(bundle, projectId)
   const { active, versions, project } = timeline
   const current = active ? versions[active - 1].doc : project
   let written
@@ -52,7 +52,7 @@ export async function openCloudBundle(bundle, name, target) {
         ...current,
         _jsonDirty: true,
         _activeVersionId: id || undefined,
-        _cloud: cloudTarget({ ...target, status: 'saved' }),
+        _cloud: cloudTarget({ ...target, name, status: 'saved' }),
       })
       localStorage.setItem(key, raw)
       written = raw
@@ -69,11 +69,11 @@ export async function openCloudBundle(bundle, name, target) {
 }
 
 export function downloadCloudBundle(bundle, name) {
-  const data = imported(bundle, name)
+  const data = imported(bundle)
   const history = data.versions.length > 0
   const current = data.active ? data.versions[data.active - 1].doc : data.project
   const blob = new Blob([JSON.stringify(history ? data : data.project)], {
     type: 'application/json;charset=utf-8',
   })
-  download(blob, current.name + (history ? '-history.json' : '.json'))
+  download(blob, (name || current.name) + (history ? '-history.json' : '.json'))
 }

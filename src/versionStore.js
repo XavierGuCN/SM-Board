@@ -1,6 +1,7 @@
 import { download, parseProject } from './files.js'
 import { uid } from './model.js'
 import { readShape } from './shapes.js'
+import { findWorkspace } from './workspaceStorage.js'
 
 export const HISTORY_FORMAT = 'StateFlow.history.v1'
 const MAX_BACKUP = 128 * 1024 * 1024
@@ -201,10 +202,13 @@ function canvasKey(entries, projectId, id, use) {
   })
 }
 
-export function saveCanvas(projectId, id, doc) {
+export function saveCanvas(projectId, id, doc, currentWorkspace) {
   return access('readwrite', (entries, snapshots) => {
     if (doc.projectId !== projectId) throw Error('This canvas belongs to another project.')
     canvasKey(entries, projectId, id, (key, entry) => {
+      // A delayed recovery on page load must not rewind an entry that
+      // another tab already owns. Check just before writing, inside the transaction.
+      if (currentWorkspace && !currentWorkspace()) return
       if (entry && entry.projectName !== doc.name) entries.put({ ...entry, projectName: doc.name })
       snapshots.put(doc, key)
     })
@@ -230,8 +234,8 @@ export function loadCanvas(projectId, id) {
 // Capture a single project at one IndexedDB revision. A live tab can contain
 // newer text than its queued autosave. Never include file handles or IDs from
 // other projects in the returned backup.
-export async function captureTimeline(doc, activeId = 0, selected) {
-  const projectId = doc?.projectId ?? selected?.[0]?.projectId
+export async function captureTimeline(doc, activeId = 0, backupProjectId) {
+  const projectId = doc?.projectId ?? backupProjectId
   if (!projectId) throw Error('This project has no local identity.')
   const data = await access('readonly', (entries, snapshots, done) => {
     function collect(rows) {
@@ -250,7 +254,7 @@ export async function captureTimeline(doc, activeId = 0, selected) {
         },
         true,
       )
-      if (activeId || !doc)
+      if (activeId)
         read(
           snapshots,
           draftKey(projectId),
@@ -261,23 +265,25 @@ export async function captureTimeline(doc, activeId = 0, selected) {
         )
       done(result)
     }
-    if (selected) {
-      if (selected.some((row) => row.projectId !== projectId)) throw Error('The version list has changed.')
-      return collect([...selected].reverse())
-    }
     const request = entries.getAll()
     request.onsuccess = () => {
       const rows = request.result
         .filter((row) => row.projectId === projectId)
         .sort((a, b) => a.time - b.time || a.id - b.id)
-      if (rows.length > 1024) return done(null)
+      if (!backupProjectId && rows.length > 1024) return done(null)
       collect(rows)
     }
   })
   if (!data) throw Error('Cloud storage supports up to 1,024 versions per project.')
+  if (backupProjectId && !data.rows.length)
+    throw Error('There are no saved versions left. Reopen version history.')
   const active = activeId ? data.rows.findIndex((row) => row.id === activeId) + 1 : 0
   if (activeId && !active) throw Error('This version was removed. Open the draft and try again.')
-  const project = data.draft ?? doc ?? data.docs.at(-1)
+  if (activeId && !data.draft)
+    throw Error('The working draft is missing. Open the project and check its history.')
+  // For an explicitly requested versions-only archive, the latest saved
+  // version is the starting canvas on import. Never claim it is a live draft.
+  const project = activeId ? data.draft : (doc ?? data.docs.at(-1))
   const versions = data.rows.map(({ id, name, time, starred }, i) => ({
     name,
     time,
@@ -325,13 +331,33 @@ export function restoreTimeline({ project, versions, active, counter }, publish)
 
 // Include the original draft and the live active tab independently. A
 // re-import restores the draft as the working canvas and every named tab.
-export async function exportHistory(doc, entries, activeId = 0) {
-  const { format, project, versions, counter } = await captureTimeline(doc, activeId, entries)
+export async function exportHistory(projectId, doc, activeId, versionsOnly = false) {
+  // The open tab lives in localStorage and may be ahead of IndexedDB. Only
+  // replace that tab, never the draft when a named version is open.
+  const slot = doc || versionsOnly ? null : findWorkspace(projectId)
+  if (!doc && !slot && !versionsOnly) return false
+  if (slot) {
+    doc = parseProject(slot.raw)
+    activeId = slot.activeId
+  }
+  if (doc && doc.projectId !== projectId) throw Error('The project changed. Reopen version history.')
+  const { format, project, versions, counter } = await captureTimeline(
+    doc,
+    versionsOnly ? 0 : activeId,
+    projectId,
+  )
+  if (slot) {
+    // Check the exact revision again after the asynchronous snapshot read.
+    const latest = findWorkspace(projectId)
+    if (latest?.key !== slot.key || latest.raw !== slot.raw)
+      throw Error('The project changed during backup. Open it and try again.')
+  }
   const blob = new Blob([JSON.stringify({ format, project, versions, counter })], {
     type: 'application/json;charset=utf-8',
   })
   if (blob.size > MAX_BACKUP) throw Error('The backup exceeds 128 MB. Download individual versions instead.')
-  download(blob, project.name + '-history.json')
+  download(blob, project.name + (versionsOnly ? '-versions.json' : '-history.json'))
+  return true
 }
 
 function checkVersion(v, index) {

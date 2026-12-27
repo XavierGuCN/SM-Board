@@ -256,3 +256,154 @@ test('在命名版本中备份历史，导入后草稿和当前修改分别保�
   await tab(page, draft).click()
   await expectActive(page, draft, 'DRAFT_COPY')
 })
+
+async function openLocalCopy(page) {
+  await openCanvas(page)
+  // A project imported into a copy can have a different ID from its slot.
+  const copy = await page.evaluate((source) => {
+    const id = crypto.randomUUID()
+    const projectId = crypto.randomUUID()
+    const key = 'stateflow.editor.copy.v1.' + id
+    const doc = {
+      ...source,
+      projectId,
+      name: 'Original (Copy)',
+      states: source.states.slice(0, 1),
+      transitions: [],
+      texts: [],
+    }
+    localStorage.setItem(key, JSON.stringify(doc))
+    return { id, projectId, key }
+  }, fixture)
+  await page.goto('/?copy=' + copy.id)
+  await expectActive(page, draft, 'STATE_0')
+  return copy
+}
+
+async function backUpFromMain(page, copy) {
+  const { readFile } = await import('node:fs/promises')
+  await button(page, 'Project menu').click()
+  await item(page, 'Local copies').click()
+  await page.getByRole('link', { name: 'Main workspace' }).click()
+  await button(page, 'Version history').click()
+  await field(history(page), 'Local projects').selectOption(copy.projectId)
+  const pending = page.waitForEvent('download')
+  await button(history(page), 'Back up history').click()
+  return readFile(await (await pending).path())
+}
+
+test('从主工作区备份本地副本，干净浏览器能还原最新草稿和独立的 V01', async ({ page, browser }) => {
+  const copy = await openLocalCopy(page)
+  await add(page, first)
+  await tab(page, draft).click()
+  await expectActive(page, draft, 'STATE_0')
+  await button(page, 'Project menu').click()
+  await item(page, 'Rename').click()
+  await field(page, 'Project name').fill('Latest copy')
+  await button(page.getByRole('dialog'), 'Save').click()
+  await state(page).locator('.node-base').hover()
+  await page.locator('[data-source="n0"][data-quick-add="bottom"]').click()
+  await expect(page.locator('svg.drawing [data-state]')).toHaveCount(2)
+  const buffer = await backUpFromMain(page, copy)
+  const archive = JSON.parse(buffer)
+  expect(archive.project).toMatchObject({ name: 'Latest copy', projectId: copy.projectId })
+  expect(archive.project.states).toHaveLength(2)
+  expect(archive.project.transitions).toHaveLength(1)
+  expect(archive.versions).toHaveLength(1)
+  expect(archive.versions[0].doc.states).toHaveLength(1)
+  const fresh = await browser.newPage()
+  try {
+    await fresh.goto(page.url())
+    await fresh
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'History.json', mimeType: 'application/json', buffer })
+    await button(fresh.getByRole('dialog'), 'Import project').click()
+    await expectActive(fresh, draft, 'STATE_0')
+    await expect(button(fresh, 'Project menu')).toHaveText('Latest copy')
+    await expect(fresh.locator('svg.drawing [data-state]')).toHaveCount(2)
+    await expect(fresh.locator('svg.drawing [data-edge]')).toHaveCount(1)
+    await tab(fresh, first).click()
+    await expectActive(fresh, first, 'STATE_0')
+    await expect(button(fresh, 'Project menu')).toHaveText('Original (Copy)')
+    await expect(fresh.locator('svg.drawing [data-state]')).toHaveCount(1)
+    await expect(fresh.locator('svg.drawing [data-edge]')).toHaveCount(0)
+  } finally {
+    await fresh.close()
+  }
+})
+
+test('副本正在编辑命名版本，备份只更新对应版本，遇到同 ID 的多个草稿中止', async ({ page }) => {
+  const copy = await openLocalCopy(page)
+  await renameState(page, 'DRAFT')
+  await add(page, first)
+  // Simulate a version autosave that has reached localStorage but not IndexedDB.
+  await page.evaluate((key) => {
+    const current = JSON.parse(localStorage.getItem(key))
+    current.states[0].name = 'LIVE_VERSION'
+    current._fileToken = 'do-not-export'
+    localStorage.setItem(key, JSON.stringify(current))
+  }, copy.key)
+  const archive = JSON.parse(await backUpFromMain(page, copy))
+  expect(archive.project.states[0].name).toBe('DRAFT')
+  expect(archive.versions[0].doc.states[0].name).toBe('LIVE_VERSION')
+  expect(archive.versions[0].doc).not.toHaveProperty('_fileToken')
+  await page.evaluate((key) => {
+    localStorage.setItem('stateflow.editor.copy.v1.' + crypto.randomUUID(), localStorage.getItem(key))
+  }, copy.key)
+  await button(history(page), 'Back up history').click()
+  await expect(history(page).getByRole('alert')).toContainText('Could not verify the latest draft')
+})
+
+test('工作区被替换后，历史备份需明确选择仅备份已保存版本', async ({ page }) => {
+  const { readFile } = await import('node:fs/promises')
+  await openCanvas(page)
+  await add(page, first)
+  await renameState(page, 'LAST_VERSION')
+  await tab(page, draft).click()
+  await expectActive(page, draft, 'STATE_0')
+  const id = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('stateflow.editor.project.v1')).projectId,
+  )
+  await button(page, 'Project menu').click()
+  await item(page, 'New project').click()
+  await field(page, 'Project name').fill('Replacement')
+  await button(page, 'Create').click()
+  await button(page, 'Version history').click()
+  await field(history(page), 'Local projects').selectOption(id)
+  await button(history(page), 'Back up history').click()
+  await expect(history(page).getByRole('alert')).toContainText('No local draft was found')
+  const pending = page.waitForEvent('download')
+  await button(history(page), 'Back up versions only').click()
+  const data = JSON.parse(await readFile(await (await pending).path()))
+  expect(data.project.states[0].name).toBe('LAST_VERSION')
+  expect(data.versions[0].doc).toEqual(data.project)
+})
+
+test('加载中的命名版本失去工作区后，延迟恢复不能覆盖较新的版本快照', async ({ page }) => {
+  await openCanvas(page)
+  await add(page, first)
+  await renameState(page, 'CURRENT_VERSION')
+  await tab(page, draft).click()
+  await expectActive(page, draft, 'STATE_0')
+  await tab(page, first).click()
+  await expectActive(page, first, 'CURRENT_VERSION')
+  await page.addInitScript(() => {
+    // The initial read sees a stale page. The next read, inside the repair
+    // transaction, sees the other tab's more recent autosave.
+    const original = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key) {
+      const raw = original.call(this, key)
+      if (key !== 'stateflow.editor.project.v1') return raw
+      Storage.prototype.getItem = original
+      const data = JSON.parse(raw)
+      data.states[0].name = 'STALE_VERSION'
+      return JSON.stringify(data)
+    }
+  })
+  await page.reload()
+  await expectActive(page, first, 'STALE_VERSION')
+  await tab(page, draft).click()
+  await expectActive(page, draft, 'STATE_0')
+  await tab(page, first).click()
+  await expectActive(page, first, 'CURRENT_VERSION')
+})

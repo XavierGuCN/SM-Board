@@ -302,3 +302,27 @@ test('reusing a cloud ID never grants a second account access', async (t) => {
   }
   assert.equal((await api('projects/' + project.id, 'GET', a)).status, 200)
 })
+
+test('sync keeps the library title across snapshot changes and accepts only explicit, valid renames', async (t) => {
+  const { api, login } = await start(t)
+  const cookie = asCookie(await login())
+  const { id } = await (await api('projects', 'POST', cookie, bundle)).json()
+  const path = 'projects/' + id
+  const title = 'Library α'
+  const patch = JSON.stringify({ op: 'rename', name: title })
+  assert.equal((await api(path, 'PATCH', cookie, patch, match(1))).status, 200)
+  const draft = JSON.stringify({ ...JSON.parse(bundle), active: 0 })
+  const synced = await api(path, 'PUT', cookie, draft, match(2))
+  assert.equal((await synced.json()).name, title)
+  assert.equal(await (await api(path, 'GET', cookie)).text(), validatePrivateBundle(draft).json)
+  for (const value of ['%', 'a%0Ab', 'x'.repeat(257)]) {
+    assert.equal((await api(path, 'PUT', cookie, bundle, { ...match(3), 'X-SM-Rename': value })).status, 400)
+  }
+  const next = '工程 β'
+  const renamed = await api(path, 'PUT', cookie, bundle, {
+    ...match(3),
+    'X-SM-Rename': encodeURIComponent(next),
+  })
+  assert.equal((await renamed.json()).name, next)
+  assert.equal(await (await api(path, 'GET', cookie)).text(), validatePrivateBundle(bundle).json)
+})

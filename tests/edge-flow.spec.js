@@ -29,9 +29,9 @@ test('显示所选状态的普通和共享出线，多选合并、切换和取�
   await expectFlows(page, ['e3', 'e4', 'e10'])
   await state(page, 'n5').click({ modifiers: ['Shift'] })
   await expectFlows(page, ['e3', 'e4', 'e6', 'e7', 'e10'])
-  // STATE_7 also receives a global transition and two ordinary transitions.
+  // The global rule holds STATE_7. The two incoming local transitions do not apply.
   await state(page, 'n7').click()
-  await expectFlows(page, ['e9'])
+  await expectFlows(page, ['e9', 'e10'])
   await page.keyboard.press('Escape')
   await expectFlows(page, [])
   expect(await project(page)).toBe(before)

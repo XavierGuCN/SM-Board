@@ -482,7 +482,7 @@ export function Drawing({
     if (!condition) return selected.has(edge.from)
     if (!selectedIds.length) return false
     const sources = sourceSet(scopeDoc, condition, edge.to)
-    return selectedIds.some((id) => id !== edge.to && includesSource(sources, id))
+    return selectedIds.some((id) => includesSource(sources, id))
   }
   const flowing = new Set(interactive && showFlow ? edges.filter(showOutgoing).map((e) => e.id) : [])
   return (
@@ -624,7 +624,7 @@ export function Drawing({
                   {e.text && (
                     <Lines
                       data-field="label"
-                      rich={e.oneClock ? undefined : e.rich?.label}
+                      rich={e.label?.trim() ? e.rich?.label : undefined}
                       lines={e.lines}
                       className="edge-condition"
                       x={e.lines.length === 1 ? (e.pw - e.clockWidth) / 2 : e.pw - e.labelWidth / 2 + 8.5}
@@ -725,13 +725,17 @@ export function Drawing({
                 tabIndex={interactive ? 0 : undefined}
                 aria-label={
                   interactive
-                    ? 'Go to global condition ' + cell.label + ', ' + (cell.condition || cell.target)
+                    ? 'Go to global condition ' +
+                      cell.label +
+                      (cell.hold ? ', Global hold, ' : ', ') +
+                      (cell.condition || cell.target)
                     : undefined
                 }
                 transform={`translate(${cell.x} ${cell.y})`}
               >
                 <title>
-                  {[cell.label, cell.condition].filter(Boolean).join(' · ')} → {cell.target}
+                  {[cell.label, cell.hold && 'Global hold', cell.condition].filter(Boolean).join(' · ')} →{' '}
+                  {cell.target}
                 </title>
                 <rect width={cell.w} height={cell.h} fill={tones.canvas} />
                 <text
