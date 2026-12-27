@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useRef, useLayoutEffect } from 're
 import { createRoot } from 'react-dom/client'
 import {
   ChevronDown,
+  CodeXml,
   Download,
   Save,
   Share2,
@@ -59,6 +60,7 @@ import { idsOf, selectIds } from './editing'
 import './styles.css'
 import './editing.css'
 import ShareDialog from './ShareDialog'
+import FsmCodeDialog from './FsmCodeDialog'
 import { restoreAdminDraft, usePrivateProjects } from './PrivateProjects'
 import SharedPage, { copySlot, Landing, LocalCopies } from './SharedPage'
 
@@ -1062,6 +1064,15 @@ function App({ initial }) {
           <span>Output signals</span>
         </button>
         <button
+          className="outline-btn fsm-launch"
+          aria-label="Generate FSM code"
+          title="Generate FSM code"
+          onClick={() => popup('fsm-code')}
+        >
+          <CodeXml size={17} />
+          <span>Generate FSM code</span>
+        </button>
+        <button
           className="primary save-project"
           aria-label="Save"
           aria-description={showSaveDot ? 'Unsaved changes to the JSON file' : undefined}
@@ -1097,6 +1108,10 @@ function App({ initial }) {
           </button>
           {menu === 'export' && (
             <div className="popup export-menu" role="menu">
+              <MenuItem icon={CodeXml} action={() => popup('fsm-code')} end="SV">
+                Generate FSM code
+              </MenuItem>
+              <hr />
               <MenuItem icon={Image} action={() => save('png')} end="PNG">
                 State diagram
               </MenuItem>
@@ -1188,6 +1203,7 @@ function App({ initial }) {
         />
       )}
       {modal?.type === 'coverage' && <TransitionCoverage doc={doc} close={close} />}
+      {modal?.type === 'fsm-code' && <FsmCodeDialog doc={doc} close={close} />}
       {modal?.type === 'share' && <ShareDialog doc={doc} theme={theme} close={close} Dialog={Dialog} />}
       {modal?.type === 'copies' && (
         <Dialog title="Local copies" close={close}>

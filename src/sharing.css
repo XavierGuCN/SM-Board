@@ -111,7 +111,7 @@
   margin: 12px 10px;
   color: var(--muted);
 }
-@media (max-width: 1470px) {
+@media (max-width: 1520px) {
   .top .share-project {
     width: 36px;
     padding: 0;
@@ -170,7 +170,7 @@
   }
 }
 /* Keep enough room for the save status at the existing toolbar breakpoints. */
-@media (min-width: 1201px) and (max-width: 1420px) {
+@media (min-width: 1201px) and (max-width: 1460px) {
   .top:has(.share-project) {
     gap: 8px;
   }

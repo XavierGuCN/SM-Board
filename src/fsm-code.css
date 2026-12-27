@@ -1,0 +1,230 @@
+/* Keep the full action in Export at every width. */
+@media (max-width: 1750px) {
+  .top .fsm-launch {
+    width: 36px;
+    padding: 0;
+  }
+  .top .fsm-launch span {
+    display: none;
+  }
+}
+@media (max-width: 930px) {
+  .top .fsm-launch {
+    display: none;
+  }
+}
+.sf-dialog.fsm-dialog {
+  width: min(1010px, 95vw);
+  max-width: 95vw;
+  max-height: 94dvh;
+}
+.fsm-dialog > div {
+  display: flex;
+  flex-direction: column;
+  height: min(860px, 91dvh);
+  min-height: 420px;
+  padding: 21px 24px;
+  gap: 17px;
+}
+.fsm-dialog .dialog-title {
+  margin: 0;
+}
+.fsm-dialog h2,
+.fsm-file,
+.fsm-file nav,
+.fsm-dialog footer,
+.fsm-warnings summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.fsm-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.fsm-fields label {
+  font-size: 12px;
+  color: var(--soft);
+  font-weight: 500;
+}
+.fsm-fields .field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 5px;
+  font: 13px var(--code);
+  height: 35px;
+}
+.fsm-editor {
+  background: #333;
+  color: #fff;
+  color-scheme: dark;
+  overflow: hidden;
+  border-radius: 9px;
+  border: 1px solid #292929;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 160px;
+}
+.fsm-file {
+  padding: 8px 12px 8px 16px;
+  background: #292929;
+  border-bottom: 1px solid #424242;
+  color: #e5e5e5;
+  font: 12px var(--code);
+}
+.fsm-file nav {
+  margin-left: auto;
+  gap: 2px;
+}
+.fsm-file nav button {
+  height: 26px;
+  padding: 0 9px;
+  font:
+    12px Inter,
+    sans-serif;
+  color: #ccc;
+  white-space: nowrap;
+}
+.fsm-file nav button:hover:enabled {
+  background: #444;
+  color: white;
+}
+.fsm-editor pre {
+  margin: 0;
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  padding: 12px 18px 14px 0;
+  font: 13px/1.6 var(--code);
+  tab-size: 4;
+  user-select: text;
+  white-space: pre;
+  scrollbar-color: #666 #333;
+  outline-offset: -2px;
+  outline-color: #999;
+}
+.fsm-editor code {
+  font: inherit;
+}
+.fsm-line::before {
+  content: attr(data-line);
+  display: inline-block;
+  width: 5ch;
+  margin-right: 2ch;
+  padding-right: 1.4ch;
+  border-right: 1px solid #494949;
+  text-align: right;
+  color: #aaa;
+  font-size: 12px;
+  user-select: none;
+}
+.fsm-line::selection,
+.fsm-line span::selection {
+  background: #626262;
+}
+.fsm-editor .sv-comment {
+  color: #87ceeb;
+}
+.fsm-editor .sv-type {
+  color: #bdb76b;
+}
+.fsm-editor .sv-number,
+.fsm-editor .sv-string {
+  color: #ffa0a0;
+}
+.fsm-editor .sv-preproc {
+  color: #ef8282;
+}
+.fsm-editor .sv-statement,
+.fsm-editor .sv-operator {
+  color: #f0e68c;
+}
+.fsm-editor .sv-constant {
+  color: #98fb98;
+}
+.fsm-error {
+  margin: auto;
+  padding: 20px;
+  color: #ffb6a4;
+}
+.fsm-warnings {
+  font-size: 12px;
+  color: var(--soft);
+}
+.fsm-warnings summary {
+  cursor: pointer;
+  width: max-content;
+  gap: 5px;
+}
+.fsm-warnings summary::after {
+  content: '▸';
+  margin-left: 3px;
+}
+.fsm-warnings[open] summary::after {
+  transform: rotate(90deg);
+}
+.fsm-warnings ul {
+  margin: 6px 0 0;
+  max-height: 76px;
+  overflow: auto;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+.fsm-dialog footer {
+  justify-content: flex-end;
+}
+.fsm-dialog footer p {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .fsm-dialog > div {
+    padding: 15px;
+    gap: 11px;
+    min-height: 500px;
+  }
+  .fsm-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+  .fsm-file {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .fsm-file .truncate {
+    max-width: calc(100% - 25px);
+  }
+  .fsm-file nav {
+    margin: 0;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .fsm-file nav button {
+    padding-inline: 4px;
+  }
+  .fsm-dialog footer {
+    flex-wrap: wrap;
+  }
+  .fsm-dialog footer p {
+    width: 100%;
+  }
+  .fsm-dialog footer button {
+    flex: 1;
+    padding-inline: 6px;
+    white-space: nowrap;
+  }
+  .fsm-editor pre {
+    font-size: 12px;
+  }
+  .fsm-line::before {
+    width: 4ch;
+    font-size: 11px;
+    padding-right: 0.8ch;
+    margin-right: 1.2ch;
+  }
+}

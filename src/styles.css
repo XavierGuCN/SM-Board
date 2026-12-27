@@ -1343,13 +1343,13 @@ kbd {
   }
 }
 /* Keep the project name and all three diagram views reachable. */
-@media (min-width: 991px) and (max-width: 1350px) {
+@media (min-width: 1041px) and (max-width: 1400px) {
   .top .manage {
     padding-inline: 10px;
     font-size: 13px;
   }
 }
-@media (min-width: 991px) and (max-width: 1250px) {
+@media (min-width: 1041px) and (max-width: 1300px) {
   .top .manage {
     padding-inline: 9px;
     font-size: 12.5px;
@@ -1358,7 +1358,7 @@ kbd {
     display: none;
   }
 }
-@media (max-width: 990px) {
+@media (max-width: 1040px) {
   .top .manage {
     width: 34px;
     padding: 0;
@@ -1540,7 +1540,7 @@ kbd {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-@media (max-width: 1350px) {
+@media (max-width: 1400px) {
   .themes button span {
     display: none;
   }

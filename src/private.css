@@ -173,7 +173,7 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-@media (min-width: 879px) and (max-width: 1580px) {
+@media (min-width: 879px) and (max-width: 1640px) {
   .top:has(.private-tools) {
     gap: 5px;
   }

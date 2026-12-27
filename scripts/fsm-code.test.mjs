@@ -1,0 +1,147 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { generateFsmCode } from '../src/fsmCode.js'
+import { movePriority, transitionPriorities } from '../src/priorities.js'
+
+function project(names = ['IDLE', 'WORK', 'DONE']) {
+  return {
+    states: names.map((name, i) => ({ id: 's' + i, code: 'S' + (10 - i), name })),
+    initial: 's0',
+    texts: [],
+    transitions: [],
+    priorityMode: 'off',
+  }
+}
+
+const edge = (from, to, label = '') => ({ id: from + '-' + to, from, to, label })
+
+test('generate a reset, explicit hold, initial-state recovery and a reserved output section', () => {
+  const doc = project()
+  doc.initial = 's1'
+  doc.transitions.push(edge('s0', 's1', 'go'))
+  const { code, parts, warnings } = generateFsmCode(doc, { current: '  ', next: '' })
+  assert.deepEqual(warnings, [])
+  const [decl, seq, comb, outputs] = parts
+  assert.equal(code, parts.join('\n\n') + '\n')
+  assert.match(decl, /parameter DONE + = 2'h2;/)
+  assert.match(decl, /reg +\[1:0\] +cur_state +;/)
+  for (const [i, part] of [seq, comb, outputs].entries()) {
+    const [top, title, bottom] = part.split('\n')
+    assert.equal(top, bottom)
+    assert.match(top, /^\/\/ ={10,}$/)
+    assert.ok(title.startsWith('// FSM Part ' + (i + 1)))
+  }
+  assert.match(seq, /always @\(posedge i_clk_int or negedge i_rstn_sync\) begin/)
+  assert.match(seq, /if \(i_rstn_sync == 1'b0\) begin\s+cur_state <= WORK;/)
+  assert.match(seq, /else begin\s+cur_state <= nxt_state;\s+end\s+end$/)
+  assert.match(comb, /always @\(\*\) begin\s+case \(cur_state\)/)
+  assert.match(comb, /if \(go\) begin\s+nxt_state = WORK;\s+end\s+else begin\s+nxt_state = IDLE;/)
+  assert.match(comb, /DONE *: begin\s+nxt_state = DONE;/)
+  assert.match(comb, /default *: begin\s+nxt_state = WORK;/)
+  assert.ok(outputs.split('\n').every((line) => line.startsWith('//')))
+})
+
+test('an equivalent G1 reset appears once, with custom identifiers used throughout', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: "rst_n == 1'b0", sourceIds: ['s2', 's0', 's1'] }]
+  doc.transitions = [edge('g', 's0')]
+  const { code } = generateFsmCode(doc, { current: ' q ', next: 'd', clock: 'clk', reset: 'rst_n' })
+  assert.equal(code.match(/rst_n == 1'b0/g)?.length, 1)
+  assert.match(code, /posedge clk or negedge rst_n/)
+  assert.match(code, /q <= d;/)
+  assert.match(code, /case \(q\)/)
+  assert.match(code, /d = WORK;/)
+  assert.doesNotMatch(code, /cur_state|nxt_state|i_clk_int|i_rstn_sync/)
+})
+
+test('hidden G and P ranks update independently when transitions are reordered', () => {
+  const doc = project()
+  doc.texts = [
+    { id: 'a', text: 'fault' },
+    { id: 'b', text: 'pause' },
+  ]
+  doc.transitions = [edge('b', 's1'), edge('s0', 's1', 'start'), edge('a', 's0'), edge('s0', 's2', 'skip')]
+  const shift = (doc, id) => movePriority(doc, transitionPriorities(doc).get(id), 1)
+  const reordered = shift(shift(doc, 'a-s0'), 's0-s2')
+  const [, seq, comb] = generateFsmCode(reordered).parts
+  assert.match(seq, /else if \(fault\) begin\s+cur_state <= IDLE;\s+end\s+else if \(pause\)/)
+  assert.match(comb, /if \(skip\) begin\s+nxt_state = DONE;\s+end\s+else if \(start\)/)
+  assert.doesNotMatch(comb, /\b(fault|pause)\b/)
+  assert.doesNotMatch(seq, /start|skip/)
+})
+
+test('global sources follow state-list order per target and retain the edge condition', () => {
+  const doc = project(['IDLE', 'WORK', 'DONE', 'STOP'])
+  doc.texts = [{ id: 'g', text: 'error || timeout', sourceMode: 'following' }]
+  doc.transitions = [edge('g', 's0', 'enabled'), edge('g', 's2')]
+  const seq = generateFsmCode(doc).parts[1]
+  assert.ok(seq.includes('else if ((error || timeout) && (enabled) && (cur_state >= WORK))'))
+  assert.ok(seq.includes('else if ((error || timeout) && (cur_state == STOP))'))
+  doc.states.reverse()
+  const { parts, warnings } = generateFsmCode(doc)
+  assert.match(warnings.join(' '), /G1 has no source states/)
+  assert.doesNotMatch(parts[1], /enabled/)
+  assert.ok(parts[1].includes('((error || timeout) && (cur_state >= WORK))'))
+})
+
+test('only contiguous source runs are merged and unconnected boxes are omitted', () => {
+  const doc = project(['IDLE', 'START', 'WORK', 'DONE', 'STOP'])
+  doc.texts = [
+    { id: 'g', text: 'abort_req', sourceIds: ['s4', 's2', 's1'] },
+    { id: 'unused', text: 'unused_req' },
+  ]
+  doc.transitions = [edge('g', 's0')]
+  const { code, warnings } = generateFsmCode(doc)
+  assert.ok(code.includes('((cur_state >= START) && (cur_state <= WORK)) || (cur_state == STOP)'))
+  assert.doesNotMatch(code, /unused_req/)
+  assert.match(warnings.join(' '), /no destination/)
+})
+
+test('One Clock becomes a direct assignment or final else, with a warning if it masks a later branch', () => {
+  const doc = project()
+  doc.transitions = [edge('s0', 's1'), edge('s1', 's0', 'cancel'), edge('s1', 's2', '  ')]
+  const { code, warnings } = generateFsmCode(doc)
+  assert.deepEqual(warnings, [])
+  assert.match(code, /IDLE *: begin\s+nxt_state = WORK;/)
+  assert.match(code, /if \(cancel\) begin\s+nxt_state = IDLE;\s+end\s+else begin\s+nxt_state = DONE;/)
+  assert.doesNotMatch(code, /One Clock|if \(1'b1\)/)
+  doc.transitions.reverse()
+  const result = generateFsmCode(doc)
+  assert.match(result.warnings.join(' '), /S9 P1 is unconditional/)
+  assert.match(result.code, /if \(1'b1\) begin\s+nxt_state = DONE;\s+end\s+else if \(cancel\)/)
+})
+
+test('keep multiline and non-HDL conditions verbatim and terminate trailing line comments', () => {
+  const doc = project()
+  const expr = "  req &&\n  (value < 8'h10) // 条件"
+  doc.transitions = [edge('s0', 's1', expr), edge('s0', 's2', 'ready = <text>')]
+  const snapshot = structuredClone(doc)
+  const { code, warnings } = generateFsmCode(doc)
+  assert.ok(code.includes('if (' + expr + '\n) begin'))
+  assert.ok(code.includes('else if (ready = <text>) begin'))
+  assert.match(warnings.join(' '), /P2.*single "="/)
+  assert.deepEqual(doc, snapshot)
+})
+
+test('empty projects and invalid signal names block generation, while one state needs only one bit', () => {
+  const doc = project(['IDLE'])
+  assert.match(generateFsmCode(doc).code, /reg +\[0:0\] +cur_state/)
+  assert.ok(generateFsmCode(project([])).error)
+  for (const options of [{ next: 'case' }, { current: '3q' }, { clock: 'nxt_state' }, { reset: 'IDLE' }]) {
+    const result = generateFsmCode(doc, options)
+    assert.ok(result.error)
+    assert.equal(result.code, '')
+  }
+})
+
+test('renamed and duplicate state symbols stay unique in declarations and assignments', () => {
+  const doc = project(['', '状态', 'case', 'A B', 'A_B'])
+  doc.transitions = [edge('s0', 's4')]
+  const { code, warnings } = generateFsmCode(doc)
+  assert.equal(warnings.length, 5)
+  assert.deepEqual(
+    [...code.matchAll(/^parameter (\w+)/gm)].map((m) => m[1]),
+    ['STATE_0', 'STATE_1', 'STATE_case', 'A_B', 'A_B_2'],
+  )
+  assert.match(code, /STATE_0 *: begin\s+nxt_state = A_B_2;/)
+})
