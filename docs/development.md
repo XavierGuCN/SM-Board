@@ -22,7 +22,7 @@ npm start
 
 [线上应用](https://sm-board.xaviergu-cn.workers.dev/) · [发布记录](https://github.com/XavierGuCN/SM-Board/actions/workflows/pages.yml) · [线上提交号](https://sm-board.xaviergu-cn.workers.dev/version.json)
 
-推送到 `main` 后，GitHub Actions 中的 **Publish SM Board** 会安装锁定的依赖、运行发布验证测试并执行 `npm run build:cloudflare`。工作流把构建后的 HTML 和源码 ZIP 一起发布到 Cloudflare，然后检查线上提交号。打开网站或刷新页面可加载新版本。Cloudflare 的不同节点可能需要约一分钟同步。
+向 `main` 提交拉取请求或推送代码时，**Publish SM Board** 会构建编辑器与 Worker，运行 Node 测试，并用 Chromium 和 Icarus Verilog 验证生成的 RTL。只有推送到 `main` 且验证通过后，发布任务才会把 HTML 和源码 ZIP 发布到 Cloudflare，然后检查线上提交号。打开网站或刷新页面可加载新版本。Cloudflare 的不同节点可能需要约一分钟同步。
 
 线上应用由 Cloudflare Worker `sm-board` 提供。`cloudflare/site.mjs` 定义站点地址，发布脚本和 Worker 使用同一个地址校验发布目标。Worker 验证 GitHub Actions 签发的短期 OIDC 令牌，核对仓库、分支、工作流、提交及构建内容后，将 HTML、源码 ZIP 和提交号一起写入 Workers KV 的 `RELEASES` 绑定。KV 仅存放应用发布包。读取失败时，Worker 通过 `ASSETS` 提供上一次随入口部署的静态备用版本。
 
@@ -36,3 +36,12 @@ npm start
 ## 验证
 
 先运行开发或生产服务器，再在另一个终端执行 npm test。测试默认连接本地 3000 端口，可通过 TEST_URL 指定其他地址。若没有系统 Chromium，先运行 npx playwright install chromium。
+
+本地执行发布前检查需要 Chromium 及 Icarus Verilog（`iverilog`、`vvp`）。浏览器只加载本地构建，测试数据由脚本生成。测试覆盖 One Clock 确认、重新加载和下载，以及全局保持、分支优先级、非法编码恢复和两种分支格式。
+
+```sh
+npm run build:cloudflare
+npm run build:edge
+node --test scripts/*.test.mjs
+npm run test:rtl
+```
