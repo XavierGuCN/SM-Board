@@ -57,6 +57,32 @@ test('The summary tracks an unconfirmed One Clock, undo and redo with no automat
   await expect(issue(page, 'RT06')).toHaveCount(0)
 })
 
+test('Global preemption keeps full shadow warnings and only local overlaps in the lint panel', async ({
+  page,
+}) => {
+  const doc = structuredClone(fixture)
+  doc.states = doc.states.slice(0, 4)
+  doc.texts = [{ ...doc.texts[0], text: 'fault', sourceIds: ['n0', 'n1'] }]
+  doc.transitions = [
+    { id: 'g', from: 'global0', to: 'n3', label: '' },
+    { id: 'p1', from: 'n0', to: 'n1', label: 'done' },
+    { id: 'p2', from: 'n0', to: 'n2', label: 'ready' },
+    { id: 'blocked', from: 'n1', to: 'n2', label: 'fault && retry' },
+  ]
+  await load(page, doc)
+  await ready(page).click()
+  const warning = issue(page, 'PR02')
+  await expect(warning.locator('.lint-level')).toHaveText('Warning')
+  await expect(warning.locator('.lint-message')).toHaveText('P1 is shadowed by G1')
+  await expect(panel(page).locator('[data-rule=PR03]')).toHaveCount(1)
+  const overlap = issue(page, 'PR03')
+  await expect(overlap.locator('.lint-level')).toHaveText('Info')
+  await expect(overlap.locator('.lint-message')).toHaveText('P2 overlaps P1')
+  await overlap.locator('.lint-disclose').click()
+  await expect(overlap.locator('.lint-detail')).toContainText('Shared with P1')
+  await expect(overlap.locator('.lint-related button')).toHaveText(['S0 · P2', 'S0 · P1'])
+})
+
 test('Splitter, selection, related targets, cell and encoding navigation do not change the file or undo stack', async ({
   page,
 }) => {

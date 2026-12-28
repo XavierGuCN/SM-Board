@@ -173,7 +173,7 @@ function example(box, widths) {
 
 // Exact C_i minus the union of every previous C_j. A proof budget is a
 // ceiling on work, never a reason to claim an edge is impossible.
-export function comparePriorities(current, earlier, widths, budget) {
+export function comparePriorities(current, earlier, widths, budget, peerStart = 0) {
   if (!current) return { limited: true }
   // A single earlier superset is sufficient evidence. Prefer that short
   // explanation over listing incidental overlaps with unrelated rules.
@@ -194,7 +194,9 @@ export function comparePriorities(current, earlier, widths, budget) {
   let hit,
     limited = false
   const covered = []
-  for (const rule of earlier) {
+  const peers = []
+  for (let i = 0; i < earlier.length; i++) {
+    const rule = earlier[i]
     if (!rule.predicate) {
       limited = true
       continue
@@ -209,8 +211,12 @@ export function comparePriorities(current, earlier, widths, budget) {
       if (remaining.length > 64) return { limited: true }
     }
     if (overlap) {
-      hit ??= overlap
       covered.push(rule)
+      // Subtract every blocker before choosing a witness for a peer overlap.
+      if (i >= peerStart) {
+        peers.push(rule)
+        hit ??= overlap
+      }
     }
     if (!remaining.length) return { shadowed: covered }
     rest = remaining
@@ -219,5 +225,5 @@ export function comparePriorities(current, earlier, widths, budget) {
   const common = example(hit, widths)
   const separate = example(rest[0], widths)
   if (!common || !separate) return { limited: true }
-  return { overlap: covered, common, separate }
+  return { overlap: peers, common, separate }
 }

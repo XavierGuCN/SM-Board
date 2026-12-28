@@ -47,6 +47,8 @@ export function priorityGraph(doc, rows, widths, add, limited) {
 
   function analyze(list, sources, base) {
     const earlier = base ? base.earlier.slice() : []
+    // Globals still block local exits, but PR03 compares peers only.
+    const peerStart = earlier.length
     const duplicates = new Map(base?.duplicates)
     const exact = new Map(base?.exact)
     const destinations = new Set(base?.destinations)
@@ -72,7 +74,7 @@ export function priorityGraph(doc, rows, widths, add, limited) {
           ? { shadowed: [same] }
           : budget.work < 0
             ? { limited: true }
-            : comparePriorities(predicate, earlier, widths, budget)
+            : comparePriorities(predicate, earlier, widths, budget, peerStart)
         if (result.shadowed) {
           masked.set(row, result.shadowed.at(-1).index)
           record('PR02', row, result.shadowed, sources)

@@ -190,6 +190,63 @@ test('PR02 detects G/G, G/P, P/P containment, exact sources, extra guards and RT
   assert.equal(select(doc, 'PR02').length, 2)
 })
 
+test('PR03 skips global preemption on each source while PR02 still warns about fully covered exits', () => {
+  const doc = design(4)
+  doc.texts = [{ id: 'fault', text: 'fault', sourceIds: ['s0', 's1', 's2'] }]
+  doc.transitions = [
+    edge('g', 'fault', 's3', ''),
+    edge('a', 's0', 's1', 'ready'),
+    edge('b', 's1', 's2', 'done'),
+    edge('c', 's2', 's0', 'fault && retry'),
+  ]
+  assert.deepEqual(select(doc, 'PR03'), [])
+  const warnings = select(doc, 'PR02')
+  assert.deepEqual(warnings.map(ids), [['c', 'g']])
+  assert.equal(warnings[0].severity, 'warning')
+  assert.equal(warnings[0].message, 'P1 is shadowed by G1')
+})
+
+test('PR03 retains G/G and P/P evidence only in the range left by higher priorities', () => {
+  const doc = design(5)
+  doc.signals = [signal('cnt')]
+  doc.texts = [
+    { id: 'x', text: 'cnt >= 200', sourceIds: ['s0'] },
+    { id: 'y', text: 'cnt >= 160', sourceIds: ['s0'] },
+  ]
+  doc.transitions = [
+    edge('g1', 'x', 's1', ''),
+    edge('g2', 'y', 's2', ''),
+    edge('a', 's0', 's3', 'cnt >= 100'),
+    edge('b', 's0', 's4', 'cnt >= 50'),
+  ]
+  const overlaps = select(doc, 'PR03')
+  assert.deepEqual(overlaps.map(ids), [['g2', 'y', 'g1'], ['b', 'a']])
+  assert.deepEqual(overlaps.map((i) => i.message), ['G2 overlaps G1', 'P2 overlaps P1'])
+  assert.ok(overlaps.every((i) => i.severity === 'info'))
+  assert.match(overlaps[0].detail, /Shared with G1 · cnt=200–255.*160–199/)
+  assert.match(overlaps[1].detail, /Shared with P1 · cnt=100–159.*50–99/)
+})
+
+test('PR02 keeps all blockers when G and P together leave no reachable input', () => {
+  const doc = design(4)
+  doc.signals = [signal('cnt')]
+  doc.texts = [{ id: 'x', text: 'cnt >= 100', sourceIds: ['s0'] }]
+  doc.transitions = [
+    edge('g', 'x', 's1', ''),
+    edge('a', 's0', 's2', 'cnt < 100'),
+    edge('b', 's0', 's3', 'cnt >= 50'),
+  ]
+  assert.deepEqual(select(doc, 'PR03'), [])
+  assert.deepEqual(select(doc, 'PR02').map(ids), [['b', 'g', 'a']])
+
+  // The same union of two globals must still block the local branch.
+  doc.texts.push({ id: 'y', text: 'cnt < 100', sourceIds: ['s0'] })
+  doc.transitions[1] = edge('g2', 'y', 's2', '')
+  const warnings = select(doc, 'PR02')
+  assert.deepEqual(warnings.map(ids), [['b', 'g', 'g2']])
+  assert.equal(warnings[0].severity, 'warning')
+})
+
 test('PR03 reports overlap and an independent interval, PR04 detects contradictions and constants', () => {
   const doc = design(4)
   doc.signals = [signal('cnt')]
