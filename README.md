@@ -55,7 +55,9 @@
 
 ## 版本对比
 
-底部标签栏支持切换、复制和星标版本。任意两个版本都能并排查看状态图，也能逐项核对状态、跳转条件和输出值的变化。在 `Version history → Diagrams` 中切换到 `Behavior only`，可保留双图视口，只查看有效来源、优先级、状态编码及输出等逻辑变更。
+在工程起始页为第一张画布命名。右键点击底部任意标签，都可以重命名、复制、加星或删除。删除最后一张画布后，工程会保留并回到起始页。
+
+任意两个版本都能并排查看状态图，也能逐项核对状态、跳转条件和输出值的变化。在 `Version history → Diagrams` 中切换到 `Behavior only`，可保留双图视口，只查看有效来源、优先级、状态编码及输出等逻辑变更。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/versions-dark.png">

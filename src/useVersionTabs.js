@@ -1,11 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { listVersions, loadCanvas, saveCanvas, saveVersions, updateVersion } from './versionStore'
+import {
+  readFirstCanvas,
+  deleteDraft,
+  listVersions,
+  loadCanvas,
+  saveCanvas,
+  saveVersions,
+  updateVersion,
+} from './versionStore'
 
-// The draft has ID 0. It remains reachable even after opening a saved version.
+// ID 0 is the original canvas, if present. A project with no canvas also
+// uses 0 as its idle selection but must never write or reopen a draft.
 // The working document in localStorage always mirrors the tab on screen.
 export function useVersionTabs({
   doc,
   activeId,
+  firstCanvas,
+  setFirstCanvas,
   popup,
   modal,
   close,
@@ -25,6 +36,7 @@ export function useVersionTabs({
   const lock = useRef(false)
   const generation = useRef(0)
   const historyOpen = modal?.type === 'versions'
+  const empty = !activeId && firstCanvas === null
   const entries = rows.filter((v) => v.projectId === projectId)
 
   // Only metadata is read until the user actually opens a tab. Invalidate a
@@ -39,8 +51,8 @@ export function useVersionTabs({
         setLoaded(true)
         if (activeId && !all.some((v) => v.projectId === projectId && v.id === activeId)) {
           // An entry can be removed in another window while this editor is closed.
-          activate(0, doc)
-          notify('Version removed. Your changes are in the working draft.')
+          activate(0, doc, { name: 'Recovered canvas', starred: false })
+          notify('Version removed. Your changes are in a recovered canvas.')
         }
       })
       .catch(() => {
@@ -100,13 +112,14 @@ export function useVersionTabs({
     return next
   }
   function select(id) {
-    if (id === activeId) return
+    if (id === activeId || (!id && firstCanvas === null)) return
     run(async () => {
       await flush()
       activate(id, await read(id))
     })
   }
   function add(sourceId = activeId) {
+    if (empty) return
     run(async () => {
       await flush()
       const source = sourceId === activeId ? doc : await read(sourceId)
@@ -116,21 +129,38 @@ export function useVersionTabs({
     })
   }
   async function patch(entry, fields) {
+    if (entry.id === 0) {
+      setFirstCanvas(readFirstCanvas({ name: entry.name, starred: !!entry.starred, ...fields }))
+      return
+    }
     const saved = await updateVersion(entry.id, fields)
     setRows((list) => list.map((v) => (v.id === entry.id ? saved : v)))
   }
   async function remove(entry, available = entries) {
+    if (!currentWorkspace())
+      throw Error('This project changed in another tab. Reload it before deleting a canvas.')
     const deletingActive = activeId === entry.id
+    const first = entry.id === 0 ? null : firstCanvas
     let next, id
     if (deletingActive) {
       const index = available.findIndex((v) => v.id === activeId)
-      id = available[index + 1]?.id ?? available[index - 1]?.id ?? 0
+      // The first canvas sits to the right of all named versions.
+      id = entry.id === 0 ? available.at(-1)?.id : (available[index + 1]?.id ?? available[index - 1]?.id)
+      if (id == null && first !== null) id = 0
       await pending.current.catch(() => {})
-      next = await read(id)
+      if (id != null) next = await read(id)
     }
-    await updateVersion(entry.id, null)
-    setRows((list) => list.filter((v) => v.id !== entry.id))
-    if (deletingActive) activate(id, next)
+    if (entry.id === 0) {
+      await deleteDraft(projectId)
+      if (!deletingActive) setFirstCanvas(null)
+    } else {
+      await updateVersion(entry.id, null)
+      setRows((list) => list.filter((v) => v.id !== entry.id))
+    }
+    if (deletingActive) {
+      activate(id ?? 0, next, first)
+      if (!next) close()
+    }
     discard(entry.id)
   }
   function action(type, entry) {
@@ -138,7 +168,14 @@ export function useVersionTabs({
     if (type === 'diff') return popup('versions', { compareId: entry.id })
     if (type === 'star') return run(() => patch(entry, { starred: !entry.starred }))
     setError('')
-    popup('tab-action', { action: { type, entry, active: entry.id === activeId } })
+    popup('tab-action', {
+      action: {
+        type,
+        entry,
+        active: entry.id === activeId,
+        last: entries.length + Number(firstCanvas !== null) === 1,
+      },
+    })
   }
   function submit(name) {
     const { entry, type } = modal.action
@@ -151,6 +188,7 @@ export function useVersionTabs({
   return {
     props: {
       entries,
+      firstCanvas,
       activeId,
       busy,
       onSelect: select,

@@ -16,6 +16,7 @@ test('New text boxes keep their solid frame during editing and show a temporary 
   page,
 }) => {
   await page.goto('/')
+  await button(page, 'Create canvas').click()
   await button(page, 'Text box (B)').click()
   await page.locator('svg.drawing').click({ position: { x: 360, y: 260 } })
   const box = page.locator('svg.drawing .note-box')

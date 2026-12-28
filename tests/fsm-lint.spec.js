@@ -38,6 +38,7 @@ test('The summary tracks an unconfirmed One Clock, undo and redo with no automat
   page,
 }) => {
   await page.goto('/')
+  await button(page, 'Create canvas').click()
   const summary = ready(page)
   await expect(summary).toHaveAccessibleName(/0 Errors, 0 Warnings, 0 Info/)
   await page.locator('.empty-board').getByText('Add state').click()

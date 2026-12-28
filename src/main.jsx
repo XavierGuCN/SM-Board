@@ -40,7 +40,15 @@ import VersionHistory, { VersionAction } from './VersionHistory'
 import VersionBar from './VersionBar'
 import { useVersionTabs } from './useVersionTabs'
 import ProjectDownload from './ProjectDownload'
-import { identify, readProjectFile, saveVersions, recallFile, rememberFile } from './versionStore'
+import {
+  identify,
+  readProjectFile,
+  readFirstCanvas,
+  restoreTimeline,
+  recallFile,
+  rememberFile,
+} from './versionStore'
+import ProjectStart from './ProjectStart'
 import {
   canSaveFiles,
   fileTarget,
@@ -49,7 +57,7 @@ import {
   sameProject,
   saveProjectFile,
 } from './projectFiles'
-import { blank, uid } from './model'
+import { blank, makeState, uid } from './model'
 import { isUntouchedAutosave } from './legacyCanvas'
 import { maintainSequence } from './numbering'
 import { parseProject, exportCSV, download } from './files'
@@ -77,6 +85,12 @@ const isCopy = !embedded && query.has('copy')
 // Keep the original storage keys so existing projects and preferences stay available.
 const STORAGE = isCopy ? copySlot(query.get('copy')) : mainSlot + (embedded?.dataset.key || '')
 const onlineBuild = location.protocol !== 'file:' && !import.meta.env.DEV
+// Keep canvas titles out of the diagram (in particular, public shares). Only
+// a standalone Save carries the active canvas metadata alongside the design.
+function fileSnapshot(doc, activeId, firstCanvas) {
+  return activeId || firstCanvas === undefined ? doc : { ...doc, canvas: firstCanvas }
+}
+
 let recovery = false
 async function load() {
   let raw = null
@@ -90,10 +104,14 @@ async function load() {
       const saved = JSON.parse(raw)
       if (!embedded && !isCopy && raw.length < 4500 && (await isUntouchedAutosave(saved))) {
         if (localStorage.getItem(STORAGE) !== raw) return load()
-        return { doc: blank(), activeId: 0, raw }
+        return { doc: blank(), activeId: 0, firstCanvas: null, raw }
       }
       const doc = parseProject(raw)
       const tab = saved._activeVersionId
+      let firstCanvas = readFirstCanvas(saved._firstCanvas)
+      // Preserve content if a legacy writer edited a previously empty slot.
+      if (!tab && firstCanvas === null && (doc.states.length || doc.texts.length || doc.signals.length))
+        firstCanvas = undefined
       const target = await recallFile(STORAGE, saved._fileToken).catch(() => undefined)
       const dirty =
         saved._jsonDirty ??
@@ -104,6 +122,7 @@ async function load() {
       }
       return {
         doc,
+        firstCanvas,
         activeId: Number.isSafeInteger(tab) && tab > 0 ? tab : 0,
         target,
         dirty,
@@ -112,12 +131,14 @@ async function load() {
       }
     }
     if (isCopy) return null
-    const doc = embedded ? parseProject(decodeURIComponent(embedded.content)) : blank()
-    return { doc, activeId: 0, raw }
+    const rawProject = embedded && decodeURIComponent(embedded.content)
+    const doc = rawProject ? parseProject(rawProject) : blank()
+    const firstCanvas = rawProject ? readFirstCanvas(JSON.parse(rawProject).canvas) : null
+    return { doc, activeId: 0, firstCanvas, raw }
   } catch {
     if (isCopy) return null
     recovery = true
-    return { doc: blank(), activeId: 0, raw }
+    return { doc: blank(), activeId: 0, firstCanvas: null, raw }
   }
 }
 
@@ -361,9 +382,9 @@ function Shortcuts({ close }) {
         </p>
         <h3>Versions and backups</h3>
         <p>
-          Click + on the bottom bar to create a version from the current canvas. Right-click a tab or open its
-          menu to duplicate, rename, compare, star or delete a version. This browser saves each version and the
-          working draft separately.
+          Create a canvas on the project start page. Click + on the bottom bar to copy the current canvas
+          into a new version. Right-click any tab to rename, duplicate, compare, star or delete it.
+          Deleting the last canvas returns you to the project start page.
         </p>
         <p>
           A project JSON file contains only the current canvas. To move all versions, back up the history from
@@ -498,23 +519,32 @@ function App({ initial }) {
       localStorage.setItem(THEME_KEY, theme)
     } catch {}
   }, [theme])
-  const [{ doc, activeId, session }, setCurrent] = useState(() => {
-      return { doc: prepareFrames(identify(initial.doc)), activeId: initial.activeId, session: uid() }
+  const [{ doc, activeId, session, firstCanvas }, setCurrent] = useState(() => {
+      return {
+        doc: prepareFrames(identify(initial.doc)),
+        activeId: initial.activeId,
+        session: uid(),
+        firstCanvas: initial.firstCanvas,
+      }
     }),
     [storageStatus, setStorageStatus] = useState(recovery ? 'failed' : 'saving')
-  const [writer] = useState(() => draftWriter(STORAGE, initial.raw, !embedded && location.protocol !== 'file:'))
+  const [writer] = useState(() =>
+    draftWriter(STORAGE, initial.raw, !embedded && location.protocol !== 'file:'),
+  )
   useLayoutEffect(writer.connect, [writer])
   const lastCanvas = useRef(null)
   const firstDoc = useRef(doc)
+  const emptyProject = !activeId && firstCanvas === null
+  const snapshot = useMemo(() => fileSnapshot(doc, activeId, firstCanvas), [doc, activeId, firstCanvas])
   // Undo across an import must restore its file too. Separate sessions even
   // when two imported copies have the same project ID.
   const [files, setFiles] = useState(() => {
-    const baseline = initial.dirty ? initial.target?.baseline : doc
+    const baseline = initial.dirty ? initial.target?.baseline : snapshot
     return new Map([[session, { ...initial.target, baseline }]])
   })
   const fileState = files.get(session)
   const target = fileState?.handle ? fileState : undefined
-  const projectDirty = useMemo(() => !sameProject(doc, fileState?.baseline), [doc, fileState])
+  const projectDirty = useMemo(() => !sameProject(snapshot, fileState?.baseline), [snapshot, fileState])
   const [inlineDirty, setInlineDirty] = useState(false)
   const [writing, setWriting] = useState(false)
   useEffect(() => {
@@ -557,6 +587,8 @@ function App({ initial }) {
     currentWorkspace: writer.current,
     doc,
     activeId,
+    firstCanvas,
+    setFirstCanvas: (value) => setCurrent((prev) => ({ ...prev, firstCanvas: value })),
     popup,
     modal,
     close,
@@ -570,6 +602,7 @@ function App({ initial }) {
     doc,
     session,
     activeId,
+    firstCanvas,
     entries: tabs.loaded ? tabs.props.entries : null,
     inlineDirty,
     paused: tabs.busy || !!editing,
@@ -579,21 +612,51 @@ function App({ initial }) {
     notify,
     Dialog,
   })
-  function activate(id, next) {
+  function createCanvas(name = 'Canvas 1', withState = false) {
+    if (!emptyProject) return
+    let first
+    try {
+      first = readFirstCanvas({ name, starred: false })
+    } catch {
+      notify('Use a one-line canvas name of up to 128 characters.')
+      return
+    }
+    if (withState) {
+      const state = makeState(doc, { x: 0, y: 0 })
+      commit({ ...doc, states: [state], initial: state.id }, undefined, 0, session, false, first)
+      choose({ kind: 'state', id: state.id }, true)
+    } else {
+      setCurrent({ doc, activeId: 0, session, firstCanvas: first })
+    }
+  }
+  function activate(id, next, first = firstCanvas) {
     // Keep undo and redo separate from switching versions.
     const memory = tabHistory.current
     memory.set(activeId, { undo: undoRef.current, redo: redoRef.current })
-    const stored = memory.get(id)
+    const stored = next && memory.get(id)
     undoRef.current = stored?.undo || []
     redoRef.current = stored?.redo || []
     memory.delete(id)
     last.current = {}
-    setCurrent({ doc: prepareFrames(next), activeId: id, session })
+    const content = next ?? { ...blank(doc.name), projectId: doc.projectId }
+    setCurrent({ doc: prepareFrames(content), activeId: id, session, firstCanvas: first })
+    if (!next) {
+      memory.clear()
+      setEditing(null)
+      setInlineDirty(false)
+    }
     choose(null)
-    canvas.current.cancel()
-    requestAnimationFrame(() => canvas.current.fit(true))
+    canvas.current?.cancel()
+    requestAnimationFrame(() => canvas.current?.fit(true))
   }
-  function commit(next, group, version = activeId, nextSession = session, renamed = false) {
+  function commit(
+    next,
+    group,
+    version = activeId,
+    nextSession = session,
+    renamed = false,
+    first = nextSession === session ? firstCanvas : undefined,
+  ) {
     if (next === doc && version === activeId) return
     if (next.states !== doc.states) next = pruneStateCodes(next)
     next = reconcileRich(doc, next)
@@ -601,13 +664,16 @@ function App({ initial }) {
     if (!group || group !== last.current.group || now - last.current.time > 1100) {
       undoRef.current = [
         ...undoRef.current.slice(-79),
-        { doc, activeId, session, renameTo: renamed ? projectTitle : undefined },
+        { doc, activeId, session, firstCanvas, renameTo: renamed ? projectTitle : undefined },
       ]
     }
     last.current = { group, time: now }
     redoRef.current = []
     const prepared = prepareFrames(next)
-    setCurrent({ doc: prepared, activeId: version, session: nextSession })
+    // A table can also create the first state or signal, without visiting the canvas first.
+    if (first === null && !version && (next.states.length || next.texts.length || next.signals.length))
+      first = { name: 'Canvas 1', starred: false }
+    setCurrent({ doc: prepared, activeId: version, session: nextSession, firstCanvas: first })
     return prepared
   }
   function history(redo) {
@@ -616,7 +682,13 @@ function App({ initial }) {
     if (!from.current.length) return
     last.current = {}
     const previous = from.current.pop()
-    to.current.push({ doc, activeId, session, renameTo: previous.renameTo ? projectTitle : undefined })
+    to.current.push({
+      doc,
+      activeId,
+      session,
+      firstCanvas,
+      renameTo: previous.renameTo ? projectTitle : undefined,
+    })
     if (previous.renameTo) cloud.rename(previous.renameTo)
     const next = previous.doc
     if (previous.session !== session) tabHistory.current.clear()
@@ -631,8 +703,9 @@ function App({ initial }) {
       ).some((x) => x.id === selection.id)
     )
       choose(null)
-    canvas.current.cancel()
-    setCurrent(previous)
+    canvas.current?.cancel()
+    // Canvas management is independent of diagram undo within a project.
+    setCurrent(previous.session === session ? { ...previous, firstCanvas } : previous)
   }
   function remove() {
     if (selection) deleteItem(selection)
@@ -662,7 +735,7 @@ function App({ initial }) {
       const states = releaseJunctionAnchors(
         doc.states.filter((s) => !deleting.has(s.id)),
         deleting,
-        canvas.current.getGraph().junctions,
+        canvas.current?.getGraph().junctions,
       )
       commit({
         ...doc,
@@ -691,14 +764,15 @@ function App({ initial }) {
   function close() {
     setModal(null)
   }
-  function replace(next, version = 0, nextSession = uid(), source) {
+  function replace(next, version = 0, nextSession = uid(), source, first) {
     close()
     tabHistory.current.clear()
-    const baseline = commit(identify(next), undefined, version, nextSession)
+    const prepared = commit(identify(next), undefined, version, nextSession, false, first)
+    const baseline = fileSnapshot(prepared, version, first)
     if (nextSession !== session) setFiles((old) => new Map(old).set(nextSession, { ...source, baseline }))
     choose(null)
-    canvas.current.cancel()
-    requestAnimationFrame(() => canvas.current.fit(true))
+    canvas.current?.cancel()
+    requestAnimationFrame(() => canvas.current?.fit(true))
   }
   function importProject() {
     return importFile()
@@ -708,9 +782,9 @@ function App({ initial }) {
     try {
       const picked = inputFile ? { file: inputFile } : await pickProject(file.current)
       if (!picked) return
-      const { next, versions } = await readProjectFile(picked.file)
+      const { next, versions, firstCanvas, active, counter } = await readProjectFile(picked.file)
       // A standalone JSON imported into a copy must not reconnect its original timeline or sharing key.
-      if (isCopy && !versions) next.projectId = crypto.randomUUID()
+      if (!versions && (isCopy || firstCanvas !== undefined)) next.projectId = crypto.randomUUID()
       popup('confirm', {
         title: 'Import project',
         text: versions
@@ -719,33 +793,52 @@ function App({ initial }) {
         target: !versions && picked.handle ? fileTarget(picked.handle, picked.file) : null,
         next,
         versions,
+        active,
+        counter,
+        firstCanvas,
       })
     } catch (err) {
       notify(err.message)
     }
   }
   async function confirmReplace() {
-    if (modal.versions) {
+    const { next, versions, active, counter, firstCanvas } = modal
+    let selected = 0
+    if (versions) {
       setModal({ ...modal, busy: true })
       try {
-        await saveVersions(modal.versions)
+        await restoreTimeline({ project: next, versions, active, counter, firstCanvas }, (id) => {
+          selected = id
+        })
       } catch (error) {
         setModal({ ...modal, busy: false, error: error.message })
         return
       }
     }
-    replace(modal.next, 0, uid(), modal.target)
+    replace(active ? versions[active - 1].doc : next, selected, uid(), modal.target, firstCanvas)
   }
-  async function saveProject(snapshot = doc, saveAs = false) {
+  // A standalone file has one canvas. A saved version becomes that canvas
+  // when reopened, without reattaching the old project's other tabs.
+  function standalone(snapshot) {
+    if (!activeId) return snapshot
+    const active = tabs.props.entries.find((entry) => entry.id === activeId)
+    if (!active) throw Error('Wait for the current canvas to load and try again.')
+    const canvas = readFirstCanvas({ name: active.name, starred: !!active.starred })
+    return { ...snapshot, canvas }
+  }
+  async function saveProject(current = doc, saveAs = false) {
+    // Inline editing may pass the freshly committed document before React has rendered it.
+    const snapshot = fileSnapshot(current, activeId, firstCanvas)
     if (writing) return
     setMenu('')
     setWriting(true)
     try {
-      const result = await saveProjectFile(snapshot, saveAs ? null : target)
+      const result = await saveProjectFile(standalone(snapshot), saveAs ? null : target)
       if (!result) return
       // A pending write can finish after more edits or a project switch.
       // Only the exact snapshot sent to that file is clean.
-      if (result.target) setFiles((old) => new Map(old).set(session, { ...result.target, baseline: snapshot }))
+      if (result.target)
+        setFiles((old) => new Map(old).set(session, { ...result.target, baseline: snapshot }))
       notify(result.message)
     } catch (err) {
       notify(
@@ -761,6 +854,10 @@ function App({ initial }) {
   async function save(type) {
     setMenu('')
     try {
+      if (emptyProject && type !== 'source' && type !== 'app') {
+        notify('Create a canvas before exporting a diagram.')
+        return
+      }
       if (type === 'csv') exportCSV(doc)
       else if (type === 'source') {
         const res = await fetch('./SM-Board-source.zip')
@@ -772,8 +869,8 @@ function App({ initial }) {
         const html = await response.text()
         if (!html.includes('<head>') || !html.includes('<title>SM Board'))
           throw Error('Could not read the offline app.')
-        const content = encodeURIComponent(JSON.stringify(doc))
-        const snapshot = html.replace(
+        const content = encodeURIComponent(JSON.stringify(standalone(snapshot)))
+        const offline = html.replace(
           '<head>',
           () =>
             '<head><meta name="stateflow-data" data-theme="' +
@@ -784,8 +881,8 @@ function App({ initial }) {
             content +
             '">',
         )
-        download(new Blob([snapshot], { type: 'text/html;charset=utf-8' }), doc.name + '-SM Board.html')
-      } else await exportDiagram(canvas.current.getGraph(), doc.name, type)
+        download(new Blob([offline], { type: 'text/html;charset=utf-8' }), doc.name + '-SM Board.html')
+      } else await exportDiagram(canvas.current?.getGraph(), doc.name, type)
     } catch (err) {
       notify('Export failed. ' + err.message)
     }
@@ -828,10 +925,15 @@ function App({ initial }) {
     }
     recovery = false
     const previous = lastCanvas.current
-    const changed = !previous || previous.doc !== doc || previous.activeId !== activeId
-    lastCanvas.current = { doc, activeId }
+    const changed =
+      !previous ||
+      previous.doc !== doc ||
+      previous.activeId !== activeId ||
+      previous.firstCanvas !== firstCanvas
+    lastCanvas.current = { doc, activeId, firstCanvas }
     const metadata = {
       _activeVersionId: activeId || undefined,
+      _firstCanvas: firstCanvas,
       _fileToken: target?.token,
       _jsonDirty: projectDirty,
       _cloud: cloud.target,
@@ -850,7 +952,7 @@ function App({ initial }) {
     return () => {
       live = false
     }
-  }, [doc, activeId, target, projectDirty, cloud.target, writer])
+  }, [doc, activeId, firstCanvas, target, projectDirty, cloud.target, writer])
   const projectTitle = cloud.target?.renameTo || cloud.target?.name || doc.name
   useEffect(() => {
     document.title = projectTitle + ' · SM Board'
@@ -880,9 +982,14 @@ function App({ initial }) {
         history(true)
         return
       }
+      if (emptyProject) {
+        if (k === 'escape') setMenu('')
+        if (k === '?') popup('help')
+        return
+      }
       if (mod && k === 'a') {
         e.preventDefault()
-        canvas.current.cancel()
+        canvas.current?.cancel()
         choose(selectIds(doc.states.map((n) => n.id)))
         return
       }
@@ -896,7 +1003,7 @@ function App({ initial }) {
         const next = groupSelection(doc, ids, e.shiftKey)
         if (next !== doc) {
           commit(next)
-          canvas.current.cancel()
+          canvas.current?.cancel()
           notify(e.shiftKey ? 'Group removed.' : 'Created ' + next.groups.at(-1).name)
         } else if (!e.shiftKey && selection.kind !== 'multi') notify('Select at least two states first.')
         return
@@ -905,7 +1012,7 @@ function App({ initial }) {
       if (k === 'escape') {
         if (menu) setMenu('')
         else {
-          canvas.current.cancel()
+          canvas.current?.cancel()
           choose(null)
         }
       }
@@ -914,11 +1021,13 @@ function App({ initial }) {
         e.preventDefault()
         remove()
       }
-      if (k === 'f') canvas.current.fit()
+      if (k === 'f') canvas.current?.fit()
       if (['v', 'h', 's', 't', 'b', 'g'].includes(k))
-        canvas.current.changeMode({ v: 'select', h: 'pan', s: 'add', t: 'connect', b: 'text', g: 'global' }[k])
-      if (k === '=' || k === '+') canvas.current.zoomBy(0.1)
-      if (k === '-') canvas.current.zoomBy(-0.1)
+        canvas.current?.changeMode(
+          { v: 'select', h: 'pan', s: 'add', t: 'connect', b: 'text', g: 'global' }[k],
+        )
+      if (k === '=' || k === '+') canvas.current?.zoomBy(0.1)
+      if (k === '-') canvas.current?.zoomBy(-0.1)
       if (k === '?') popup('help')
     }
     window.addEventListener('keydown', key)
@@ -945,7 +1054,7 @@ function App({ initial }) {
       setSidebar(true)
       return
     }
-    if (!canvas.current.locateIssue(target)) return popup('transitions')
+    if (!canvas.current?.locateIssue(target)) return popup('transitions')
     choose(kind === 'edge' ? { kind, id, label: true } : { kind, id }, false, true)
     if (compact) setSidebar(false)
   }
@@ -963,7 +1072,7 @@ function App({ initial }) {
     remove,
     manage,
     collapse: () => setSidebar(false),
-    locate: (id) => canvas.current.focus(id),
+    locate: (id) => canvas.current?.focus(id),
   }
   return (
     <div className="app">
@@ -1179,16 +1288,20 @@ function App({ initial }) {
               <MenuItem icon={CodeXml} action={() => popup('fsm-code')} end="SV">
                 Generate FSM code
               </MenuItem>
-              <hr />
-              <MenuItem icon={Image} action={() => save('png')} end="PNG">
-                State diagram
-              </MenuItem>
-              <MenuItem icon={FileCode2} action={() => save('svg')} end="SVG">
-                Vector diagram
-              </MenuItem>
-              <MenuItem icon={FileSpreadsheet} action={() => save('csv')} end="CSV">
-                Output signals
-              </MenuItem>
+              {!emptyProject && (
+                <>
+                  <hr />
+                  <MenuItem icon={Image} action={() => save('png')} end="PNG">
+                    State diagram
+                  </MenuItem>
+                  <MenuItem icon={FileCode2} action={() => save('svg')} end="SVG">
+                    Vector diagram
+                  </MenuItem>
+                  <MenuItem icon={FileSpreadsheet} action={() => save('csv')} end="CSV">
+                    Output signals
+                  </MenuItem>
+                </>
+              )}
               {onlineBuild && (
                 <>
                   <hr />
@@ -1201,37 +1314,41 @@ function App({ initial }) {
           )}
         </div>
       </header>
-      <div
-        className={lint.open ? 'main lint-split' : 'main'}
-        inert={tabs.busy}
-        style={lint.open ? { '--lint-height': lint.height + '%' } : undefined}
-      >
-        <Canvas
-          {...sidebarProps}
-          ref={canvas}
-          lint={lint}
-          editing={editing}
-          editText={editText}
-          setInlineDirty={setInlineDirty}
-          importProject={importProject}
-          saveProject={saveProject}
-          closeEditor={() => setEditing(null)}
-          notify={notify}
-          compact={compact}
-          sidebar={sidebar}
-          openSidebar={() => {
-            setSidebar(true)
-          }}
-          help={() => popup('help')}
-        />
-        {!editing && sidebar && compact && (
-          <button aria-label="Close sidebar" className="scrim" onClick={() => setSidebar(false)} />
-        )}
-        {sidebar && (!editing || (!compact && editing.field === 'code')) && <Sidebar {...sidebarProps} />}
-        {lint.open && (
-          <LintPanel lint={lint} doc={doc} locate={locateIssue} canClose={!modal && !menu && !editing} />
-        )}
-      </div>
+      {emptyProject ? (
+        <ProjectStart key={session} create={createCanvas} open={importProject} busy={tabs.busy} />
+      ) : (
+        <div
+          className={lint.open ? 'main lint-split' : 'main'}
+          inert={tabs.busy}
+          style={lint.open ? { '--lint-height': lint.height + '%' } : undefined}
+        >
+          <Canvas
+            {...sidebarProps}
+            ref={canvas}
+            lint={lint}
+            editing={editing}
+            editText={editText}
+            setInlineDirty={setInlineDirty}
+            importProject={importProject}
+            saveProject={saveProject}
+            closeEditor={() => setEditing(null)}
+            notify={notify}
+            compact={compact}
+            sidebar={sidebar}
+            openSidebar={() => {
+              setSidebar(true)
+            }}
+            help={() => popup('help')}
+          />
+          {!editing && sidebar && compact && (
+            <button aria-label="Close sidebar" className="scrim" onClick={() => setSidebar(false)} />
+          )}
+          {sidebar && (!editing || (!compact && editing.field === 'code')) && <Sidebar {...sidebarProps} />}
+          {lint.open && (
+            <LintPanel lint={lint} doc={doc} locate={locateIssue} canClose={!modal && !menu && !editing} />
+          )}
+        </div>
+      )}
       <VersionBar {...tabs.props} />
       {cloud.dialog}
       {modal?.type === 'tab-action' && (
@@ -1247,6 +1364,7 @@ function App({ initial }) {
         <VersionHistory
           currentProjectOnly={isCopy}
           activeId={activeId}
+          firstCanvas={firstCanvas}
           compareId={modal.compareId}
           onDelete={tabs.remove}
           doc={doc}
@@ -1254,7 +1372,11 @@ function App({ initial }) {
           restore={(snapshot) => {
             if (snapshot.projectId === doc.projectId) replace(snapshot, activeId, session)
             else replace(snapshot)
-            notify('Version restored. Your previous work was saved separately.')
+            notify(
+              emptyProject
+                ? 'Version restored.'
+                : 'Version restored. Your previous work was saved separately.',
+            )
           }}
         />
       )}
@@ -1272,8 +1394,8 @@ function App({ initial }) {
             commit(next)
             if (id)
               requestAnimationFrame(() => {
-                if (!doc.states.length) canvas.current.fit(true)
-                else canvas.current.focus(id)
+                if (!doc.states.length) canvas.current?.fit(true)
+                else canvas.current?.focus(id)
               })
           }}
         />
@@ -1283,7 +1405,9 @@ function App({ initial }) {
       {modal?.type === 'encoding' && (
         <StateEncoding doc={doc} commit={commit} close={close} focusId={modal.focusId} />
       )}
-      {modal?.type === 'share' && <ShareDialog doc={doc} theme={theme} close={close} Dialog={Dialog} />}
+      {modal?.type === 'share' && (
+        <ShareDialog emptyProject={emptyProject} doc={doc} theme={theme} close={close} Dialog={Dialog} />
+      )}
       {modal?.type === 'copies' && (
         <Dialog title="Local copies" close={close}>
           <LocalCopies />
@@ -1308,10 +1432,10 @@ function App({ initial }) {
             close={close}
             save={(draft, arrange) => {
               close()
-              canvas.current.cancel()
+              canvas.current?.cancel()
               if (arrange) {
                 commit(layoutStates({ ...draft, useStateOrder: true }))
-                requestAnimationFrame(() => canvas.current.fit(true))
+                requestAnimationFrame(() => canvas.current?.fit(true))
                 notify('States arranged vertically in list order.')
               } else {
                 commit(draft)
@@ -1328,7 +1452,7 @@ function App({ initial }) {
           create={modal.type === 'new'}
           close={close}
           save={(name) => {
-            if (modal.type === 'new') replace(blank(name))
+            if (modal.type === 'new') replace(blank(name), 0, uid(), undefined, null)
             else {
               cloud.rename(name)
               commit({ ...doc, name }, undefined, activeId, session, true)

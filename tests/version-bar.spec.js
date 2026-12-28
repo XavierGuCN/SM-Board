@@ -109,7 +109,8 @@ test('右键不切换画布，直接与当前版本对比，复制读取右键�
 
 test('右键改名和星标同步到历史，删除文字为红色，取消删除保留版本，确认删除不复用编号', async ({ page }) => {
   await page.goto('/')
-  await expectActive(page, draft)
+  await button(page, 'Create canvas').click()
+  await expectActive(page, 'Canvas 1')
   await expect(page.locator('svg.drawing [data-state]')).toHaveCount(0)
   await add(page, first)
   await add(page, second)
@@ -156,7 +157,9 @@ test('同名新项目的版本和序号隔离，版本历史里另存的快照�
   await field(page, 'Project name').fill(name)
   await button(page, 'Create').click()
   await expect(state(page)).toHaveCount(0)
-  await expectActive(page, draft)
+  await expect(bar(page).getByRole('tab')).toHaveCount(0)
+  await button(page, 'New canvas').click()
+  await expectActive(page, 'Canvas 1')
   await expect(tab(page, first)).toHaveCount(0)
   await add(page, first)
   await button(page, 'Version history').click()

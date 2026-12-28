@@ -41,7 +41,6 @@ const clock = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23',
 })
 const stamp = (time) => day.format(time) + ' ' + clock.format(time)
-const current = { id: 0, name: 'Current canvas' }
 const changes = { added: 'Added', removed: 'Removed', changed: 'Changed' }
 
 function IconButton({ icon: Icon, label, title, active, ...props }) {
@@ -68,6 +67,12 @@ export function VersionAction({ action, cancel, submit, busy, error }) {
   const renaming = action.type === 'rename'
   const deleting = action.type === 'delete'
   const title = renaming ? 'Rename version' : deleting ? 'Delete version' : 'Restore version'
+  const timestamp = action.entry.time == null ? '' : ' (' + stamp(action.entry.time) + ')'
+  const deleteHint = action.last
+    ? 'This permanently deletes the last canvas. The project will stay open on its start page.'
+    : action.active
+      ? 'This permanently deletes the canvas and opens a neighboring one.'
+      : 'This permanently deletes the canvas. Your current canvas will stay the same.'
   useLayoutEffect(() => {
     if (renaming) ref.current.querySelector('input').select()
   }, [])
@@ -105,12 +110,12 @@ export function VersionAction({ action, cancel, submit, busy, error }) {
             </label>
           ) : (
             <p className="helper">
-              {deleting ? 'Delete' : 'Restore'} “{name}” ({stamp(action.entry.time)})?{' '}
+              {deleting ? 'Delete' : 'Restore'} “{name}”{timestamp}?{' '}
               {deleting
-                ? action.active
-                  ? 'This permanently deletes the version and opens a nearby version or your working draft.'
-                  : 'This permanently deletes the version. Your current canvas will stay the same.'
-                : 'SM Board will save the current canvas as a version before restoring this one. You can undo the restore.'}
+                ? deleteHint
+                : action.empty
+                  ? 'SM Board will open this saved canvas. You can undo the restore.'
+                  : 'SM Board will save the current canvas as a version before restoring this one. You can undo the restore.'}
             </p>
           )}
           {error && (
@@ -419,7 +424,19 @@ function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGrap
   )
 }
 
-function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, activeId, compareId }) {
+function Workspace({
+  doc,
+  entries,
+  isCurrent,
+  busy,
+  run,
+  create,
+  edit,
+  back,
+  activeId,
+  compareId,
+  firstCanvas,
+}) {
   const [graph, setGraph] = useState(false)
   const [showTimeline, setShowTimeline] = useState(false)
   const [name, setName] = useState('')
@@ -427,9 +444,9 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
   const [right, setRight] = useState(isCurrent ? activeId : entries[1]?.id)
   const [loaded, setLoaded] = useState(null)
   const [starred, setStarred] = useState(false)
-  const draft = activeId ? { id: 0, name: 'Working draft' } : current
-  const options = isCurrent ? [draft, ...entries] : entries
-  const base = options.find((v) => v.id === left) || entries[0] || current
+  const draft = { id: 0, name: activeId ? 'Working draft' : 'Current canvas', ...firstCanvas }
+  const options = isCurrent && firstCanvas !== null ? [draft, ...entries] : entries
+  const base = options.find((v) => v.id === left) || entries[0] || options[0]
   const target =
     options.find((v) => v.id === right && v.id !== base.id) || options.find((v) => v.id !== base.id) || base
   const entry = base.id ? base : target
@@ -443,7 +460,7 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
     const select = async (id) => {
       if (isCurrent && id === activeId) return doc
       const snapshot = await loadCanvas(entry.projectId, id)
-      if (!snapshot) throw Error('Working draft not found')
+      if (!snapshot) throw Error('Canvas not found.')
       return snapshot
     }
     Promise.all([select(base.id), select(target.id)])
@@ -479,7 +496,9 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
   }
   return (
     <div
-      className={'vh-body' + (graph && base !== target ? ' diagrams' + (showTimeline ? '' : ' collapsed') : '')}
+      className={
+        'vh-body' + (graph && base !== target ? ' diagrams' + (showTimeline ? '' : ' collapsed') : '')
+      }
     >
       <aside className="vh-timeline">
         {isCurrent ? (
@@ -510,7 +529,7 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
           base={entry.id}
           pick={(id) => {
             setLeft(id)
-            setRight(isCurrent ? (id === activeId ? 0 : activeId) : entries.find((v) => v.id !== id)?.id)
+            setRight(isCurrent && id !== activeId ? activeId : options.find((v) => v.id !== id)?.id)
           }}
           edit={edit}
           busy={busy}
@@ -576,14 +595,16 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
           </>
         ) : (
           <div className="vh-first">
-            <h2>Current canvas</h2>
+            <h2 className="truncate" title={base.name}>
+              {base.name}
+            </h2>
             <p>
               {doc.states.length} {doc.states.length === 1 ? 'state' : 'states'} · {doc.transitions.length}{' '}
               {doc.transitions.length === 1 ? 'transition' : 'transitions'} · {doc.signals.length}{' '}
               {doc.signals.length === 1 ? 'output' : 'outputs'}
             </p>
             <div className="vh-graph">
-              <VersionGraph before={doc} beforeName={doc.name} />
+              <VersionGraph before={doc} beforeName={firstCanvas?.name ?? doc.name} />
             </div>
             <p>Save a version to compare changes or restore it later.</p>
           </div>
@@ -600,6 +621,7 @@ export default function VersionHistory({
   onDelete,
   activeId,
   compareId,
+  firstCanvas,
   currentProjectOnly = false,
 }) {
   const ref = useDialog()
@@ -629,6 +651,7 @@ export default function VersionHistory({
     if (!projects.has(v.projectId)) projects.set(v.projectId, v.projectName + ' · ' + stamp(v.time))
   }
   const isCurrent = projectId === doc.projectId
+  const empty = firstCanvas === null && activeId === 0
   function cancel() {
     setError('')
     setAction(null)
@@ -647,7 +670,13 @@ export default function VersionHistory({
   }
   function backup(versionsOnly = false) {
     run(async () => {
-      const saved = await exportHistory(projectId, isCurrent ? doc : null, activeId, versionsOnly)
+      const saved = await exportHistory(
+        projectId,
+        isCurrent ? doc : null,
+        activeId,
+        versionsOnly,
+        isCurrent ? firstCanvas : undefined,
+      )
       setMissingDraft(saved ? null : projectId)
     })
   }
@@ -663,7 +692,13 @@ export default function VersionHistory({
   function edit(type, entry) {
     if (type === 'star') return run(() => patch(entry, { starred: !entry.starred }))
     setError('')
-    setAction({ type, entry, active: entry.id === activeId })
+    setAction({
+      type,
+      entry,
+      active: isCurrent && entry.id === activeId,
+      last: isCurrent && firstCanvas === null && entries.length === 1,
+      empty,
+    })
   }
   function submit(name) {
     run(async () => {
@@ -678,7 +713,7 @@ export default function VersionHistory({
         const [snapshot] = await loadVersions([entry.id])
         if (currentProjectOnly && snapshot.projectId !== doc.projectId)
           throw Error('This version belongs to another project.')
-        await saveVersions([{ doc, name: 'Before restore · ' + clock.format(new Date()) }])
+        if (!empty) await saveVersions([{ doc, name: 'Before restore · ' + clock.format(new Date()) }])
         restore(snapshot)
       }
       cancel()
@@ -724,7 +759,7 @@ export default function VersionHistory({
             <span className="truncate">{doc.name}</span>
           )}
           <div className="push" />
-          {entries.length > 0 && (
+          {(entries.length > 0 || (isCurrent && firstCanvas !== undefined)) && (
             <button
               className="vh-backup"
               aria-label="Back up history"
@@ -740,8 +775,8 @@ export default function VersionHistory({
         </header>
         {!isCurrent && missingDraft === projectId && (
           <div className="vh-error" role="alert">
-            No local draft was found. Open the project for a full backup, or use the latest saved version as the
-            draft.
+            No local draft was found. Open the project for a full backup, or use the latest saved version as
+            the draft.
             <button className="vh-backup" disabled={busy} onClick={() => backup(true)}>
               <Download size={16} /> Back up versions only
             </button>
@@ -752,11 +787,21 @@ export default function VersionHistory({
             {error}
           </p>
         )}
-        {all ? (
+        {all && isCurrent && empty ? (
+          <p className="vh-message">
+            This project has no canvases.
+            {projects.size > 1
+              ? ' Select a project above to browse its history.'
+              : ' Add a canvas to start a version history.'}
+          </p>
+        ) : all && !entries.length && (!isCurrent || firstCanvas === null) ? (
+          <p className="vh-message">No saved versions. Reopen version history to refresh the list.</p>
+        ) : all ? (
           <Workspace
             key={projectId + '-' + activeId}
             activeId={isCurrent ? activeId : 0}
             compareId={isCurrent ? compareId : undefined}
+            firstCanvas={firstCanvas}
             doc={doc}
             entries={entries}
             isCurrent={isCurrent}

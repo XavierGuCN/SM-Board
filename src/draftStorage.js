@@ -69,6 +69,7 @@ export function draftWriter(key, initial, allowCopies) {
         projectId: id,
         _jsonDirty: true,
         _activeVersionId: undefined,
+        _firstCanvas: previous._activeVersionId ? undefined : previous._firstCanvas,
         _fileToken: undefined,
         _cloud: undefined,
       }),

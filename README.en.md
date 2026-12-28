@@ -55,7 +55,9 @@ Rows show sources and columns show destinations. Hover over a green check or a b
 
 ## Version comparison
 
-Switch, duplicate, and star versions in the bottom tab bar. Compare any two diagrams side by side or review individual changes to states, transition conditions, and output values. In `Version history → Diagrams`, switch to `Behavior only` to inspect effective sources, priorities, state codes and outputs without losing your zoom or pan.
+Name the first canvas on the project start page. Right-click any tab to rename, duplicate, star or delete it. Deleting the last canvas returns you to the start page without deleting the project.
+
+Compare any two diagrams side by side or review individual changes to states, transition conditions, and output values. In `Version history → Diagrams`, switch to `Behavior only` to inspect effective sources, priorities, state codes and outputs without losing your zoom or pan.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/versions-dark.png">

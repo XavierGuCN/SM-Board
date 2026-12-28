@@ -1,0 +1,98 @@
+.project-start {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  background-color: var(--canvas);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--grid) 75%, transparent) 1px,
+    transparent 1px
+  );
+  background-position: center;
+  background-size: 24px 24px;
+  padding: 20px 14px;
+}
+.project-start .empty-board {
+  position: static;
+  transform: none;
+  width: min(100%, 390px);
+  max-width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--floating);
+  border-radius: 16px;
+  padding: 34px 32px 30px;
+}
+.project-start .empty-board > svg {
+  display: block;
+  margin: 0 auto 22px;
+}
+.project-start .empty-board h2 {
+  font-size: 21px;
+  line-height: 1.3;
+  color: var(--ink);
+  letter-spacing: -0.5px;
+  font-weight: 600;
+  margin: 0 0 24px;
+}
+.project-start .stack {
+  text-align: left;
+  margin: 0;
+}
+.project-start .field {
+  height: 40px;
+  background: var(--input);
+}
+.start-actions {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+.project-start .empty-actions {
+  width: 100%;
+  margin-top: 14px;
+  gap: 14px;
+}
+.project-start .empty-actions > span {
+  padding: 0;
+}
+.project-start button {
+  height: 39px;
+  padding-inline: 10px;
+}
+.project-start .secondary-action {
+  background: var(--raised);
+}
+.project-start .secondary-action:hover {
+  background: var(--hover);
+}
+@media (max-width: 420px), (max-height: 600px) {
+  .project-start .empty-board {
+    padding: 24px 18px;
+  }
+  .project-start .empty-board h2 {
+    font-size: 19px;
+    margin-bottom: 16px;
+  }
+  .project-start .empty-board > svg {
+    width: 108px;
+    height: auto;
+    margin-bottom: 14px;
+  }
+  .project-start button {
+    padding-inline: 5px;
+    gap: 5px;
+  }
+}
+@media (max-height: 490px) {
+  .project-start .empty-board > svg {
+    display: none;
+  }
+  .project-start {
+    padding-block: 8px;
+  }
+}

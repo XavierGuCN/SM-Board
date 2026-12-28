@@ -279,6 +279,7 @@ test('Small screens show where changes are saved and warn when browser storage f
 
 test('Fit and fullscreen no longer share near-identical corner icons', async ({ page }) => {
   await page.goto('/')
+  await button(page, 'Create canvas').click()
   const fit = button(page, 'Fit to view').locator('svg')
   await expect(fit).toBeVisible()
   if (!(await page.evaluate(() => document.fullscreenEnabled))) return

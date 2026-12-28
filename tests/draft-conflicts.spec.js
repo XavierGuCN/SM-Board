@@ -48,7 +48,7 @@ for (const separate of [true, false]) {
       await expect.poll(() => held?.request().method()).toBe('PUT')
       await expect.poll(async () => (await read(page)).name).toBe('Alpha final')
       await nameProject(other, 'Beta', separate)
-      await other.mouse.dblclick(420, 480)
+      await button(other, 'Add state').click()
       await expect.poll(async () => (await read(other)).states.length).toBe(1)
       const before = await read(other)
       expect(before.name).toBe('Beta')

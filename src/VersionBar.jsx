@@ -13,8 +13,6 @@ import {
 } from 'lucide-react'
 import './version-bar.css'
 
-const draft = { id: 0, name: 'Working draft' }
-
 function TabMenu({ entry, anchor, x, active, close, action }) {
   const menu = useRef(null)
   useLayoutEffect(() => {
@@ -93,14 +91,25 @@ function TabMenu({ entry, anchor, x, active, close, action }) {
   )
 }
 
-export default function VersionBar({ entries, activeId, busy, onSelect, onAction, onHistory, onAdd }) {
+export default function VersionBar({
+  entries,
+  firstCanvas,
+  activeId,
+  busy,
+  onSelect,
+  onAction,
+  onHistory,
+  onAdd,
+}) {
   const strip = useRef(null)
   const viewport = useRef(null)
   const list = useRef(null)
   const [overflow, setOverflow] = useState(false)
   const [menu, setMenu] = useState(null)
   const close = React.useCallback(() => setMenu(null), [])
-  const chosen = menu && entries.find((v) => v.id === menu.id)
+  const tabs = firstCanvas === null ? entries : [...entries, { id: 0, name: 'Working draft', ...firstCanvas }]
+  const empty = firstCanvas === null && activeId === 0
+  const chosen = menu && tabs.find((v) => v.id === menu.id)
   useLayoutEffect(() => {
     const area = viewport.current
     const measure = () => {
@@ -131,12 +140,12 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
   useLayoutEffect(() => {
     close()
     list.current.querySelector('.vb-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [activeId, entries.length, overflow, close])
+  }, [activeId, tabs.length, overflow, close])
 
   function open(e, entry) {
     e.preventDefault()
     if (e.type === 'click' && menu?.id === entry.id) return close()
-    if (!busy && entry.id)
+    if (!busy)
       setMenu({
         id: entry.id,
         anchor: e.target.closest('.vb-item'),
@@ -153,25 +162,26 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
       open(e, entry)
       return
     }
-    const tabs = list.current.querySelectorAll('[role=tab]')
-    const n = tabs.length
+    const buttons = list.current.querySelectorAll('[role=tab]')
+    const n = buttons.length
     const dest = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key]
     if (typeof dest !== 'number') return
     e.preventDefault()
-    tabs[dest].focus({ preventScroll: true })
-    tabs[dest].parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    buttons[dest].focus({ preventScroll: true })
+    buttons[dest].parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   const scroll = (dir) =>
     viewport.current.scrollBy({ left: dir * viewport.current.clientWidth * 0.8, behavior: 'smooth' })
   return (
     <footer className="version-bar" aria-label="Version bar">
       <button
-        type="button"
+        type={empty ? 'submit' : 'button'}
+        form={empty ? 'create-first-canvas' : undefined}
         className="vb-add"
-        aria-label="Add version"
-        title="Add a version from the current canvas"
+        aria-label={empty ? 'New canvas' : 'Add version'}
+        title={empty ? 'New canvas' : 'Add a version from the current canvas'}
         disabled={busy}
-        onClick={() => onAdd()}
+        onClick={empty ? undefined : onAdd}
       >
         <Plus size={19} />
       </button>
@@ -188,7 +198,7 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
         )}
         <div className="vb-viewport" ref={viewport} onScroll={close}>
           <div ref={list} role="tablist" aria-label="Project versions" className="vb-list">
-            {[...entries, draft].map((entry, i) => {
+            {tabs.map((entry, i) => {
               const { id, name, starred } = entry
               const selected = id === activeId
               return (
@@ -204,7 +214,7 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
                     role="tab"
                     aria-selected={selected}
                     aria-label={name}
-                    aria-haspopup={id ? 'menu' : undefined}
+                    aria-haspopup="menu"
                     tabIndex={selected ? 0 : -1}
                     title={name}
                     disabled={busy}
@@ -214,21 +224,19 @@ export default function VersionBar({ entries, activeId, busy, onSelect, onAction
                     {starred && <Star size={13} fill="currentColor" />}
                     <span className="truncate">{name}</span>
                   </button>
-                  {id !== 0 && (
-                    <button
-                      type="button"
-                      className="vb-more"
-                      aria-haspopup="menu"
-                      aria-expanded={menu?.id === id}
-                      aria-label={'Manage version ' + name}
-                      title="Manage version"
-                      tabIndex={-1}
-                      disabled={busy}
-                      onClick={(e) => open(e, entry)}
-                    >
-                      <ChevronDown size={14} />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="vb-more"
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.id === id}
+                    aria-label={'Manage version ' + name}
+                    title="Manage version"
+                    tabIndex={-1}
+                    disabled={busy}
+                    onClick={(e) => open(e, entry)}
+                  >
+                    <ChevronDown size={14} />
+                  </button>
                 </div>
               )
             })}

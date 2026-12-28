@@ -134,6 +134,7 @@ export function usePrivateProjects({
   doc,
   session,
   activeId,
+  firstCanvas,
   entries,
   paused,
   inlineDirty,
@@ -320,7 +321,7 @@ export function usePrivateProjects({
     const destination = separate ? null : target
     const sync = (enable || (syncing && !separate)) && auth.marker
     try {
-      const bundle = await buildCloudBundle(doc, activeId)
+      const bundle = await buildCloudBundle(doc, activeId, firstCanvas)
       const saved = await requestProject(auth, destination, destination ? 'PUT' : 'POST', bundle)
       if (upload.current !== attempt) return
       // A late acknowledgement advances the remote revision, but cannot
@@ -365,23 +366,29 @@ export function usePrivateProjects({
   const previous = useRef()
   useLayoutEffect(() => {
     const last = previous.current
-    previous.current = { doc, activeId, versionKey, session }
+    previous.current = { doc, activeId, firstCanvas, versionKey, session }
     if (!last || last.session !== session) return
     const versionsChanged = last.versionKey !== null && versionKey !== null && last.versionKey !== versionKey
-    if (last.doc === doc && last.activeId === activeId && !versionsChanged) return
+    if (
+      last.doc === doc &&
+      last.activeId === activeId &&
+      last.firstCanvas === firstCanvas &&
+      !versionsChanged
+    )
+      return
     if (upload.current?.session === session) upload.current.changed = true
     if (!localLink || localLink.status === 'paused' || localLink.status === 'pending') return
     // Persist pending work in this draft only. A refresh before the timer
     // fires must not claim it was saved or lose the pending upload.
     const status = syncing || (localLink.sync && localLink.sync === readMarker()) ? 'pending' : undefined
     if (localLink.status !== status) link({ ...localLink, status })
-  }, [session, doc, activeId, versionKey])
+  }, [session, doc, activeId, firstCanvas, versionKey])
 
   useEffect(() => {
     if (!syncing || target.status !== 'pending' || busy || paused || modal) return
     const timer = setTimeout(() => save({ automatic: true }), 3000)
     return () => clearTimeout(timer)
-  }, [session, doc, activeId, versionKey, syncing, target, busy, paused, modal])
+  }, [session, doc, activeId, firstCanvas, versionKey, syncing, target, busy, paused, modal])
 
   function changed(item, saved, op) {
     if (item.id !== target?.id) return

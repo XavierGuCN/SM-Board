@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { fixture } from './fixtures.js'
 
-test('首次打开从空白画布开始，新增的状态从 S1 起连续编号，刷新后保留', async ({ page }) => {
+test('首次打开从零画布起始页开始，新增的状态从 S1 起连续编号，刷新后保留', async ({ page }) => {
   await page.goto('/')
   const start = page.locator('.empty-board')
   await expect(start).toBeVisible()
@@ -47,7 +47,7 @@ test('The start screen offers JSON import below Add state and allows retry after
   const open = start.getByRole('button', { name: /Import project/i })
   await expect(start.getByText('or', { exact: true })).toBeVisible()
   await expect(open).toBeInViewport({ ratio: 1 })
-  const upper = await add.boundingBox()
+  const upper = await page.locator('.start-actions').boundingBox()
   const lower = await open.boundingBox()
   expect(lower.y).toBeGreaterThan(upper.y + upper.height)
   expect(lower.x + lower.width / 2).toBeCloseTo(upper.x + upper.width / 2, 0)

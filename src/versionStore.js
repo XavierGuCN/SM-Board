@@ -1,5 +1,6 @@
 import { download, parseProject, readFsmSettings } from './files.js'
-import { uid } from './model.js'
+import { blank, uid } from './model.js'
+import { sameProject } from './projectFiles.js'
 import { readShape } from './shapes.js'
 import { findWorkspace } from './workspaceStorage.js'
 
@@ -9,6 +10,39 @@ const unavailable = 'Local version history is unavailable. Allow site storage in
 
 export function identify(doc) {
   return doc.projectId ? doc : { ...doc, projectId: uid() }
+}
+
+// Older timelines always have an unnamed draft. An explicit null means the
+// slot has been removed, even when the project still has named versions.
+export function readFirstCanvas(value) {
+  if (value === undefined || value === null) return value
+  if (
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== 2 ||
+    typeof value.name !== 'string' ||
+    !value.name.trim() ||
+    value.name.length > 128 ||
+    /[\x00-\x1f\x7f-\x9f\u2028\u2029\uD800-\uDFFF]/u.test(value.name) ||
+    typeof value.starred !== 'boolean'
+  )
+    throw Error('Invalid first canvas details.')
+  return { name: value.name.trim(), starred: value.starred }
+}
+
+function checkActiveCanvas(project, count, active, firstCanvas) {
+  if (!Number.isSafeInteger(active) || active < 0 || active > count) throw Error('Invalid active canvas.')
+  if (firstCanvas !== null) return
+  // A project without its first canvas still needs a name for the library.
+  // Permit only the blank placeholder and its normalized JSON equivalent.
+  if (
+    (count && !active) ||
+    !sameProject(
+      { useStateOrder: false, showBlocks: true, ...project },
+      { useStateOrder: false, showBlocks: true, ...blank(project.name), projectId: project.projectId },
+    )
+  )
+    throw Error('The removed first canvas cannot be active or contain project data.')
 }
 
 // Keep the timeline light. Fetch full snapshots only for the chosen pair,
@@ -217,6 +251,13 @@ export function saveCanvas(projectId, id, doc, currentWorkspace) {
   })
 }
 
+export function deleteDraft(projectId) {
+  return access('readwrite', (_, snapshots) => {
+    if (typeof projectId !== 'string' || !projectId.trim()) throw Error('Invalid project ID')
+    snapshots.delete(draftKey(projectId))
+  })
+}
+
 export function loadCanvas(projectId, id) {
   return access('readonly', (entries, snapshots, done) => {
     canvasKey(entries, projectId, id, (key) => {
@@ -236,9 +277,10 @@ export function loadCanvas(projectId, id) {
 // Capture a single project at one IndexedDB revision. A live tab can contain
 // newer text than its queued autosave. Never include file handles or IDs from
 // other projects in the returned backup.
-export async function captureTimeline(doc, activeId = 0, backupProjectId) {
+export async function captureTimeline(doc, activeId = 0, backupProjectId, firstCanvas) {
   const projectId = doc?.projectId ?? backupProjectId
   if (!projectId) throw Error('This project has no local identity.')
+  firstCanvas = readFirstCanvas(firstCanvas)
   const data = await access('readonly', (entries, snapshots, done) => {
     function collect(rows) {
       const result = {
@@ -256,7 +298,7 @@ export async function captureTimeline(doc, activeId = 0, backupProjectId) {
         },
         true,
       )
-      if (activeId)
+      if (activeId && firstCanvas !== null)
         read(
           snapshots,
           draftKey(projectId),
@@ -277,15 +319,20 @@ export async function captureTimeline(doc, activeId = 0, backupProjectId) {
     }
   })
   if (!data) throw Error('Cloud storage supports up to 1,024 versions per project.')
-  if (backupProjectId && !data.rows.length)
-    throw Error('There are no saved versions left. Reopen version history.')
+  if (!doc && !data.rows.length) throw Error('There are no saved versions left. Reopen version history.')
   const active = activeId ? data.rows.findIndex((row) => row.id === activeId) + 1 : 0
   if (activeId && !active) throw Error('This version was removed. Open the draft and try again.')
-  if (activeId && !data.draft)
+  if (activeId && firstCanvas !== null && !data.draft)
     throw Error('The working draft is missing. Open the project and check its history.')
   // For an explicitly requested versions-only archive, the latest saved
   // version is the starting canvas on import. Never claim it is a live draft.
-  const project = activeId ? data.draft : (doc ?? data.docs.at(-1))
+  const project =
+    firstCanvas === null
+      ? { ...blank(doc.name), projectId }
+      : activeId
+        ? data.draft
+        : (doc ?? data.docs.at(-1))
+  checkActiveCanvas(project, data.rows.length, active, firstCanvas)
   const versions = data.rows.map(({ id, name, time, starred }, i) => ({
     name,
     time,
@@ -298,16 +345,23 @@ export async function captureTimeline(doc, activeId = 0, backupProjectId) {
     (n, row) => Math.max(n, versionNumber(row.name)),
     Math.max(data.counter ?? 0, versions.length),
   )
-  return { format: HISTORY_FORMAT, project, versions, active, counter }
+  return {
+    format: HISTORY_FORMAT,
+    project,
+    versions,
+    active,
+    counter,
+    ...(firstCanvas === undefined ? {} : { firstCanvas }),
+  }
 }
 
 // Only call with a newly generated project ID. Publish its recovery slot when
 // all numeric IDs are known. A storage quota error aborts the entire import.
-export function restoreTimeline({ project, versions, active, counter }, publish) {
+export function restoreTimeline({ project, versions, active, counter, firstCanvas }, publish) {
   const { projectId } = project
   let failure
   return access('readwrite', (entries, snapshots) => {
-    snapshots.add(project, draftKey(projectId))
+    if (firstCanvas !== null) snapshots.add(project, draftKey(projectId))
     snapshots.add(counter, counterKey(projectId))
     const finish = (id) => {
       try {
@@ -331,9 +385,8 @@ export function restoreTimeline({ project, versions, active, counter }, publish)
   })
 }
 
-// Include the original draft and the live active tab independently. A
-// re-import restores the draft as the working canvas and every named tab.
-export async function exportHistory(projectId, doc, activeId, versionsOnly = false) {
+// Include the original draft and the live active tab independently.
+export async function exportHistory(projectId, doc, activeId, versionsOnly = false, firstCanvas) {
   // The open tab lives in localStorage and may be ahead of IndexedDB. Only
   // replace that tab, never the draft when a named version is open.
   const slot = doc || versionsOnly ? null : findWorkspace(projectId)
@@ -341,12 +394,14 @@ export async function exportHistory(projectId, doc, activeId, versionsOnly = fal
   if (slot) {
     doc = parseProject(slot.raw)
     activeId = slot.activeId
+    firstCanvas = JSON.parse(slot.raw)._firstCanvas
   }
   if (doc && doc.projectId !== projectId) throw Error('The project changed. Reopen version history.')
-  const { format, project, versions, counter } = await captureTimeline(
+  const timeline = await captureTimeline(
     doc,
     versionsOnly ? 0 : activeId,
     projectId,
+    versionsOnly ? undefined : firstCanvas,
   )
   if (slot) {
     // Check the exact revision again after the asynchronous snapshot read.
@@ -354,11 +409,13 @@ export async function exportHistory(projectId, doc, activeId, versionsOnly = fal
     if (latest?.key !== slot.key || latest.raw !== slot.raw)
       throw Error('The project changed during backup. Open it and try again.')
   }
-  const blob = new Blob([JSON.stringify({ format, project, versions, counter })], {
+  // Unmodified legacy projects historically reopen on their draft.
+  if (timeline.firstCanvas === undefined) delete timeline.active
+  const blob = new Blob([JSON.stringify(timeline)], {
     type: 'application/json;charset=utf-8',
   })
   if (blob.size > MAX_BACKUP) throw Error('The backup exceeds 128 MB. Download individual versions instead.')
-  download(blob, project.name + (versionsOnly ? '-versions.json' : '-history.json'))
+  download(blob, timeline.project.name + (versionsOnly ? '-versions.json' : '-history.json'))
   return true
 }
 
@@ -382,18 +439,16 @@ function checkVersion(v, index) {
 export function checkTimeline(data) {
   if (
     data?.format !== HISTORY_FORMAT ||
-    Object.keys(data).length !== 5 ||
+    Object.keys(data).length !== (data.firstCanvas === undefined ? 5 : 6) ||
     !data.project ||
     !Array.isArray(data.versions) ||
     data.versions.length > 1024 ||
-    !Number.isSafeInteger(data.active) ||
-    data.active < 0 ||
-    data.active > data.versions.length ||
     !Number.isSafeInteger(data.counter) ||
     data.counter < data.versions.length ||
     data.counter >= Number.MAX_SAFE_INTEGER - 1
   )
     throw Error('Invalid project history or more than 1,024 versions.')
+  checkActiveCanvas(data.project, data.versions.length, data.active, readFirstCanvas(data.firstCanvas))
   data.versions.forEach((v, i) => {
     checkVersion(v, i)
     if (
@@ -418,22 +473,34 @@ export async function readProjectFile(file) {
   }
   if (data?.format !== HISTORY_FORMAT) {
     if (file.size > 16 * 1024 * 1024) throw Error('The file exceeds 16 MB.')
-    return { next: identify(parseProject(raw)) }
+    const next = identify(parseProject(raw))
+    if (data.canvas === undefined) return { next }
+    const firstCanvas = readFirstCanvas(data.canvas)
+    checkActiveCanvas(next, 0, 0, firstCanvas)
+    return { next, firstCanvas }
   }
   // Import as a separate project, even if a backup is opened twice.
   const projectId = uid()
   const read = (doc) => ({ ...parseProject(JSON.stringify(doc)), projectId })
   const next = read(data.project)
-  if (!Array.isArray(data.versions) || !data.versions.length)
-    throw Error('Version history is empty or invalid.')
+  if (!Array.isArray(data.versions)) throw Error('Invalid version history.')
+  const firstCanvas = readFirstCanvas(data.firstCanvas)
+  const active = data.active === undefined ? 0 : data.active
+  checkActiveCanvas(next, data.versions.length, active, firstCanvas)
   const versions = data.versions.map((v, i) => {
     checkVersion(v, i)
     return { name: v.name.trim(), time: v.time, starred: v.starred, doc: read(v.doc) }
   })
-  if (Number.isSafeInteger(data.counter) && data.counter > 0 && data.counter < Number.MAX_SAFE_INTEGER) {
+  const validCounter =
+    Number.isSafeInteger(data.counter) && data.counter > 0 && data.counter < Number.MAX_SAFE_INTEGER
+  const counter = versions.reduce(
+    (highest, row) => Math.max(highest, versionNumber(row.name)),
+    Math.max(versions.length, validCounter ? data.counter : 0),
+  )
+  if (versions.length && validCounter) {
     versions.at(-1).counter = data.counter
   }
-  return { next, versions }
+  return { next, versions, firstCanvas, active, counter }
 }
 
 // A browser draft can resume its file after reload. A copied project ID or a

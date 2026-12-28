@@ -80,7 +80,7 @@ function remaining(ms) {
   return days + (days === 1 ? ' day' : ' days')
 }
 
-export default function ShareDialog({ doc, Dialog, close, theme }) {
+export default function ShareDialog({ doc, Dialog, close, theme, emptyProject }) {
   const [owner, setOwner] = useState(null)
   const [config, setConfig] = useState(null)
   const [days, setDays] = useState(30)
@@ -181,7 +181,8 @@ export default function ShareDialog({ doc, Dialog, close, theme }) {
     >
       <section className="share-panel" aria-busy={!!busy}>
         <h3>{doc.name}</h3>
-        <p>Anyone with the link can view this project and make a copy.</p>
+        {emptyProject && <p>Create a canvas before sharing a new snapshot.</p>}
+        {(!emptyProject || owner) && <p>Anyone with the link can view this project and make a copy.</p>}
         {busy === 'loading' && <p role="status">Checking link…</p>}
         {active && (
           <>
@@ -217,7 +218,7 @@ export default function ShareDialog({ doc, Dialog, close, theme }) {
           </>
         )}
         {expired && <p>This link expired. Reopen Share to create a new one.</p>}
-        {config && !expired && ((!owner && config.create) || (owner && config.update)) && (
+        {config && !expired && ((!owner && !emptyProject && config.create) || (owner && config.update)) && (
           <div className="share-duration">
             <label htmlFor="share-expiry">{owner ? 'Renew from today' : 'Expires in'}</label>
             <select
@@ -271,7 +272,7 @@ export default function ShareDialog({ doc, Dialog, close, theme }) {
                   <Link2Off size={15} />
                   {busy === 'revoke' ? 'Revoking…' : 'Revoke link'}
                 </button>
-                {config.update && (
+                {!emptyProject && config.update && (
                   <button className="primary" disabled={!!busy} onClick={() => perform('update')}>
                     <RefreshCw size={15} />
                     {busy === 'update' ? 'Updating…' : 'Update shared project'}
@@ -279,6 +280,7 @@ export default function ShareDialog({ doc, Dialog, close, theme }) {
                 )}
               </>
             ) : (
+              !emptyProject &&
               config.create && (
                 <button className="primary" disabled={!!busy} onClick={() => perform('create')}>
                   <Link2 size={16} />

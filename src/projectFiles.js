@@ -15,10 +15,15 @@ function matchesRevision(target, file) {
 // Use the same defaults and migrations as the draft on reload. Older links
 // have no snapshot. Never prompt for access or write to a file during startup.
 export async function restoreBaseline(target, projectId) {
-  if (target.baseline) return parseProject(JSON.stringify(target.baseline))
+  function baseline(raw) {
+    const doc = parseProject(raw)
+    const { canvas } = JSON.parse(raw)
+    return canvas === undefined ? doc : { ...doc, canvas }
+  }
+  if (target.baseline) return baseline(JSON.stringify(target.baseline))
   if ((await target.handle.queryPermission({ mode: 'read' })) !== 'granted') return
   const file = await target.handle.getFile()
-  if (matchesRevision(target, file)) return { ...parseProject(await file.text()), projectId }
+  if (matchesRevision(target, file)) return { ...baseline(await file.text()), projectId }
 }
 
 // Project edits share unchanged objects with prior snapshots. Skip those

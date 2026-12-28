@@ -142,6 +142,7 @@ test('同名新项目不混入原项目版本，撤销切换后可以找回原�
   await field(page, 'Project name').fill(name)
   await button(page, 'Create').click()
   await expect(firstState(page)).toHaveCount(0)
+  await button(page, 'Create canvas').click()
   await openVersions(page)
   await saveVersion(dialog, '空白初版')
   await expect(button(dialog, 'View version 原项目初版')).toHaveCount(0)

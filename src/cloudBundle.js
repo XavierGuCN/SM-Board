@@ -22,8 +22,8 @@ function mapBundle(data, transform) {
   }
 }
 
-export async function buildCloudBundle(doc, activeId = 0) {
-  const bundle = mapBundle(await captureTimeline(doc, activeId), portable)
+export async function buildCloudBundle(doc, activeId = 0, firstCanvas) {
+  const bundle = mapBundle(await captureTimeline(doc, activeId, undefined, firstCanvas), portable)
   if (new Blob([JSON.stringify(bundle)]).size > limit)
     throw Error('This project and its versions exceed 8 MB. Back up your history locally.')
   return bundle
@@ -52,6 +52,7 @@ export async function openCloudBundle(bundle, name, target) {
         ...current,
         _jsonDirty: true,
         _activeVersionId: id || undefined,
+        _firstCanvas: timeline.firstCanvas,
         _cloud: cloudTarget({ ...target, name, status: 'saved' }),
       })
       localStorage.setItem(key, raw)
@@ -70,7 +71,7 @@ export async function openCloudBundle(bundle, name, target) {
 
 export function downloadCloudBundle(bundle, name) {
   const data = imported(bundle)
-  const history = data.versions.length > 0
+  const history = data.versions.length > 0 || data.firstCanvas !== undefined || data.counter > 0
   const current = data.active ? data.versions[data.active - 1].doc : data.project
   const blob = new Blob([JSON.stringify(history ? data : data.project)], {
     type: 'application/json;charset=utf-8',
