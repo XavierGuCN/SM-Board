@@ -55,7 +55,7 @@ Rows show sources and columns show destinations. Hover over a green check or a b
 
 ## Version comparison
 
-Click **+** in the bottom bar to add a blank canvas. Default names start at `V01 YYYY-MM-DD`. Drag tabs to reorder them, or right-click a tab and select **Duplicate** to copy it. Deleting the last canvas returns you to the start page without deleting the project.
+Click **+** in the bottom bar to add a blank canvas. Default names start at `V01 YYYY-MM-DD`. Double-click a tab to rename it in place. Press **Enter** or click elsewhere to save, or press **Esc** to cancel. Drag tabs to reorder them, or right-click a tab and select **Duplicate** to copy it. Deleting the last canvas returns you to the start page without deleting the project.
 
 Compare any two diagrams side by side or review individual changes to states, transition conditions, and output values. In `Version history → Diagrams`, switch to `Behavior only` to inspect effective sources, priorities, state codes and outputs without losing your zoom or pan.
 

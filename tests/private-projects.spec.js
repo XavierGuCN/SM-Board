@@ -430,8 +430,9 @@ test('Cloud Sync preserves canvas names, tab order, removal and an empty project
   }
   await saved(async () => {
     await action(/^V01 /, 'Rename')
-    await page.getByLabel('New version name').fill('Initial')
-    await button(modal(page), 'Rename').click()
+    const name = page.locator('.version-bar').getByLabel('New version name')
+    await name.fill('Initial')
+    await name.press('Enter')
   })
   await expect(tab('Initial')).toBeVisible()
   await saved(() => action('Initial', 'Duplicate'))

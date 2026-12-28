@@ -1356,7 +1356,7 @@ function App({ initial }) {
           )}
         </div>
       )}
-      <VersionBar {...tabs.props} />
+      <VersionBar key={'tabs-' + session} {...tabs.props} />
       {cloud.dialog}
       {modal?.type === 'tab-action' && (
         <VersionAction

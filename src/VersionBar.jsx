@@ -92,22 +92,64 @@ function TabMenu({ entry, anchor, x, active, close, action }) {
   )
 }
 
+function TabNameEditor({ entry, finish }) {
+  const input = useRef(null)
+  const endKey = useRef(null)
+  const [text, setText] = useState(entry.name)
+  useLayoutEffect(() => {
+    input.current.closest('.vb-item').scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    input.current.focus({ preventScroll: true })
+    input.current.select()
+  }, [])
+  return (
+    <span className="vb-tab vb-editing" data-order-id={entry.id}>
+      {entry.starred && <Star size={13} fill="currentColor" />}
+      <span className="vb-name">
+        <span aria-hidden="true">{text || entry.name}</span>
+        <input
+          ref={input}
+          aria-label="New version name"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={128}
+          autoComplete="off"
+          onContextMenu={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            const target = endKey.current && e.currentTarget.closest('.vb-item')
+            finish(endKey.current === 'Escape' ? '' : e.currentTarget.value.trim(), target)
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== 'Escape') return
+            e.stopPropagation()
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            e.preventDefault()
+            endKey.current = e.key
+            e.currentTarget.blur()
+          }}
+        />
+      </span>
+    </span>
+  )
+}
+
 export default function VersionBar({
   tabs,
   activeId,
   busy,
   onSelect,
   onAction,
+  onRename,
   onReorder,
   onHistory,
   onAdd,
 }) {
   const strip = useRef(null)
   const list = useRef(null)
-  const keyboardMove = useRef(null)
+  const focusItem = useRef(null)
   const allowClick = useRef(false)
   const [overflow, setOverflow] = useState(false)
   const [menu, setMenu] = useState(null)
+  const [editingId, setEditingId] = useState(null)
   const close = React.useCallback(() => setMenu(null), [])
   const empty = !tabs.length && activeId === 0
   const sortable = tabs.length > 1 && !busy
@@ -116,7 +158,7 @@ export default function VersionBar({
   function move(id, to, keyboardTarget = null) {
     const from = tabs.findIndex((tab) => tab.id === id)
     if (!sortable || from < 0 || to < 0 || to >= tabs.length || from === to) return
-    keyboardMove.current = keyboardTarget
+    focusItem.current = keyboardTarget?.parentElement
     const ids = tabs.map((tab) => tab.id)
     ids.splice(from, 1)
     ids.splice(to, 0, id)
@@ -130,12 +172,12 @@ export default function VersionBar({
   const viewport = drag.container
   const chosen = menu && tabs.find((v) => v.id === menu.id)
   useLayoutEffect(() => {
-    const button = keyboardMove.current
+    const button = focusItem.current?.querySelector('[role=tab]')
     if (busy || !button) return
-    keyboardMove.current = null
+    focusItem.current = null
     button.focus({ preventScroll: true })
     button.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [busy, tabs])
+  }, [busy, tabs, editingId])
   // Capture can deliver a click even if the pointer went straight up off the
   // strip, or Escape cancelled the gesture before it crossed the drag threshold.
   function checkRelease(e) {
@@ -144,11 +186,16 @@ export default function VersionBar({
       button.hasPointerCapture(e.pointerId) &&
       button.contains(document.elementFromPoint(e.clientX, e.clientY))
   }
+  function revealTab() {
+    const target =
+      list.current.querySelector('.vb-editing')?.parentElement || list.current.querySelector('.vb-active')
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
   useLayoutEffect(() => {
     const area = viewport.current
     const measure = () => {
       setOverflow(list.current.offsetWidth > strip.current.clientWidth)
-      list.current.querySelector('.vb-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      revealTab()
     }
     const observer = new ResizeObserver(measure)
     observer.observe(strip.current)
@@ -173,7 +220,7 @@ export default function VersionBar({
   }, [])
   useLayoutEffect(() => {
     close()
-    list.current.querySelector('.vb-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    revealTab()
   }, [activeId, tabs.length, overflow, close])
 
   function open(e, entry) {
@@ -187,6 +234,11 @@ export default function VersionBar({
       })
   }
   function navigate(e, entry, i) {
+    if (e.key === 'F2') {
+      e.preventDefault()
+      setEditingId(entry.id)
+      return
+    }
     if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault()
       move(entry.id, i + (e.key === 'ArrowLeft' ? -1 : 1), e.currentTarget)
@@ -247,27 +299,43 @@ export default function VersionBar({
                   className={'vb-item' + (selected ? ' vb-active' : '')}
                   onContextMenu={(e) => open(e, entry)}
                 >
-                  <button
-                    className="vb-tab"
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-label={name}
-                    aria-haspopup="menu"
-                    aria-keyshortcuts={sortable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
-                    tabIndex={selected ? 0 : -1}
-                    title={name}
-                    disabled={busy}
-                    {...(sortable && drag.bind(String(id)))}
-                    onPointerUpCapture={sortable ? checkRelease : undefined}
-                    onKeyDown={(e) => navigate(e, entry, i)}
-                    onClick={(e) => {
-                      if (!e.detail || !sortable || allowClick.current) onSelect(id)
-                    }}
-                  >
-                    {starred && <Star size={13} fill="currentColor" />}
-                    <span className="truncate">{name}</span>
-                  </button>
+                  {id === editingId ? (
+                    <TabNameEditor
+                      entry={entry}
+                      finish={async (name, target) => {
+                        // Keep the edited width until storage catches up. Flashing the
+                        // old name here can shift a neighboring tab out from under a click.
+                        if (name && name !== entry.name) await onRename(entry, name)
+                        focusItem.current = target
+                        setEditingId((current) => (current === id ? null : current))
+                      }}
+                    />
+                  ) : (
+                    <button
+                      className="vb-tab"
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-label={name}
+                      aria-haspopup="menu"
+                      aria-keyshortcuts={sortable ? 'F2 Alt+ArrowLeft Alt+ArrowRight' : 'F2'}
+                      tabIndex={selected ? 0 : -1}
+                      title={name}
+                      aria-disabled={busy}
+                      {...(sortable && drag.bind(String(id)))}
+                      onPointerUpCapture={sortable ? checkRelease : undefined}
+                      onKeyDown={(e) => navigate(e, entry, i)}
+                      onClick={(e) => {
+                        if (e.detail && sortable && !allowClick.current) return
+                        // A switch may still be reading the canvas on the second click.
+                        if (e.detail === 2) setEditingId(id)
+                        else if (!busy) onSelect(id)
+                      }}
+                    >
+                      {starred && <Star size={13} fill="currentColor" />}
+                      <span className="truncate">{name}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="vb-more"
@@ -315,7 +383,7 @@ export default function VersionBar({
           x={menu.x}
           active={chosen.id === activeId}
           close={close}
-          action={onAction}
+          action={(type, entry) => (type === 'rename' ? setEditingId(entry.id) : onAction(type, entry))}
         />
       )}
     </footer>

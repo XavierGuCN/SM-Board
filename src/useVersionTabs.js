@@ -43,6 +43,7 @@ export function useVersionTabs({
   const [error, setError] = useState('')
   const [writeFailed, setWriteFailed] = useState(false)
   const pending = useRef(Promise.resolve())
+  const pendingRename = useRef(null)
   const lastTab = useRef(null)
   const lock = useRef(false)
   const generation = useRef(0)
@@ -138,6 +139,7 @@ export function useVersionTabs({
   async function flush() {
     if (!activeId || writeFailed) await write()
     else await pending.current
+    await pendingRename.current
   }
   async function read(id) {
     const next = await loadCanvas(projectId, id)
@@ -215,11 +217,15 @@ export function useVersionTabs({
       },
     })
   }
-  function submit(name) {
-    const { entry, type } = modal.action
+  function rename(entry, name) {
+    // Blur can be the start of a click on a different canvas. Keep the bar
+    // interactive and let the next switch wait for the metadata write.
+    pendingRename.current = patch(entry, { name }).catch((err) => notify(err.message))
+    return pendingRename.current
+  }
+  function submit() {
     run(async () => {
-      if (type === 'delete') await remove(entry)
-      else await patch(entry, { name })
+      await remove(modal.action.entry)
       close()
     }, true)
   }
@@ -231,6 +237,7 @@ export function useVersionTabs({
       busy: busy || starting,
       onSelect: select,
       onAction: action,
+      onRename: rename,
       onHistory: () => popup('versions'),
       onAdd: () => add(),
     },
