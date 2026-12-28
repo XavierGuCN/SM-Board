@@ -53,12 +53,14 @@ test('requires same-origin owner, uses a persistent secure cookie, enforces logo
   )
   assert.equal((await api('session', 'GET', '', undefined, { 'X-SM-Board': '' })).status, 403)
   assert.equal((await login('wrong')).status, 401)
+  const before = Date.now()
   const first = await login()
   assert.equal(first.status, 200)
-  assert.match(
-    first.headers.get('Set-Cookie'),
-    /^__Host-smb-private=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=25919\d\d$/,
-  )
+  const cookie = /^__Host-smb-private=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=(\d+)$/
+  const maxAge = Number(cookie.exec(first.headers.get('Set-Cookie'))?.[1])
+  // Issuing the session and setting its cookie can happen in the same millisecond.
+  const lifetime = 30 * 24 * 60 * 60
+  assert.ok(maxAge >= lifetime - Math.ceil((Date.now() - before) / 1000) && maxAge <= lifetime)
   assert.match(first.headers.get('cache-control'), /no-store/)
   const a = asCookie(first),
     b = asCookie(await login())
