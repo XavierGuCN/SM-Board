@@ -68,7 +68,9 @@ const design = structuredClone(fixture)
 design.encoding = {
   mode: 'custom',
   width: 72,
-  customByStateId: Object.fromEntries(design.states.map(({ id }, i) => [id, String((1n << 65n) + BigInt(i))])),
+  customByStateId: Object.fromEntries(
+    design.states.map(({ id }, i) => [id, String((1n << 65n) + BigInt(i))]),
+  ),
 }
 design.transitions[0].label = ''
 const { rule, fingerprint } = analyzeFsm(design).find((x) => x.rule === 'RT06')
@@ -139,5 +141,24 @@ test('Local, shared and private project validators all reject malformed or unkno
     assert.throws(() => parseProject(raw))
     assert.throws(() => validateProject(raw))
     assert.throws(() => validatePrivateBundle(JSON.stringify(history(doc))))
+  }
+})
+
+test('Gray codes and dormant Custom values survive JSON, share and private history validation', async () => {
+  const doc = structuredClone(design)
+  doc.encoding.mode = 'gray'
+  const data = JSON.stringify(history(doc))
+  for (const roundTrip of [
+    (await readProjectFile(new Blob([JSON.stringify(doc)]))).next,
+    (await readProjectFile(new Blob([data]))).versions[0].doc,
+    JSON.parse(validateProject(JSON.stringify(doc))),
+    JSON.parse(validatePrivateBundle(data).json).versions[0].doc,
+  ]) {
+    assert.deepEqual(roundTrip.encoding, doc.encoding)
+    assert.deepEqual(resolveEncoding(roundTrip), resolveEncoding(doc))
+    assert.equal(
+      analyzeFsm(roundTrip).some((issue) => issue.rule.startsWith('EN')),
+      false,
+    )
   }
 })

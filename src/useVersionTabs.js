@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   readFirstCanvas,
+  defaultVersionName,
+  getNextVersionNumber,
+  reserveVersionNumber,
+  versionNumber,
+  getTabOrder,
+  saveTabOrder,
+  orderedTabs,
   deleteDraft,
   listVersions,
   loadCanvas,
@@ -8,6 +15,7 @@ import {
   saveVersions,
   updateVersion,
 } from './versionStore'
+import { blank } from './model'
 
 // ID 0 is the original canvas, if present. A project with no canvas also
 // uses 0 as its idle selection but must never write or reopen a draft.
@@ -27,7 +35,10 @@ export function useVersionTabs({
 }) {
   const { projectId } = doc
   const [rows, setRows] = useState([])
-  const [loaded, setLoaded] = useState(false)
+  const [metadata, setMetadata] = useState(null)
+  const loaded = metadata?.projectId === projectId
+  const order = loaded ? metadata.order : []
+  const nextNumber = loaded ? metadata.next : null
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [writeFailed, setWriteFailed] = useState(false)
@@ -37,18 +48,20 @@ export function useVersionTabs({
   const generation = useRef(0)
   const historyOpen = modal?.type === 'versions'
   const empty = !activeId && firstCanvas === null
+  const starting = empty && !nextNumber
   const entries = rows.filter((v) => v.projectId === projectId)
+  const tabs = orderedTabs(entries, firstCanvas, order)
 
   // Only metadata is read until the user actually opens a tab. Invalidate a
   // late read when the user creates a tab before the initial read finishes.
   useEffect(() => {
     if (historyOpen) return
     const token = ++generation.current
-    listVersions()
-      .then((all) => {
+    Promise.all([listVersions(), getTabOrder(projectId), empty ? getNextVersionNumber(projectId) : null])
+      .then(([all, order, next]) => {
         if (token !== generation.current) return
         setRows(all)
-        setLoaded(true)
+        setMetadata({ projectId, order, next })
         if (activeId && !all.some((v) => v.projectId === projectId && v.id === activeId)) {
           // An entry can be removed in another window while this editor is closed.
           activate(0, doc, { name: 'Recovered canvas', starred: false })
@@ -56,12 +69,32 @@ export function useVersionTabs({
         }
       })
       .catch(() => {
-        /* The editor is still usable without IndexedDB. */
+        // Keep single-canvas editing available without IndexedDB.
+        if (token === generation.current) setMetadata({ projectId, order: [], next: 1 })
       })
     return () => {
       generation.current++
     }
-  }, [projectId, historyOpen, activeId])
+  }, [projectId, historyOpen, activeId, empty])
+
+  // The original canvas lives in the workspace instead of the entries store.
+  // Count it once, including when a standalone named canvas is imported.
+  const firstNumber = firstCanvas ? Math.max(nextNumber ?? 1, versionNumber(firstCanvas.name)) : 0
+  useEffect(() => {
+    if (firstNumber) reserveVersionNumber(projectId, firstNumber).catch(() => {})
+  }, [projectId, firstNumber])
+
+  function newFirstCanvas(name) {
+    return readFirstCanvas({ name: name ?? defaultVersionName(nextNumber ?? 1), starred: false })
+  }
+
+  function reorder(ids) {
+    run(async () => {
+      if (!(await saveTabOrder(projectId, ids, currentWorkspace)))
+        throw Error('This project changed in another tab. Reload it before reordering canvases.')
+      setMetadata((previous) => ({ ...previous, order: ids }))
+    })
+  }
 
   // Serialize tab writes. Switching waits for this queue so a fast edit and
   // click cannot read a stale snapshot or write to the destination tab.
@@ -118,11 +151,17 @@ export function useVersionTabs({
       activate(id, await read(id))
     })
   }
-  function add(sourceId = activeId) {
+  function add(sourceId) {
     if (empty) return
     run(async () => {
       await flush()
-      const source = sourceId === activeId ? doc : await read(sourceId)
+      // Only Duplicate has a source. ID 0 is a valid source as well.
+      const source =
+        sourceId === undefined
+          ? { ...blank(doc.name), projectId }
+          : sourceId === activeId
+            ? doc
+            : await read(sourceId)
       const [entry] = await saveVersions([{ doc: source }])
       setRows((list) => [entry, ...list])
       activate(entry.id, source)
@@ -143,10 +182,9 @@ export function useVersionTabs({
     const first = entry.id === 0 ? null : firstCanvas
     let next, id
     if (deletingActive) {
-      const index = available.findIndex((v) => v.id === activeId)
-      // The first canvas sits to the right of all named versions.
-      id = entry.id === 0 ? available.at(-1)?.id : (available[index + 1]?.id ?? available[index - 1]?.id)
-      if (id == null && first !== null) id = 0
+      const visible = orderedTabs(available, firstCanvas, order)
+      const index = visible.findIndex((v) => v.id === activeId)
+      id = visible[index + 1]?.id ?? visible[index - 1]?.id
       await pending.current.catch(() => {})
       if (id != null) next = await read(id)
     }
@@ -187,20 +225,23 @@ export function useVersionTabs({
   }
   return {
     props: {
-      entries,
-      firstCanvas,
+      tabs,
+      onReorder: reorder,
       activeId,
-      busy,
+      busy: busy || starting,
       onSelect: select,
       onAction: action,
       onHistory: () => popup('versions'),
       onAdd: () => add(),
     },
     remove,
+    newFirstCanvas,
+    defaultName: defaultVersionName(nextNumber ?? 1),
     submit,
     busy,
     error,
     writeFailed,
     loaded,
+    starting,
   }
 }

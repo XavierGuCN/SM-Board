@@ -198,3 +198,32 @@ test('A08: state operations keep Custom codes by ID, remove deleted entries and 
   await expect(panel.locator('tr[data-focused="true"] input')).toHaveValue('')
   await expect(button(panel, 'Apply')).toBeDisabled()
 })
+
+test('Gray preview follows list order, survives reload and matches the downloadable Verilog', async ({
+  page,
+}) => {
+  await load(page, ['S15', 'S2', 'S0', 'S1'], { mode: 'binary' })
+  await open(page)
+  const panel = dialog(page)
+  await button(panel, 'Gray').click()
+  const words = ["2'b00", "2'b01", "2'b11", "2'b10"]
+  const preview = panel.locator('.encoding-value')
+  await expect(preview).toHaveText(words)
+  await panel.getByLabel('Search by ID or name').fill('step_2')
+  await expect(preview).toHaveText([words[2]])
+  await button(panel, 'Apply').click()
+  await expect.poll(async () => (await stored(page)).encoding.mode).toBe('gray')
+  await page.reload()
+  await open(page)
+  await expect(button(panel, 'Gray')).toHaveAttribute('aria-pressed', 'true')
+  await expect(preview).toHaveText(words)
+  await button(panel, 'Close').click()
+  await generate(page)
+  const code = page.getByRole('dialog', { name: 'Generate FSM code' })
+  const text = await code.locator('pre').textContent()
+  for (const [index, word] of words.entries())
+    expect(text).toMatch(new RegExp('parameter STEP_' + index + ' + = ' + word + ';'))
+  const download = page.waitForEvent('download')
+  await button(code, 'Download .sv').click()
+  expect(await readFile(await (await download).path(), 'utf8')).toBe(text)
+})

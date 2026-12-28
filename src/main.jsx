@@ -382,8 +382,8 @@ function Shortcuts({ close }) {
         </p>
         <h3>Versions and backups</h3>
         <p>
-          Create a canvas on the project start page. Click + on the bottom bar to copy the current canvas
-          into a new version. Right-click any tab to rename, duplicate, compare, star or delete it.
+          Click + on the bottom bar to add a blank canvas. Drag tabs to reorder them.
+          Right-click a tab and choose Duplicate to copy it, or rename, compare, star or delete it.
           Deleting the last canvas returns you to the project start page.
         </p>
         <p>
@@ -603,7 +603,7 @@ function App({ initial }) {
     session,
     activeId,
     firstCanvas,
-    entries: tabs.loaded ? tabs.props.entries : null,
+    entries: tabs.loaded ? tabs.props.tabs : null,
     inlineDirty,
     paused: tabs.busy || !!editing,
     modal,
@@ -612,11 +612,11 @@ function App({ initial }) {
     notify,
     Dialog,
   })
-  function createCanvas(name = 'Canvas 1', withState = false) {
+  function createCanvas(name, withState = false) {
     if (!emptyProject) return
     let first
     try {
-      first = readFirstCanvas({ name, starred: false })
+      first = tabs.newFirstCanvas(name)
     } catch {
       notify('Use a one-line canvas name of up to 128 characters.')
       return
@@ -672,7 +672,7 @@ function App({ initial }) {
     const prepared = prepareFrames(next)
     // A table can also create the first state or signal, without visiting the canvas first.
     if (first === null && !version && (next.states.length || next.texts.length || next.signals.length))
-      first = { name: 'Canvas 1', starred: false }
+      first = tabs.newFirstCanvas()
     setCurrent({ doc: prepared, activeId: version, session: nextSession, firstCanvas: first })
     return prepared
   }
@@ -782,7 +782,7 @@ function App({ initial }) {
     try {
       const picked = inputFile ? { file: inputFile } : await pickProject(file.current)
       if (!picked) return
-      const { next, versions, firstCanvas, active, counter } = await readProjectFile(picked.file)
+      const { next, versions, firstCanvas, active, counter, tabOrder } = await readProjectFile(picked.file)
       // A standalone JSON imported into a copy must not reconnect its original timeline or sharing key.
       if (!versions && (isCopy || firstCanvas !== undefined)) next.projectId = crypto.randomUUID()
       popup('confirm', {
@@ -795,6 +795,7 @@ function App({ initial }) {
         versions,
         active,
         counter,
+        tabOrder,
         firstCanvas,
       })
     } catch (err) {
@@ -802,12 +803,12 @@ function App({ initial }) {
     }
   }
   async function confirmReplace() {
-    const { next, versions, active, counter, firstCanvas } = modal
+    const { next, versions, active, counter, firstCanvas, tabOrder } = modal
     let selected = 0
     if (versions) {
       setModal({ ...modal, busy: true })
       try {
-        await restoreTimeline({ project: next, versions, active, counter, firstCanvas }, (id) => {
+        await restoreTimeline({ project: next, versions, active, counter, firstCanvas, tabOrder }, (id) => {
           selected = id
         })
       } catch (error) {
@@ -821,7 +822,7 @@ function App({ initial }) {
   // when reopened, without reattaching the old project's other tabs.
   function standalone(snapshot) {
     if (!activeId) return snapshot
-    const active = tabs.props.entries.find((entry) => entry.id === activeId)
+    const active = tabs.props.tabs.find((entry) => entry.id === activeId)
     if (!active) throw Error('Wait for the current canvas to load and try again.')
     const canvas = readFirstCanvas({ name: active.name, starred: !!active.starred })
     return { ...snapshot, canvas }
@@ -1315,7 +1316,13 @@ function App({ initial }) {
         </div>
       </header>
       {emptyProject ? (
-        <ProjectStart key={session} create={createCanvas} open={importProject} busy={tabs.busy} />
+        <ProjectStart
+          key={session}
+          defaultName={tabs.defaultName}
+          create={createCanvas}
+          open={importProject}
+          busy={tabs.busy || tabs.starting}
+        />
       ) : (
         <div
           className={lint.open ? 'main lint-split' : 'main'}

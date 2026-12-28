@@ -2,7 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { validatePrivateBundle } from '../cloudflare/privateValidation.mjs'
 import { blank } from '../src/model.js'
-import { HISTORY_FORMAT, readFirstCanvas, readProjectFile } from '../src/versionStore.js'
+import {
+  HISTORY_FORMAT,
+  orderedTabs,
+  readFirstCanvas,
+  readProjectFile,
+  versionNumber,
+} from '../src/versionStore.js'
 import { fixture } from '../tests/fixtures.js'
 
 const firstCanvas = { name: '初始状态 ⚡', starred: true }
@@ -82,5 +88,80 @@ test('First canvas metadata accepts only a bounded single-line name and star fla
     assert.throws(() => cloud({ ...project(), firstCanvas: invalid }))
     await assert.rejects(load({ ...blank(), canvas: invalid }))
     await assert.rejects(load({ ...project(), firstCanvas: invalid }))
+  }
+})
+
+test('Tab order is separate from history and only rearranges surviving canvases', () => {
+  const entries = [81, 70, 55, 48].map((id) => ({ id, name: String(id) }))
+  const ids = (tabs) => tabs.map((t) => t.id)
+  const initial = orderedTabs(entries)
+  assert.deepEqual(ids(initial), [81, 70, 55, 48, 0])
+  assert.equal(initial.at(-1).name, 'Working draft')
+  const order = [48, 0, 12, 55]
+  const arranged = orderedTabs(entries, firstCanvas, order)
+  assert.deepEqual(ids(arranged), [81, 70, 48, 0, 55])
+  assert.deepEqual(arranged[3], { id: 0, ...firstCanvas })
+  assert.deepEqual(ids(orderedTabs(entries, null, order)), [81, 70, 48, 55])
+  assert.deepEqual(orderedTabs([], null, order), [])
+  assert.deepEqual(ids(orderedTabs([], firstCanvas, order)), [0])
+  assert.deepEqual(ids(entries), [81, 70, 55, 48])
+  assert.deepEqual(order, [48, 0, 12, 55])
+})
+
+const rows = [
+  { name: 'V02', starred: true, time: 1, doc: blank('First saved') },
+  { name: 'V03', starred: false, time: 2, doc: blank('Latest') },
+]
+
+test('Local and cloud archives keep a manual order and active canvas without reordering versions', async () => {
+  for (const first of [undefined, null, firstCanvas]) {
+    const tabOrder = first === null ? [1, 2] : [1, 0, 2]
+    const data = { ...project(), firstCanvas: first, versions: rows, active: 2, tabOrder }
+    const archive = cloud(data)
+    assert.deepEqual(archive.tabOrder, tabOrder)
+    const imported = await load(archive)
+    assert.deepEqual(imported.tabOrder, tabOrder)
+    assert.equal(imported.versions[imported.active - 1].doc.name, 'Latest')
+    assert.deepEqual(
+      imported.versions.map((v) => v.name),
+      ['V02', 'V03'],
+    )
+  }
+  assert.deepEqual(cloud({ ...project(), firstCanvas: null, tabOrder: [] }).tabOrder, [])
+  assert.deepEqual(cloud({ ...project(), tabOrder: [0] }).tabOrder, [0])
+  assert.equal((await load(project())).tabOrder, undefined)
+})
+
+test('A supplied order must address each available tab exactly once', async () => {
+  for (const [first, tabOrder] of [
+    [undefined, [1, 2]],
+    [firstCanvas, [2, 1, 0, 3]],
+    [firstCanvas, [2, 2, 0]],
+    [firstCanvas, [55, 81, 0]],
+    [firstCanvas, [0, -1, 2]],
+    [firstCanvas, [0, 1, 1.5]],
+    [firstCanvas, [0, 1, '2']],
+    [firstCanvas, [0, 1, null]],
+    [firstCanvas, null],
+    [null, [0, 1]],
+    [null, { 1: 1, 2: 2 }],
+  ]) {
+    const data = { ...project(), versions: rows, active: 1, firstCanvas: first, tabOrder }
+    assert.throws(() => cloud(data), /canvas order/)
+    await assert.rejects(load(data), /canvas order/)
+  }
+  assert.throws(() => cloud({ ...project(), tabOrder: [0], unrelated: true }))
+})
+
+test('The original canvas can raise but never lower the next version number on import', async () => {
+  for (const [name, n] of [
+    ['V01', 1],
+    ['v12 2027-01-03', 12],
+    ['V4b', 0],
+    ['other', 0],
+  ]) {
+    assert.equal(versionNumber(name), n)
+    const loaded = await load({ ...project(), firstCanvas: { name, starred: false } })
+    assert.equal(loaded.counter, Math.max(9, n))
   }
 })

@@ -1,14 +1,14 @@
 // Keep numeric state IDs exact and bound work before any shifts or padding.
 // 1,024 bits also keeps the largest decimal value within the cloud text limits.
 export const maxStateBits = 1024
-export const encodingModes = { binary: 'Binary', 'one-hot': 'One-hot', custom: 'Custom' }
+export const encodingModes = { binary: 'Binary', 'one-hot': 'One-hot', gray: 'Gray', custom: 'Custom' }
 const validWidth = (n) => Number.isInteger(n) && n >= 1 && n <= maxStateBits
 const decimalLimit = Math.ceil(maxStateBits * Math.LOG10E * Math.LN2)
 const bitLength = (n) => n.toString(2).length
 const record = (o) => o !== null && typeof o === 'object' && !Array.isArray(o)
 const canonical = (s) => typeof s === 'string' && s.length <= decimalLimit && /^(0|[1-9]\d*)$/.test(s)
 
-// The inactive Custom configuration can survive switching to either automatic
+// The inactive Custom configuration can survive switching to any automatic
 // mode. A missing mapping after a state is added is an editable error, not zero.
 export function validateEncoding(config, stateIds) {
   const check = (ok) => {
@@ -75,9 +75,14 @@ export function resolveEncoding({ states, encoding = { mode: 'binary' } }) {
       report('EN03', 'Custom width must be 1–' + maxStateBits + ' bits.', [])
       width = 0
     }
-    for (const { id, code } of states) {
+    for (const [index, { id, code }] of states.entries()) {
       let value
-      if (custom) {
+      if (mode === 'gray') {
+        // Consecutive ranks in the full list differ by a single bit, even
+        // when the diagram has sparse or manually assigned State IDs.
+        const rank = BigInt(index)
+        value = rank ^ (rank >> 1n)
+      } else if (custom) {
         const entries = encoding.customByStateId
         const raw = record(entries) && Object.hasOwn(entries, id) ? entries[id] : undefined
         if (!canonical(raw)) {
@@ -112,8 +117,8 @@ export function resolveEncoding({ states, encoding = { mode: 'binary' } }) {
           continue
         }
         value = mode === 'one-hot' ? 1n << n : n
-        width = Math.max(width, bitLength(value))
       }
+      if (!custom) width = Math.max(width, bitLength(value))
       values.set(id, value)
       if (!seen.has(value)) seen.set(value, [])
       seen.get(value).push(id)

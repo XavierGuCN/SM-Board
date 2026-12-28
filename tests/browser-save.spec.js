@@ -392,7 +392,9 @@ test('Uncommitted typing shows the dot, Escape removes it, and view changes do n
 
 test('The dot follows the active canvas, even after a reload and a version switch', async ({ page }) => {
   await openSource(page)
-  await button(page, 'Add version').click()
+  // Start with the same saved contents so only a later edit marks this tab as dirty.
+  await page.getByRole('tab', { name: 'Working draft', exact: true }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click()
   const version = page.getByRole('tab', { name: /^V01/ })
   await expect(version).toHaveAttribute('aria-selected', 'true')
   await expect(dot(page)).toBeHidden()

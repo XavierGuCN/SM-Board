@@ -19,9 +19,11 @@ function CanvasMark() {
   )
 }
 
-export default function ProjectStart({ create, open, busy }) {
-  const [name, setName] = useState('Canvas 1')
+export default function ProjectStart({ create, open, busy, defaultName }) {
+  const [customName, setName] = useState(null)
+  const name = customName ?? defaultName
   const title = name.trim()
+  const requested = customName === null ? undefined : title
   return (
     <main className="project-start" inert={busy}>
       <section className="empty-board" aria-labelledby="project-start-title">
@@ -31,7 +33,7 @@ export default function ProjectStart({ create, open, busy }) {
           id="create-first-canvas"
           onSubmit={(event) => {
             event.preventDefault()
-            if (title) create(title)
+            if (title) create(requested)
           }}
         >
           <label className="stack">
@@ -54,7 +56,7 @@ export default function ProjectStart({ create, open, busy }) {
               type="button"
               title="Create a canvas with its first state"
               disabled={!title}
-              onClick={() => create(title, true)}
+              onClick={() => create(requested, true)}
             >
               <SquarePlus size={16} />
               Add state

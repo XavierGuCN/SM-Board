@@ -21,8 +21,16 @@ async function expectActive(page, name, stateName) {
   if (stateName) await expect(state(page).locator('.state-name')).toHaveText(stateName)
 }
 
-async function add(page, name, stateName) {
+async function addBlank(page, name) {
   await button(page, 'Add version').click()
+  await expectActive(page, name)
+  await expect(bar(page).getByRole('tab').first()).toHaveAccessibleName(name)
+  await expect(page.locator('.empty-board')).toBeVisible()
+}
+
+async function duplicate(page, name, stateName) {
+  await bar(page).getByRole('tab', { selected: true }).click({ button: 'right' })
+  await item(page, 'Duplicate').click()
   await expectActive(page, name, stateName)
   await expect(bar(page).getByRole('tab').first()).toHaveAccessibleName(name)
 }
@@ -49,15 +57,37 @@ async function openCanvas(page) {
   await expectActive(page, draft, 'STATE_0')
 }
 
-test('底部加号按当地日期从左插入新版本，版本与工作草稿独立保存，刷新保持选中', async ({ page }) => {
+test('旧工程的加号从 V01 开始，创建同一工程下的空白画布并保留原草稿', async ({ page }) => {
+  await openCanvas(page)
+  const current = () => page.evaluate(() => JSON.parse(localStorage.getItem('stateflow.editor.project.v1')))
+  await expect.poll(async () => (await current()).projectId).toBeTruthy()
+  const original = await current()
+  await addBlank(page, first)
+  await expect.poll(current).toMatchObject({
+    projectId: original.projectId,
+    name: original.name,
+    states: [],
+    signals: [],
+    transitions: [],
+    texts: [],
+    groups: [],
+    visible: [],
+    initial: '',
+  })
+  await tab(page, draft).click()
+  await expectActive(page, draft, 'STATE_0')
+  await expect.poll(async () => (await current()).signals).toEqual(original.signals)
+})
+
+test('右键复制按当地日期从左插入新版本，版本与工作草稿独立保存，刷新保持选中', async ({ page }) => {
   await openCanvas(page)
   await expect(bar(page).getByRole('tab')).toHaveCount(1)
   const box = await bar(page).boundingBox()
   expect(box.y + box.height).toBeGreaterThan(page.viewportSize().height - 16)
   await renameState(page, 'DRAFT')
-  await add(page, first, 'DRAFT')
+  await duplicate(page, first, 'DRAFT')
   await renameState(page, 'MASK_A')
-  await add(page, second, 'MASK_A')
+  await duplicate(page, second, 'MASK_A')
   await renameState(page, 'MASK_B')
   await expect(bar(page).getByRole('tab')).toHaveText([second, first, draft])
   await tab(page, first).click()
@@ -77,10 +107,10 @@ test('底部加号按当地日期从左插入新版本，版本与工作草稿�
 
 test('右键不切换画布，直接与当前版本对比，复制读取右键目标的独立内容', async ({ page }) => {
   await openCanvas(page)
-  await add(page, first)
+  await duplicate(page, first)
   await renameState(page, 'STATE_A')
   await field(page, 'sig_0 output').fill('a_gate')
-  await add(page, second)
+  await duplicate(page, second)
   await renameState(page, 'STATE_B')
   await field(page, 'sig_0 output').fill('b_gate')
   await context(page, first)
@@ -110,10 +140,9 @@ test('右键不切换画布，直接与当前版本对比，复制读取右键�
 test('右键改名和星标同步到历史，删除文字为红色，取消删除保留版本，确认删除不复用编号', async ({ page }) => {
   await page.goto('/')
   await button(page, 'Create canvas').click()
-  await expectActive(page, 'Canvas 1')
+  await expectActive(page, first)
   await expect(page.locator('svg.drawing [data-state]')).toHaveCount(0)
-  await add(page, first)
-  await add(page, second)
+  await addBlank(page, second)
   await tab(page, first).click()
   await context(page, second)
   await item(page, 'Rename').click()
@@ -144,12 +173,12 @@ test('右键改名和星标同步到历史，删除文字为红色，取消删�
   await expectActive(page, first)
   await page.reload()
   await expectActive(page, first)
-  await add(page, third)
+  await addBlank(page, third)
 })
 
 test('同名新项目的版本和序号隔离，版本历史里另存的快照可从底栏切换', async ({ page }) => {
   await openCanvas(page)
-  await add(page, first)
+  await addBlank(page, first)
   const name = fixture.name
   await expect(button(page, 'Project menu')).toHaveText(name)
   await button(page, 'Project menu').click()
@@ -159,9 +188,10 @@ test('同名新项目的版本和序号隔离，版本历史里另存的快照�
   await expect(state(page)).toHaveCount(0)
   await expect(bar(page).getByRole('tab')).toHaveCount(0)
   await button(page, 'New canvas').click()
-  await expectActive(page, 'Canvas 1')
-  await expect(tab(page, first)).toHaveCount(0)
-  await add(page, first)
+  await expectActive(page, first)
+  await expect(bar(page).getByRole('tab')).toHaveCount(1)
+  await expect(tab(page, draft)).toHaveCount(0)
+  await addBlank(page, second)
   await button(page, 'Version history').click()
   const dialog = history(page)
   await field(dialog, 'Version name').fill('从历史创建')
@@ -177,9 +207,9 @@ test('同名新项目的版本和序号隔离，版本历史里另存的快照�
 test('从底栏删除当前版本切到相邻版本，从历史删除最后一个版本恢复工作草稿', async ({ page }) => {
   await openCanvas(page)
   await renameState(page, 'ORIGINAL_DRAFT')
-  await add(page, first)
+  await duplicate(page, first)
   await renameState(page, 'FIRST_DESIGN')
-  await add(page, second)
+  await duplicate(page, second)
   await renameState(page, 'SECOND_DESIGN')
 
   await context(page, second)
@@ -199,7 +229,7 @@ test('从底栏删除当前版本切到相邻版本，从历史删除最后一�
   await expectActive(page, draft, 'ORIGINAL_DRAFT')
   await page.reload()
   await expectActive(page, draft, 'ORIGINAL_DRAFT')
-  await add(page, third, 'ORIGINAL_DRAFT')
+  await duplicate(page, third, 'ORIGINAL_DRAFT')
 })
 
 test('切换多个版本后各自保留撤销和重做记录，不跨版本回退', async ({ page }) => {
@@ -207,10 +237,10 @@ test('切换多个版本后各自保留撤销和重做记录，不跨版本回�
   const undo = button(page, 'Undo')
   const redo = button(page, 'Redo')
   await renameState(page, 'DRAFT_ROOT')
-  await add(page, first)
+  await duplicate(page, first)
   await expect(undo).toBeDisabled()
   await renameState(page, 'FIRST_EDIT')
-  await add(page, second)
+  await duplicate(page, second)
   await expect(undo).toBeDisabled()
   await renameState(page, 'SECOND_EDIT')
   await undo.click()
@@ -240,7 +270,7 @@ test('在命名版本中备份历史，导入后草稿和当前修改分别保�
   await openCanvas(page)
   const { readFile } = await import('node:fs/promises')
   await renameState(page, 'DRAFT_COPY')
-  await add(page, first)
+  await duplicate(page, first)
   await renameState(page, 'VERSION_COPY')
   await button(page, 'Version history').click()
   const dialog = history(page)
@@ -255,7 +285,7 @@ test('在命名版本中备份历史，导入后草稿和当前修改分别保�
   await expectActive(page, draft, 'DRAFT_COPY')
   await tab(page, first).click()
   await expectActive(page, first, 'VERSION_COPY')
-  await add(page, second, 'VERSION_COPY')
+  await duplicate(page, second, 'VERSION_COPY')
   await tab(page, draft).click()
   await expectActive(page, draft, 'DRAFT_COPY')
 })
@@ -297,7 +327,7 @@ async function backUpFromMain(page, copy) {
 
 test('从主工作区备份本地副本，干净浏览器能还原最新草稿和独立的 V01', async ({ page, browser }) => {
   const copy = await openLocalCopy(page)
-  await add(page, first)
+  await duplicate(page, first)
   await tab(page, draft).click()
   await expectActive(page, draft, 'STATE_0')
   await button(page, 'Project menu').click()
@@ -338,7 +368,7 @@ test('从主工作区备份本地副本，干净浏览器能还原最新草稿�
 test('副本正在编辑命名版本，备份只更新对应版本，遇到同 ID 的多个草稿中止', async ({ page }) => {
   const copy = await openLocalCopy(page)
   await renameState(page, 'DRAFT')
-  await add(page, first)
+  await duplicate(page, first)
   // Simulate a version autosave that has reached localStorage but not IndexedDB.
   await page.evaluate((key) => {
     const current = JSON.parse(localStorage.getItem(key))
@@ -360,7 +390,7 @@ test('副本正在编辑命名版本，备份只更新对应版本，遇到同 I
 test('工作区被替换后，历史备份需明确选择仅备份已保存版本', async ({ page }) => {
   const { readFile } = await import('node:fs/promises')
   await openCanvas(page)
-  await add(page, first)
+  await duplicate(page, first)
   await renameState(page, 'LAST_VERSION')
   await tab(page, draft).click()
   await expectActive(page, draft, 'STATE_0')
@@ -384,7 +414,7 @@ test('工作区被替换后，历史备份需明确选择仅备份已保存版�
 
 test('加载中的命名版本失去工作区后，延迟恢复不能覆盖较新的版本快照', async ({ page }) => {
   await openCanvas(page)
-  await add(page, first)
+  await duplicate(page, first)
   await renameState(page, 'CURRENT_VERSION')
   await tab(page, draft).click()
   await expectActive(page, draft, 'STATE_0')

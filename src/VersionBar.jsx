@@ -11,6 +11,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react'
+import { useOrderDrag } from './order'
 import './version-bar.css'
 
 function TabMenu({ entry, anchor, x, active, close, action }) {
@@ -92,24 +93,57 @@ function TabMenu({ entry, anchor, x, active, close, action }) {
 }
 
 export default function VersionBar({
-  entries,
-  firstCanvas,
+  tabs,
   activeId,
   busy,
   onSelect,
   onAction,
+  onReorder,
   onHistory,
   onAdd,
 }) {
   const strip = useRef(null)
-  const viewport = useRef(null)
   const list = useRef(null)
+  const keyboardMove = useRef(null)
+  const allowClick = useRef(false)
   const [overflow, setOverflow] = useState(false)
   const [menu, setMenu] = useState(null)
   const close = React.useCallback(() => setMenu(null), [])
-  const tabs = firstCanvas === null ? entries : [...entries, { id: 0, name: 'Working draft', ...firstCanvas }]
-  const empty = firstCanvas === null && activeId === 0
+  const empty = !tabs.length && activeId === 0
+  const sortable = tabs.length > 1 && !busy
+  // The shared drag handler matches string data attributes. Keep the original
+  // numeric IDs (including 0) when committing the complete tab order.
+  function move(id, to, keyboardTarget = null) {
+    const from = tabs.findIndex((tab) => tab.id === id)
+    if (!sortable || from < 0 || to < 0 || to >= tabs.length || from === to) return
+    keyboardMove.current = keyboardTarget
+    const ids = tabs.map((tab) => tab.id)
+    ids.splice(from, 1)
+    ids.splice(to, 0, id)
+    onReorder(ids)
+  }
+  const drag = useOrderDrag(
+    tabs.map(({ id, name }) => ({ id: String(id), name })),
+    (id, to) => move(Number(id), to),
+    true,
+  )
+  const viewport = drag.container
   const chosen = menu && tabs.find((v) => v.id === menu.id)
+  useLayoutEffect(() => {
+    const button = keyboardMove.current
+    if (busy || !button) return
+    keyboardMove.current = null
+    button.focus({ preventScroll: true })
+    button.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [busy, tabs])
+  // Capture can deliver a click even if the pointer went straight up off the
+  // strip, or Escape cancelled the gesture before it crossed the drag threshold.
+  function checkRelease(e) {
+    const button = e.currentTarget
+    allowClick.current =
+      button.hasPointerCapture(e.pointerId) &&
+      button.contains(document.elementFromPoint(e.clientX, e.clientY))
+  }
   useLayoutEffect(() => {
     const area = viewport.current
     const measure = () => {
@@ -153,6 +187,11 @@ export default function VersionBar({
       })
   }
   function navigate(e, entry, i) {
+    if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault()
+      move(entry.id, i + (e.key === 'ArrowLeft' ? -1 : 1), e.currentTarget)
+      return
+    }
     if (
       e.key === 'ContextMenu' ||
       (e.shiftKey && e.key === 'F10') ||
@@ -179,7 +218,7 @@ export default function VersionBar({
         form={empty ? 'create-first-canvas' : undefined}
         className="vb-add"
         aria-label={empty ? 'New canvas' : 'Add version'}
-        title={empty ? 'New canvas' : 'Add a version from the current canvas'}
+        title="New blank canvas"
         disabled={busy}
         onClick={empty ? undefined : onAdd}
       >
@@ -215,11 +254,16 @@ export default function VersionBar({
                     aria-selected={selected}
                     aria-label={name}
                     aria-haspopup="menu"
+                    aria-keyshortcuts={sortable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
                     tabIndex={selected ? 0 : -1}
                     title={name}
                     disabled={busy}
+                    {...(sortable && drag.bind(String(id)))}
+                    onPointerUpCapture={sortable ? checkRelease : undefined}
                     onKeyDown={(e) => navigate(e, entry, i)}
-                    onClick={() => onSelect(id)}
+                    onClick={(e) => {
+                      if (!e.detail || !sortable || allowClick.current) onSelect(id)
+                    }}
                   >
                     {starred && <Star size={13} fill="currentColor" />}
                     <span className="truncate">{name}</span>

@@ -15,6 +15,7 @@ const rawCodes = (result) => Object.fromEntries([...result.values].map(([id, n])
 const help = {
   binary: 'Each code follows the decimal number in its State ID.',
   'one-hot': 'Only bit n is set for Sn. Unused bit positions stay empty.',
+  gray: 'Starts at zero. Adjacent states in list order differ by one bit. Reordering states changes their codes.',
   custom: "Enter unsigned codes in decimal, hex (0xF), binary (0b11) or Verilog (4'hA).",
 }
 
@@ -31,7 +32,8 @@ export default function StateEncoding({ doc, commit, close, focusId }) {
   const current = useMemo(() => resolveEncoding(doc), [doc])
   const legacy = useMemo(() => legacyEncoding(doc, current), [doc, current])
   const [mode, setMode] = useState(current.mode)
-  const [radix, setRadix] = useState('hex')
+  const [base, setRadix] = useState(null)
+  const radix = base ?? (mode === 'gray' ? 'bin' : 'hex')
   const [search, setSearch] = useState('')
   const [confirm, setConfirm] = useState('')
   // The first visit to Custom seeds a draft. Subsequent mode changes never
@@ -58,7 +60,8 @@ export default function StateEncoding({ doc, commit, close, focusId }) {
     (state) => !query || [state.code, state.name].some((s) => s?.toLowerCase().includes(query)),
   )
   const before = legacy ?? current
-  const changed = ({ id }) => before.width !== preview.width || before.values.get(id) !== preview.values.get(id)
+  const changed = ({ id }) =>
+    before.width !== preview.width || before.values.get(id) !== preview.values.get(id)
   const changes = doc.states.filter(changed).length
   const showIdColumn = legacy && mode !== 'binary'
   const value = (result, id) => formatCode(result.values.get(id), result.width, radix)

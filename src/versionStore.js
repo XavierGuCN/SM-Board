@@ -129,31 +129,127 @@ export function loadVersions(ids) {
   return access('readonly', (_, snapshots, done) => done(readSnapshots(snapshots, ids)))
 }
 
-// Numeric keys remain the original v1 snapshot IDs. These two string keys
+// Numeric keys remain the original v1 snapshot IDs. These string keys
 // never appear in the timeline or clash with an auto-incremented entry.
 const counterKey = (projectId) => 'counter:' + projectId
 const draftKey = (projectId) => 'draft:' + projectId
+const orderKey = (projectId) => 'tab-order:' + projectId
+
+// Only the strip has a manual order. Entries stay newest first for history.
+// Tabs added since the last reorder go on the left. Removed IDs are ignored.
+export function orderedTabs(entries, firstCanvas, order = []) {
+  const first = { id: 0, name: 'Working draft', ...firstCanvas }
+  if (!order.length) return firstCanvas === null ? entries : [...entries, first]
+  const pending = new Map(entries.map((entry) => [entry.id, entry]))
+  if (firstCanvas !== null) pending.set(0, first)
+  const placed = []
+  for (const id of order) {
+    const row = pending.get(id)
+    if (row) {
+      placed.push(row)
+      pending.delete(id)
+    }
+  }
+  if (pending.delete(0)) placed.push(first)
+  return [...pending.values(), ...placed]
+}
+
+function requireProjectId(projectId) {
+  if (typeof projectId !== 'string' || !projectId.trim()) throw Error('Invalid project ID')
+}
+
+function validIds(ids) {
+  if (!Array.isArray(ids)) return false
+  const seen = new Set()
+  for (const id of ids) {
+    if (!Number.isSafeInteger(id) || id < 0 || seen.has(id)) return false
+    seen.add(id)
+  }
+  return true
+}
+
+// Backups use 1-based positions in the chronological versions array, like
+// active. Zero can occur exactly once, and only when the first canvas exists.
+function checkTabOrder(order, count, firstCanvas) {
+  if (order === undefined) return
+  const start = firstCanvas === null ? 1 : 0
+  if (
+    !Array.isArray(order) ||
+    order.length !== count + 1 - start ||
+    !validIds(order) ||
+    order.some((index) => index < start || index > count)
+  )
+    throw Error('Invalid canvas order.')
+}
+
+export function getTabOrder(projectId) {
+  return access('readonly', (_, snapshots, done) => {
+    requireProjectId(projectId)
+    read(snapshots, orderKey(projectId), (ids) => done(validIds(ids) ? ids : []), true)
+  })
+}
+
+export function saveTabOrder(projectId, ids, guard) {
+  return access('readwrite', (entries, snapshots, done) => {
+    requireProjectId(projectId)
+    if (!validIds(ids)) throw Error('Invalid canvas order.')
+    const order = ids.slice()
+    // Require the exact current set of named tabs in the same transaction as
+    // the write. The optional zero belongs to this workspace, not entries.
+    const wanted = new Set(order)
+    wanted.delete(0)
+    const request = entries.getAll()
+    request.onsuccess = () => {
+      if (!guard?.()) return done(false)
+      for (const row of request.result) {
+        if (row.projectId === projectId && !wanted.delete(row.id)) return entries.transaction.abort()
+      }
+      if (wanted.size) return entries.transaction.abort()
+      if (order.length) snapshots.put(order, orderKey(projectId))
+      else snapshots.delete(orderKey(projectId))
+      done(true)
+    }
+  })
+}
+
+function forgetTab(snapshots, projectId, id) {
+  const key = orderKey(projectId)
+  read(
+    snapshots,
+    key,
+    (ids) => {
+      if (!Array.isArray(ids) || !ids.includes(id)) return
+      if (ids.length === 1) snapshots.delete(key)
+      else
+        snapshots.put(
+          ids.filter((current) => current !== id),
+          key,
+        )
+    },
+    true,
+  )
+}
+
 const pad = (n) => String(n).padStart(2, '0')
 export function defaultVersionName(number, time = Date.now()) {
   const d = new Date(time)
   return 'V' + pad(number) + ' ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
 }
 
-function versionNumber(name) {
+export function versionNumber(name) {
   const n = Number(/^V(\d+)(?:\s|$)/i.exec(name)?.[1])
   return Number.isSafeInteger(n) && n < Number.MAX_SAFE_INTEGER ? n : 0
 }
 
 // The first mutation of a pre-tab project seeds the counter from metadata
 // only. Keeping the high-water mark even after deletion prevents reuse.
-function withCounter(entries, snapshots, projectId, apply) {
-  const key = counterKey(projectId)
-  const run = (last) => snapshots.put(apply(last), key)
+function readCounter(entries, snapshots, projectId, receive) {
+  requireProjectId(projectId)
   read(
     snapshots,
-    key,
+    counterKey(projectId),
     (last) => {
-      if (last !== undefined) return run(last)
+      if (last !== undefined) return receive(last)
       const request = entries.getAll()
       request.onsuccess = () => {
         let count = 0
@@ -162,11 +258,33 @@ function withCounter(entries, snapshots, projectId, apply) {
           if (row.projectId !== projectId) continue
           highest = Math.max(highest, ++count, versionNumber(row.name))
         }
-        run(highest)
+        receive(highest)
       }
     },
     true,
   )
+}
+
+function withCounter(entries, snapshots, projectId, apply) {
+  readCounter(entries, snapshots, projectId, (last) => snapshots.put(apply(last), counterKey(projectId)))
+}
+
+export function getNextVersionNumber(projectId) {
+  return access('readonly', (entries, snapshots, done) => {
+    readCounter(entries, snapshots, projectId, (last) => done(last + 1))
+  })
+}
+
+// The first canvas lives outside entries but shares their numbering sequence.
+export function reserveVersionNumber(projectId, n) {
+  return access('readwrite', (entries, snapshots, done) => {
+    if (!Number.isSafeInteger(n) || n < 1 || n >= Number.MAX_SAFE_INTEGER - 1)
+      throw Error('Invalid version number.')
+    readCounter(entries, snapshots, projectId, (last) => {
+      if (n > last) snapshots.put(n, counterKey(projectId))
+      done(Math.max(last, n))
+    })
+  })
 }
 
 function insertVersion(entries, snapshots, info, doc, receive) {
@@ -184,7 +302,7 @@ export function saveVersions(versions) {
     done(created)
     const groups = new Map()
     versions.forEach(({ doc }, i) => {
-      if (typeof doc.projectId !== 'string' || !doc.projectId.trim()) throw Error('Invalid project ID')
+      requireProjectId(doc.projectId)
       if (!groups.has(doc.projectId)) groups.set(doc.projectId, [])
       groups.get(doc.projectId).push(i)
     })
@@ -213,6 +331,7 @@ export function updateVersion(id, patch) {
       // Seed legacy numbering before removing or replacing a name.
       withCounter(entries, snapshots, entry.projectId, (last) => {
         if (!patch) {
+          forgetTab(snapshots, entry.projectId, id)
           snapshots.delete(id)
           entries.delete(id)
         } else {
@@ -253,7 +372,8 @@ export function saveCanvas(projectId, id, doc, currentWorkspace) {
 
 export function deleteDraft(projectId) {
   return access('readwrite', (_, snapshots) => {
-    if (typeof projectId !== 'string' || !projectId.trim()) throw Error('Invalid project ID')
+    requireProjectId(projectId)
+    forgetTab(snapshots, projectId, 0)
     snapshots.delete(draftKey(projectId))
   })
 }
@@ -295,6 +415,19 @@ export async function captureTimeline(doc, activeId = 0, backupProjectId, firstC
         counterKey(projectId),
         (n) => {
           result.counter = n
+        },
+        true,
+      )
+      read(
+        snapshots,
+        orderKey(projectId),
+        (ids) => {
+          if (!validIds(ids) || !ids.length) return
+          const positions = new Map(rows.map(({ id }, i) => [id, i + 1]))
+          positions.set(0, 0)
+          result.tabOrder = orderedTabs([...rows].reverse(), firstCanvas, ids).map(({ id }) =>
+            positions.get(id),
+          )
         },
         true,
       )
@@ -343,7 +476,7 @@ export async function captureTimeline(doc, activeId = 0, backupProjectId, firstC
     throw Error('Some versions belong to another project. Backup stopped.')
   const counter = versions.reduce(
     (n, row) => Math.max(n, versionNumber(row.name)),
-    Math.max(data.counter ?? 0, versions.length),
+    Math.max(data.counter ?? 0, versions.length, versionNumber(firstCanvas?.name)),
   )
   return {
     format: HISTORY_FORMAT,
@@ -352,19 +485,27 @@ export async function captureTimeline(doc, activeId = 0, backupProjectId, firstC
     active,
     counter,
     ...(firstCanvas === undefined ? {} : { firstCanvas }),
+    ...(data.tabOrder === undefined ? {} : { tabOrder: data.tabOrder }),
   }
 }
 
 // Only call with a newly generated project ID. Publish its recovery slot when
 // all numeric IDs are known. A storage quota error aborts the entire import.
-export function restoreTimeline({ project, versions, active, counter, firstCanvas }, publish) {
+export function restoreTimeline({ project, versions, active, counter, firstCanvas, tabOrder }, publish) {
   const { projectId } = project
   let failure
   return access('readwrite', (entries, snapshots) => {
+    checkTabOrder(tabOrder, versions.length, firstCanvas)
     if (firstCanvas !== null) snapshots.add(project, draftKey(projectId))
-    snapshots.add(counter, counterKey(projectId))
+    snapshots.add(Math.max(counter, versionNumber(firstCanvas?.name)), counterKey(projectId))
+    const inserted = [0]
     const finish = (id) => {
       try {
+        if (tabOrder?.length)
+          snapshots.add(
+            tabOrder.map((position) => inserted[position]),
+            orderKey(projectId),
+          )
         publish(id)
       } catch (err) {
         failure = err
@@ -376,6 +517,7 @@ export function restoreTimeline({ project, versions, active, counter, firstCanva
     versions.forEach(({ name, time, starred, doc }, i) => {
       const info = { projectId, projectName: doc.name, name, time, starred }
       insertVersion(entries, snapshots, info, doc, (row) => {
+        inserted[i + 1] = row.id
         if (active === i + 1) current = row.id
         if (i === versions.length - 1) finish(current)
       })
@@ -410,7 +552,7 @@ export async function exportHistory(projectId, doc, activeId, versionsOnly = fal
       throw Error('The project changed during backup. Open it and try again.')
   }
   // Unmodified legacy projects historically reopen on their draft.
-  if (timeline.firstCanvas === undefined) delete timeline.active
+  if (timeline.firstCanvas === undefined && timeline.tabOrder === undefined) delete timeline.active
   const blob = new Blob([JSON.stringify(timeline)], {
     type: 'application/json;charset=utf-8',
   })
@@ -439,7 +581,8 @@ function checkVersion(v, index) {
 export function checkTimeline(data) {
   if (
     data?.format !== HISTORY_FORMAT ||
-    Object.keys(data).length !== (data.firstCanvas === undefined ? 5 : 6) ||
+    Object.keys(data).length !==
+      5 + Number(data.firstCanvas !== undefined) + Number(data.tabOrder !== undefined) ||
     !data.project ||
     !Array.isArray(data.versions) ||
     data.versions.length > 1024 ||
@@ -449,6 +592,7 @@ export function checkTimeline(data) {
   )
     throw Error('Invalid project history or more than 1,024 versions.')
   checkActiveCanvas(data.project, data.versions.length, data.active, readFirstCanvas(data.firstCanvas))
+  checkTabOrder(data.tabOrder, data.versions.length, data.firstCanvas)
   data.versions.forEach((v, i) => {
     checkVersion(v, i)
     if (
@@ -487,6 +631,7 @@ export async function readProjectFile(file) {
   const firstCanvas = readFirstCanvas(data.firstCanvas)
   const active = data.active === undefined ? 0 : data.active
   checkActiveCanvas(next, data.versions.length, active, firstCanvas)
+  checkTabOrder(data.tabOrder, data.versions.length, firstCanvas)
   const versions = data.versions.map((v, i) => {
     checkVersion(v, i)
     return { name: v.name.trim(), time: v.time, starred: v.starred, doc: read(v.doc) }
@@ -495,12 +640,12 @@ export async function readProjectFile(file) {
     Number.isSafeInteger(data.counter) && data.counter > 0 && data.counter < Number.MAX_SAFE_INTEGER
   const counter = versions.reduce(
     (highest, row) => Math.max(highest, versionNumber(row.name)),
-    Math.max(versions.length, validCounter ? data.counter : 0),
+    Math.max(versions.length, validCounter ? data.counter : 0, versionNumber(firstCanvas?.name)),
   )
   if (versions.length && validCounter) {
     versions.at(-1).counter = data.counter
   }
-  return { next, versions, firstCanvas, active, counter }
+  return { next, versions, firstCanvas, active, counter, tabOrder: data.tabOrder }
 }
 
 // A browser draft can resume its file after reload. A copied project ID or a

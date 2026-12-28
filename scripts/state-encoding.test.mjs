@@ -196,10 +196,40 @@ test('A09: source membership uses exact symbols for every target, including spar
     assert.ok(seq.includes('(fault) && (skip) && (cur_state == STATE_2)'))
     assert.ok(seq.includes('(fault) && ((cur_state == STATE_1) || (cur_state == STATE_2))'))
     assert.ok(
-      seq.includes('(restart) && ((cur_state == STATE_0) || (cur_state == STATE_1) || (cur_state == STATE_2))'),
+      seq.includes(
+        '(restart) && ((cur_state == STATE_0) || (cur_state == STATE_1) || (cur_state == STATE_2))',
+      ),
     )
     assert.doesNotMatch(seq, /One Clock|masked/)
     assert.match(warnings.join(' '), /G5 has no source/)
     assert.match(comb, /default *: begin\s+nxt_state = STATE_1;/)
+  }
+})
+
+test('Reflected Gray code follows list order from zero, independent of sparse state IDs', () => {
+  const doc = project(['S27', 'S2', 'S5', 'S0', 'S8', 'S14', 'S11', 'S1'], { mode: 'gray' })
+  const encoding = resolveEncoding(doc)
+  assert.equal(encoding.valid, true)
+  assert.equal(encoding.width, 3)
+  assert.deepEqual([...encoding.values.values()], [0n, 1n, 3n, 2n, 6n, 7n, 5n, 4n])
+  const generated = generateFsmCode(doc)
+  assert.equal(generated.error, '')
+  assert.match(generated.code, /parameter STATE_4 += 3'b110;/)
+  const swapped = resolveEncoding({ ...doc, states: [...doc.states].reverse() })
+  assert.equal(swapped.values.get('id0'), 4n)
+  for (const count of [0, 1, 2, 3, 4, 5, 8, 257]) {
+    const result = resolveEncoding(
+      project(
+        Array.from({ length: count }, (_, n) => 'S' + (n + 1)),
+        doc.encoding,
+      ),
+    )
+    const codes = [...result.values.values()]
+    assert.equal(result.width, Math.max(1, Math.ceil(Math.log2(count || 1))))
+    assert.equal(new Set(codes).size, count)
+    for (let i = 1; i < count; ++i) {
+      const difference = codes[i] ^ codes[i - 1]
+      assert.equal(difference & (difference - 1n), 0n)
+    }
   }
 })

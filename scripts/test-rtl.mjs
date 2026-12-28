@@ -137,6 +137,7 @@ for (const beginEnd of [true, false]) {
 // conditional branch, so both memberships can be exercised independently.
 for (const [encoding, width, unused] of [
   [{ mode: 'binary' }, 3, [1, 3, 4, 5, 6]],
+  [{ mode: 'gray' }, 2, [2]],
   [{ mode: 'one-hot' }, 8, [0, 2, 3, 5, 129, 132, 255]],
   [{ mode: 'custom', width: 3, customByStateId: { A: '6', B: '1', C: '5' } }, 3, [0, 2, 3, 4, 7]],
 ]) {

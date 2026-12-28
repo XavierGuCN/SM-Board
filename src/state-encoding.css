@@ -243,6 +243,9 @@
   .encoding-dialog [role='status'] {
     width: 100%;
   }
+  .encoding-modes button {
+    padding-inline: 4px;
+  }
   .encoding-width {
     margin: 0;
   }

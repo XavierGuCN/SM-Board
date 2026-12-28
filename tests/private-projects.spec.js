@@ -100,7 +100,8 @@ test('private history travels across devices, downloads cleanly, survives trash 
   await seedCanvas(page)
   await page.goto('/')
   await rename(page, 'Vault α')
-  await button(page, 'Add version').click()
+  await page.getByRole('tab', { name: 'Working draft', exact: true }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click()
   await expect(page.getByRole('tab', { name: /V01/ })).toBeVisible()
   await button(page, 'State Encoding').click()
   const panel = page.getByRole('dialog', { name: 'State Encoding' })
@@ -398,11 +399,11 @@ test('creating and resetting an account confirm six-character passwords and supp
   }
 })
 
-test('Cloud Sync preserves first canvas renames, removal, and an empty project across reopen', async ({
+test('Cloud Sync preserves canvas names, tab order, removal and an empty project across reopen', async ({
   page,
 }) => {
   await page.goto('/')
-  test.setTimeout(90000)
+  test.setTimeout(120000)
   await rename(page, 'Canvas lifecycle')
   await button(page, 'Add state').click()
   await signIn(page)
@@ -414,8 +415,10 @@ test('Cloud Sync preserves first canvas renames, removal, and an empty project a
     await page.getByRole('menuitem', { name: label, exact: true }).click()
   }
   const saved = async (change) => {
+    // The wait starts before the gesture and includes the 3s sync debounce.
     const request = page.waitForResponse(
       (r) => r.url().includes('/api/private/projects/') && r.request().method() === 'PUT',
+      { timeout: 15000 },
     )
     await change()
     expect((await request).status()).toBe(200)
@@ -426,23 +429,32 @@ test('Cloud Sync preserves first canvas renames, removal, and an empty project a
     await expect(button(page, 'Cloud Sync')).toHaveAttribute('aria-pressed', 'true')
   }
   await saved(async () => {
-    await action('Canvas 1', 'Rename')
+    await action(/^V01 /, 'Rename')
     await page.getByLabel('New version name').fill('Initial')
     await button(modal(page), 'Rename').click()
   })
   await expect(tab('Initial')).toBeVisible()
-  await button(page, 'Add version').click()
-  await expect(tab(/^V01 /)).toHaveAttribute('aria-selected', 'true')
+  await saved(() => action('Initial', 'Duplicate'))
+  const tabs = page.locator('.vb-tab')
+  const second = tab(/^V02 /)
+  await expect(tabs).toHaveText([/^V02 /, 'Initial'])
+  await expect(second).toHaveAttribute('aria-selected', 'true')
+  await saved(async () => {
+    await tab('Initial').dragTo(second, { targetPosition: { x: 8, y: 12 } })
+    await expect(tabs).toHaveText(['Initial', /^V02 /])
+  })
+  await expect(tabs).toHaveText(['Initial', /^V02 /])
+  await expect(second).toHaveAttribute('aria-selected', 'true')
   await saved(async () => {
     await action('Initial', 'Delete')
     await button(modal(page), 'Delete').click()
   })
-  await expect(page.locator('.vb-tab')).toHaveCount(1)
+  await expect(tabs).toHaveCount(1)
   await expect(page.locator('svg.drawing [data-state]')).toHaveCount(1)
   await saved(async () => {
-    await action(/^V01 /, 'Delete')
+    await action(/^V02 /, 'Delete')
     await button(modal(page), 'Delete').click()
   })
-  await expect(page.locator('.vb-tab')).toHaveCount(0)
+  await expect(tabs).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Create your first canvas' })).toBeVisible()
 })

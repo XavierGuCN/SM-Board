@@ -167,7 +167,7 @@ export function generateFsmCode(doc, options = {}) {
     errorField,
   })
   if (!doc.states.length) return invalid('Add a state to generate FSM code.')
-  const { width: bits, values, issues } = resolveEncoding(doc)
+  const { width: bits, values, issues, mode } = resolveEncoding(doc)
   if (issues.length) {
     const { ids, rule, message } = issues[0]
     const codes = new Map(doc.states.map((state) => [state.id, state.code]))
@@ -189,7 +189,8 @@ export function generateFsmCode(doc, options = {}) {
   const inputs = {}
   for (const [key, fallback] of Object.entries(fsmDefaults)) {
     const value = options[key]?.trim() || fallback
-    if (!identifier(value)) return invalid('Use a valid, non-reserved Verilog identifier for ' + key + '.', key)
+    if (!identifier(value))
+      return invalid('Use a valid, non-reserved Verilog identifier for ' + key + '.', key)
     if (used.has(value)) return invalid('“' + value + '” is already in use. Choose a different name.', key)
     used.add(value)
     inputs[key] = value
@@ -199,12 +200,13 @@ export function generateFsmCode(doc, options = {}) {
   const width = Array.from(names.values()).reduce((n, name) => Math.max(n, name.length), 7)
   const out = emitter(unit, options.beginEnd !== false, names)
   const declared = new Set()
+  const radix = mode === 'gray' ? 'bin' : 'hex'
   out.write('// ================ State parameters')
   for (const state of doc.states) {
     const name = names.get(state.id)
     const prefix = 'parameter '
     const line = out.write(
-      prefix + name.padEnd(Math.max(25, width)) + ' = ' + formatCode(values.get(state.id), bits) + ';',
+      prefix + name.padEnd(Math.max(25, width)) + ' = ' + formatCode(values.get(state.id), bits, radix) + ';',
       stateTarget(state.id),
       'parameter',
     )
@@ -235,7 +237,14 @@ export function generateFsmCode(doc, options = {}) {
   const lhs = current + ' <= '
   const first = globals[0]
   const resetRow = mergedReset(doc, first, reset) ? first : null
-  out.branch(1, 'if', { text: resetTest }, lhs, initial, resetRow ? edgeTarget(resetRow) : stateTarget(initial))
+  out.branch(
+    1,
+    'if',
+    { text: resetTest },
+    lhs,
+    initial,
+    resetRow ? edgeTarget(resetRow) : stateTarget(initial),
+  )
   for (const row of globals) {
     if (row === resetRow) continue
     if (!row.edge) {
