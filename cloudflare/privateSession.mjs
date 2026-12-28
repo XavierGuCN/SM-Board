@@ -2,7 +2,6 @@ import { derive, dummySalt, freshSalt, validPassword } from './privatePassword.m
 
 // Sessions are per browser. Project ownership uses immutable IDs, never names.
 const lifetime = 30 * 86_400_000
-const accessLifetime = 24 * 60 * 60_000
 const grantLifetime = 60_000
 const digest = (s) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
 const denied = { status: 401 }
@@ -101,7 +100,8 @@ export function privateAccess(storage, store, action) {
     if (!digest(subject) || !digest(accessSession)) return denied
     if (op === 'issue') {
       if (!digest(grant) || !Number.isSafeInteger(action.expiresAt) || action.expiresAt <= now) return denied
-      const until = Math.min(action.expiresAt, now + accessLifetime)
+      // The editor session must not outlive the original Access assertion.
+      const until = Math.min(action.expiresAt, now + lifetime)
       expire(store, now)
       const created = query(
         'INSERT OR IGNORE INTO access_grants VALUES (?,?,?,?,?) RETURNING ticket',

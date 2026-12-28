@@ -17,7 +17,7 @@ try {
         TEST_URL: server.base,
         SM_BOARD_TEST_SIGN_IN: password,
         SM_BOARD_ADMIN_SIMULATOR: String(await server.admin.ready),
-        SM_BOARD_SIMULATED_ASSERTION: server.proof,
+        SM_BOARD_SIMULATED_ASSERTION: await server.sign({ exp: Math.floor(Date.now() / 1000) + 30 * 86400 }),
       },
     },
   )

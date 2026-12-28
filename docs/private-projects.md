@@ -27,14 +27,14 @@
 - 普通用户登录有效期从登录起固定 30 天，每个账号最多同时保持 32 个会话。Cookie 使用 Secure、HttpOnly、SameSite=Strict 和 __Host- 前缀。服务端存会话摘要。每个 IP 每 15 分钟最多 10 次尝试，全站每分钟最多 60 次尝试。停用或重置密码撤销全部会话，工程保留。
 - 云端权限取自服务端会话与不可变账号 ID。所有工程请求同时校验请求头中的预期用户，避免同一浏览器切换账号后旧标签页误写。R2 和 SQLite 资源由站点运营者管理，不提供端到端加密。管理员控制台没有读取用户工程的接口。管理员可重置密码，持有基础设施权限的人员仍有可能接触数据。
 - 本机草稿与 IndexedDB 历史仍采用原编辑器的浏览器级存储。共用设备时使用不同浏览器配置文件。本机工程并不受云端账号隔离保护。
-- 管理员使用独立的 Access 会话，时长由 Cloudflare Access 策略决定。两个 Worker 均校验 Access 签名、签发者、受众、到期时间及唯一授权邮箱。使用签发者和主体标识的摘要关联独立工程库。管理页用表单向主站提交一次性凭证，限 60 秒内使用。主站仅接受管理站来源，登录有效期不超过 Access 令牌到期时间和 24 小时。管理员工程库会话不能调用账号管理接口。普通用户不通过 Access。不要把整个公开站点放到 Access 后面。
+- 管理员使用独立的 Access 会话，时长由 Cloudflare Access 策略决定。两个 Worker 均校验 Access 签名、签发者、受众、到期时间及唯一授权邮箱。使用签发者和主体标识的摘要关联独立工程库。管理页用表单向主站提交一次性凭证，限 60 秒内使用。主站仅接受管理站来源，管理员工程库的登录有效期和普通账号一样最长为 30 天。如果 Access 应用令牌更早到期，工程库会话随之到期。重新打开工程库不会延长令牌有效期。管理员工程库会话不能调用账号管理接口。普通用户不通过 Access。不要把整个公开站点放到 Access 后面。
 
 ## 费用及部署
 
 [Zero Trust Free](https://developers.cloudflare.com/cloudflare-one/setup/) 包含最多 50 个用户席位。按[席位计数规则](https://developers.cloudflare.com/cloudflare-one/faq/getting-started-faq/)多个设备上的同一身份占一个席位。只让管理员使用 Access 时，普通 SM Board 账号不消耗 Access 席位。确认免费方案后再开通，Cloudflare 可能要求付款信息。R2、Workers 和 Durable Objects 有各自的用量限制。
 
 1. 使用独立的 R2 Standard 私有桶，默认名为 `sm-board-projects`。关闭 r2.dev、公开域名及对象过期。分享桶仍使用 `sm-board-shares`。两者不得指向同一个桶。保留既有 `ShareCoordinator` 及实例名 `sharing-v1`，以维持索引、会话与操作配额。公开分享限制为 7 GB，私人库全体账号合计 2 GB，含暂存对象与回收站。可用 `PRIVATE_STORAGE_BYTES` 降低私人库容量。两者共用[操作保护](sharing-ops.md)。
-2. 单独为 `sm-board-admin` Worker 的 workers.dev 主机启用 [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)，只允许指定管理员邮箱。可用 [One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) 或现有身份提供商。启用前无有效管理员令牌，管理接口拒绝请求。不得配置 Bypass。生产部署前先取得站点所有者确认。
+2. 单独为 `sm-board-admin` Worker 的 workers.dev 主机启用 [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)，只允许指定管理员邮箱。将该应用的 [Session duration](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) 设为 30 天（API 值 `720h`），让管理员策略沿用应用的时长。无需修改组织的全局会话设置。已有登录沿用原到期时间，重新验证后新签发的令牌才使用新时长。可用 [One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) 或现有身份提供商。启用前无有效管理员令牌，管理接口拒绝请求。不得配置 Bypass。生产部署前先取得站点所有者确认。
 3. 两个 Worker 都需要相同的 `PRIVATE_ADMIN_ORIGIN`（仅 HTTPS 源，无末尾斜线）、`ACCESS_TEAM_DOMAIN`（仅团队域名，如 team.cloudflareaccess.com）、`ACCESS_AUD`（管理员应用的 AUD 标签）。`ACCESS_ADMIN_EMAIL` 为两边的 Secret。两边均核对 JWT 签名、签发者、受众、用户和有效期。管理员 Worker 通过服务绑定 `BOARD` 连接主站，无 R2 绑定。禁止缓存私人接口或记录请求体、密码、JWT 和 Cookie。
 4. 主站设置 `PRIVATE_ENABLED=true`，按[已有部署流程](sharing.md)保留公开分享和原来的密钥，使用 `npm run build:worker`。单独使用 `npm run build:admin` 生成管理员 Worker，确认 `BOARD` 指向 `sm-board`。两次构建共用 .cloudflare/output，每次均须在下一次构建前保存或部署对应产物。先复核目标 Worker 和绑定。将 `PRIVATE_ENABLED` 改为 `false` 可暂停私人服务，保留桶和协调器。公开分享仍然独立运行。
 5. 部署后，未登录访问管理站应由 Access 提示身份验证。管理员首次通过 Access 打开管理站的 /library 后，应直接看到独立工程库。验证保存、重新登录、管理账号和退出。管理站根路径仍为账号管理页。

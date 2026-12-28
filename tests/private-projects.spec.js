@@ -318,6 +318,10 @@ test('Access opens the administrator library and returns to the same local draft
   await expect(accounts(page)).toBeVisible()
   await expect(page).toHaveURL('/')
   expect(writes).toEqual(['/api/private/access'])
+  const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-smb-private')
+  const remaining = cookie.expires - Date.now() / 1000
+  expect(remaining).toBeGreaterThan(29 * 86400)
+  expect(remaining).toBeLessThanOrEqual(30 * 86400)
   await page.keyboard.press('Escape')
   await firstSave(page)
   await page.reload()

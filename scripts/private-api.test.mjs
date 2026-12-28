@@ -175,14 +175,14 @@ test('Access protects admin pages and actions. No user session or email header c
   assert.equal((await login(key + 'new')).status, 200)
 })
 test('Access opens a stable private library without creating a password account', async (t) => {
-  const { admin, api, base, dispatch, id, login, manage, proof, worker } = await start(t)
+  const { admin, api, base, dispatch, id, login, manage, proof, sign, worker } = await start(t)
   const origin = 'https://admin.example.test'
-  const issue = async () => {
-    const result = await dispatch('/library')
+  const issue = async (assertion = proof) => {
+    const result = await dispatch('/library', 'GET', undefined, assertion)
     assert.equal(result.status, 200)
     assert.match(result.headers.get('Cache-Control'), /no-store/)
     const html = await result.text()
-    assert.ok(!html.includes(proof))
+    assert.ok(!html.includes(assertion))
     const match = /name="grant" value="([\w-]{43})"/.exec(html)
     assert.ok(match, 'the Access form contains an opaque grant')
     return match[1]
@@ -200,7 +200,8 @@ test('Access opens a stable private library without creating a password account'
       },
       body: new URLSearchParams({ grant }).toString(),
     })
-  const redeem = async (grant) => {
+  const redeem = async (grant, expiresAt) => {
+    const before = Date.now()
     const response = await post(grant)
     assert.equal(response.status, 303)
     const destination = new URL(response.headers.get('Location'), base)
@@ -214,7 +215,11 @@ test('Access opens a stable private library without creating a password account'
     assert.equal(session.authenticated, true)
     assert.equal(session.admin, true)
     assert.equal(session.username, 'Administrator')
-    assert.ok(session.expiresAt > Date.now() && session.expiresAt <= Date.now() + 600000)
+    if (expiresAt) assert.equal(session.expiresAt, expiresAt)
+    else assert.ok(session.expiresAt > Date.now() && session.expiresAt <= Date.now() + 600000)
+    const maxAge = Number(/Max-Age=(\d+)/.exec(header)?.[1])
+    assert.ok(maxAge >= Math.floor((session.expiresAt - Date.now()) / 1000))
+    assert.ok(maxAge <= Math.floor((session.expiresAt - before) / 1000))
     assert.ok(session.userId && session.userId !== id)
     return { cookie, owner: session.userId }
   }
@@ -263,6 +268,13 @@ test('Access opens a stable private library without creating a password account'
   for (const { cookie } of [first, second])
     assert.equal((await api(path, 'GET', cookie, undefined, ownerHeader)).status, 401)
   assert.equal((await api('projects', 'GET', userCookie)).status, 200)
+
+  const exp = Math.floor(Date.now() / 1000) + 30 * 86400
+  const renewed = await redeem(await issue(await sign({ exp })), exp * 1000)
+  assert.equal(renewed.owner, first.owner)
+  assert.equal((await api(path, 'GET', renewed.cookie, undefined, ownerHeader)).status, 200)
+  assert.equal((await api('logout', 'POST', renewed.cookie, '', ownerHeader)).status, 200)
+  assert.equal((await api(path, 'GET', renewed.cookie, undefined, ownerHeader)).status, 401)
 })
 
 test('six-character passwords accept mixed case on create and reset and reject five characters', async (t) => {

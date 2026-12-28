@@ -39,7 +39,7 @@ function fixture(t) {
   let now = Date.UTC(2026, 0, 1)
   const restart = () => {
     const store = new ShareStore(storage, {}, () => now)
-    const grant = (subject = digest(), accessSession = digest(), expiresAt = now + day) => {
+    const grant = (subject = digest(), accessSession = digest(), expiresAt = now + 30 * day) => {
       const ticket = { subject, accessSession, expiresAt, grant: digest() }
       assert.deepEqual(privateAccess(storage, store, { op: 'issue', ...ticket }), { status: 200 })
       return ticket
@@ -97,7 +97,7 @@ test('Grant consumption survives restart, cannot be replayed, and remains outsid
   assert.deepEqual(next.check(token), denied)
 })
 
-test('Expiry is immediate at 60 seconds for the grant and at Access expiry or 24 hours for a session', (t) => {
+test('Grants expire in 60 seconds and a shorter Access assertion limits the session', (t) => {
   const f = fixture(t)
   const ticket = f.grant()
   const near = f.grant(ticket.subject, digest(), f.time() + 2000)
@@ -110,25 +110,34 @@ test('Expiry is immediate at 60 seconds for the grant and at Access expiry or 24
   assert.deepEqual(f.redeem(ticket), denied)
   assert.deepEqual(f.issue({ ...ticket, expiresAt: f.time() }), denied)
   assert.deepEqual(f.issue({ ...ticket, subject: 'raw' }), denied)
-  const long = f.grant(ticket.subject, digest(), f.time() + 30 * day)
+})
+
+test('An administrator stays signed in for up to 30 days from issue, even across restarts', (t) => {
+  const f = fixture(t)
+  const deadline = f.time() + 30 * day
+  const long = f.grant(digest(), digest(), deadline + day)
+  const token = digest()
   f.advance(59999)
-  const next = f.redeem(long, token)
-  assert.equal(next.userId, session.userId)
-  assert.equal(next.expiresAt, f.time() + day - 59999)
+  const session = f.redeem(long, token)
+  assert.equal(session.expiresAt, deadline)
   f.grant()
   f.advance(day)
+  f.cleanup()
+  assert.deepEqual(f.restart().check(token), session)
+  f.advance(deadline - f.time() - 1)
+  assert.deepEqual(f.check(token), session)
+  f.advance(1)
   assert.deepEqual(f.check(token), denied)
   f.cleanup()
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM access_sessions').get().n, 0)
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM access_grants').get().n, 0)
-  assert.equal(f.restart().redeem(f.grant(ticket.subject)).userId, session.userId)
+  assert.equal(f.restart().redeem(f.grant(long.subject)).userId, session.userId)
 })
 
 test('Access logout revokes matching sessions and unused grants without touching other devices or owners', (t) => {
   const f = fixture(t)
   const first = f.grant(),
     second = f.grant(first.subject, first.accessSession)
-  const pending = f.grant(first.subject, first.accessSession)
   const otherBrowser = f.grant(first.subject),
     otherOwner = f.grant(digest(), first.accessSession)
   const tokens = [first, second, otherBrowser, otherOwner].map((ticket) => {
@@ -136,6 +145,12 @@ test('Access logout revokes matching sessions and unused grants without touching
     assert.equal(f.redeem(ticket, token).status, 200)
     return token
   })
+  f.advance(29 * day)
+  assert.deepEqual(
+    tokens.map((token) => f.check(token).status),
+    [200, 200, 200, 200],
+  )
+  const pending = f.grant(first.subject, first.accessSession, first.expiresAt)
   assert.equal(f.revoke(first).status, 200)
   assert.deepEqual(f.redeem(pending), denied)
   assert.deepEqual(
