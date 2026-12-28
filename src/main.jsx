@@ -18,7 +18,7 @@ import {
   FolderOpen,
   FilePlus2,
   History,
-  AppWindow,
+  ExternalLink,
   X,
   Image,
   FileSpreadsheet,
@@ -60,7 +60,7 @@ import {
 import { blank, makeState, uid } from './model'
 import { isUntouchedAutosave } from './legacyCanvas'
 import { maintainSequence } from './numbering'
-import { parseProject, exportCSV, download } from './files'
+import { parseProject, exportCSV } from './files'
 import { prepareFrames, layoutStates } from './geometry'
 import { reconcileRich } from './richData.js'
 import { releaseDeleted } from './annotations'
@@ -84,7 +84,6 @@ const query = new URLSearchParams(location.search)
 const isCopy = !embedded && query.has('copy')
 // Keep the original storage keys so existing projects and preferences stay available.
 const STORAGE = isCopy ? copySlot(query.get('copy')) : mainSlot + (embedded?.dataset.key || '')
-const onlineBuild = location.protocol !== 'file:' && !import.meta.env.DEV
 // Keep canvas titles out of the diagram (in particular, public shares). Only
 // a standalone Save carries the active canvas metadata alongside the design.
 function fileSnapshot(doc, activeId, firstCanvas) {
@@ -855,35 +854,12 @@ function App({ initial }) {
   async function save(type) {
     setMenu('')
     try {
-      if (emptyProject && type !== 'source' && type !== 'app') {
+      if (emptyProject) {
         notify('Create a canvas before exporting a diagram.')
         return
       }
       if (type === 'csv') exportCSV(doc)
-      else if (type === 'source') {
-        const res = await fetch('./SM-Board-source.zip')
-        if (!res.ok) throw Error('Source archive not found.')
-        download(await res.blob(), 'SM-Board-source.zip')
-      } else if (type === 'app') {
-        const response = await fetch('./index.html')
-        if (!response.ok) throw Error('Could not download the offline app.')
-        const html = await response.text()
-        if (!html.includes('<head>') || !html.includes('<title>SM Board'))
-          throw Error('Could not read the offline app.')
-        const content = encodeURIComponent(JSON.stringify(standalone(snapshot)))
-        const offline = html.replace(
-          '<head>',
-          () =>
-            '<head><meta name="stateflow-data" data-theme="' +
-            theme +
-            '" data-key="' +
-            uid() +
-            '" content="' +
-            content +
-            '">',
-        )
-        download(new Blob([offline], { type: 'text/html;charset=utf-8' }), doc.name + '-SM Board.html')
-      } else await exportDiagram(canvas.current?.getGraph(), doc.name, type)
+      else await exportDiagram(canvas.current?.getGraph(), doc.name, type)
     } catch (err) {
       notify('Export failed. ' + err.message)
     }
@@ -1149,11 +1125,17 @@ function App({ initial }) {
                 Version history
               </MenuItem>
               <hr />
-              {onlineBuild && (
-                <MenuItem icon={FileCode2} action={() => save('source')} end="ZIP">
-                  Download source
-                </MenuItem>
-              )}
+              <a
+                role="menuitem"
+                href="https://github.com/XavierGuCN/SM-Board"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open SM Board on GitHub in a new tab"
+                onClick={() => setMenu('')}
+              >
+                <ExternalLink size={16} />
+                GitHub
+              </a>
               <MenuItem icon={CircleHelp} action={() => popup('help')} end="?">
                 Help
               </MenuItem>
@@ -1300,14 +1282,6 @@ function App({ initial }) {
                   </MenuItem>
                   <MenuItem icon={FileSpreadsheet} action={() => save('csv')} end="CSV">
                     Output signals
-                  </MenuItem>
-                </>
-              )}
-              {onlineBuild && (
-                <>
-                  <hr />
-                  <MenuItem icon={AppWindow} action={() => save('app')} end="HTML">
-                    Offline app + project
                   </MenuItem>
                 </>
               )}

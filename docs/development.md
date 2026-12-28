@@ -16,7 +16,7 @@ npm run build
 npm start
 ```
 
-生产服务器默认使用 3000 端口，可用环境变量 PORT 指定其他端口。构建产物位于 dist，其中 index.html 可独立打开。部署到静态站点时一并放置 SM-Board-source.zip 即可使用源码下载功能。
+生产服务器默认使用 3000 端口，可用环境变量 PORT 指定其他端口。构建产物位于 dist，其中 index.html 可独立打开。项目菜单中的 **GitHub** 链接会在新标签页打开 [SM Board 仓库](https://github.com/XavierGuCN/SM-Board)。
 
 ## Cloudflare 部署
 

@@ -125,7 +125,8 @@ button:disabled {
   cursor: default;
   opacity: 0.4;
 }
-button:focus-visible {
+button:focus-visible,
+.popup a:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -179,7 +180,7 @@ h3 {
 .main,
 .history,
 .brand,
-.popup button,
+.popup [role='menuitem'],
 .bottom-left,
 .toolbar,
 .zoom-bar,
@@ -364,7 +365,11 @@ h3 {
   left: auto;
   right: 0;
 }
-.popup button {
+.popup a {
+  border-radius: 7px;
+  text-decoration: none;
+}
+.popup [role='menuitem'] {
   width: 100%;
   justify-content: flex-start;
   gap: 10px;
@@ -372,12 +377,12 @@ h3 {
   color: var(--text);
   font-size: 13px;
 }
-.popup button:hover {
+.popup [role='menuitem']:hover {
   background: var(--hover);
   color: var(--ink);
 }
-.popup button svg,
-.popup button small {
+.popup svg,
+.popup small {
   color: var(--muted);
 }
 .popup small {
