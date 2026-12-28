@@ -8,9 +8,23 @@ function term(item, field) {
   return key && key !== oneClockLabel ? value : ''
 }
 
+// Retain the source of each real operand, even when an RTL override
+// replaces a description or one side of a global guard is blank.
+export function conditionFields(edge, box) {
+  const fields = []
+  function add(item, kind, fallback) {
+    const value = term(item, fallback)
+    if (value)
+      fields.push({ kind, id: item.id, field: item.rtlCondition?.trim() ? 'rtlCondition' : fallback, value })
+  }
+  add(box, 'text', 'text')
+  add(edge, 'edge', 'label')
+  return fields
+}
+
 // A global expression and its optional secondary edge guard are independent.
 export function conditionTerms(edge, box) {
-  return [term(box, 'text'), term(edge, 'label')].filter(Boolean)
+  return conditionFields(edge, box).map(({ value }) => value)
 }
 
 export function isOneClock(edge, box) {

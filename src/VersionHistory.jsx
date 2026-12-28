@@ -11,6 +11,8 @@ import {
   History,
   List,
   PanelsTopLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
   RotateCcw,
@@ -27,7 +29,7 @@ import {
   updateVersion,
 } from './versionStore'
 import { exportProject } from './files'
-import { diffProjects } from './versionDiff'
+import { compareVersions } from './versionDiff'
 import VersionGraph from './VersionGraph'
 import './version-history.css'
 
@@ -300,7 +302,10 @@ function Diff({ items }) {
               <tbody>
                 {item.fields.map((field, j) => (
                   <tr key={j}>
-                    <th scope="row">{field.label}</th>
+                    <th scope="row">
+                      {field.label}
+                      {field.detail && <small className="vh-detail">{field.detail}</small>}
+                    </th>
                     <td>
                       <Value value={field.before} other={field.after} />
                     </td>
@@ -325,7 +330,8 @@ function Diff({ items }) {
 
 function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGraph }) {
   const [before, after] = pair
-  const diff = useMemo(() => diffProjects(before, after), [before, after])
+  const { all: diff, behavior } = useMemo(() => compareVersions(before, after), [before, after])
+  const [behaviorOnly, setBehaviorOnly] = useState(false)
   const snapshot = base.id ? before : after
   const identical = !diff.length
   return (
@@ -340,6 +346,16 @@ function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGrap
             <PanelsTopLeft size={16} />
             Diagrams
           </button>
+          {graph && (
+            <div className="vh-scope" role="group" aria-label="Comparison scope">
+              <button aria-pressed={!behaviorOnly} onClick={() => setBehaviorOnly(false)}>
+                All changes
+              </button>
+              <button aria-pressed={behaviorOnly} onClick={() => setBehaviorOnly(true)}>
+                Behavior only
+              </button>
+            </div>
+          )}
         </div>
       )}
       {base === target ? (
@@ -348,7 +364,14 @@ function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGrap
         </div>
       ) : graph ? (
         <div className="vh-graph">
-          <VersionGraph before={before} after={after} beforeName={base.name} afterName={target.name} />
+          <VersionGraph
+            items={behaviorOnly ? behavior : diff}
+            identical={identical}
+            before={before}
+            after={after}
+            beforeName={base.name}
+            afterName={target.name}
+          />
         </div>
       ) : identical ? (
         <div className="vh-identical">
@@ -398,6 +421,7 @@ function Comparison({ pair, base, target, entry, doc, edit, busy, graph, setGrap
 
 function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, activeId, compareId }) {
   const [graph, setGraph] = useState(false)
+  const [showTimeline, setShowTimeline] = useState(false)
   const [name, setName] = useState('')
   const [left, setLeft] = useState(compareId ?? entries.find((v) => v.id !== activeId)?.id ?? entries[0]?.id)
   const [right, setRight] = useState(isCurrent ? activeId : entries[1]?.id)
@@ -454,7 +478,9 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
     })
   }
   return (
-    <div className="vh-body">
+    <div
+      className={'vh-body' + (graph && base !== target ? ' diagrams' + (showTimeline ? '' : ' collapsed') : '')}
+    >
       <aside className="vh-timeline">
         {isCurrent ? (
           <form className="vh-create" onSubmit={submit}>
@@ -497,6 +523,13 @@ function Workspace({ doc, entries, isCurrent, busy, run, create, edit, back, act
           <>
             {base !== target && (
               <div className="vh-sides">
+                {graph && (
+                  <IconButton
+                    label={showTimeline ? 'Hide version list' : 'Show version list'}
+                    icon={showTimeline ? PanelLeftClose : PanelLeftOpen}
+                    onClick={() => setShowTimeline((v) => !v)}
+                  />
+                )}
                 <VersionSelect
                   label="Base version"
                   value={base}
@@ -707,8 +740,8 @@ export default function VersionHistory({
         </header>
         {!isCurrent && missingDraft === projectId && (
           <div className="vh-error" role="alert">
-            No local draft was found. Open the project for a full backup, or use the latest saved version as
-            the draft.
+            No local draft was found. Open the project for a full backup, or use the latest saved version as the
+            draft.
             <button className="vh-backup" disabled={busy} onClick={() => backup(true)}>
               <Download size={16} /> Back up versions only
             </button>

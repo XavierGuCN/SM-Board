@@ -190,6 +190,7 @@ test('An unchanged table placeholder stays empty, while typing One Clock confirm
 test('a confirmed One Clock survives JSON, reload and export without changing generated code', async ({
   page,
 }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await open(page)
   const preview = page.getByRole('dialog', { name: 'Generate FSM code' })
   const generate = () => button(page, 'Generate FSM code').click()
@@ -211,6 +212,10 @@ test('a confirmed One Clock survives JSON, reload and export without changing ge
   await generate()
   await expect(preview.locator('.fsm-review')).toHaveCount(0)
   expect(await preview.locator('pre').textContent()).toEqual(before)
+  await button(preview, 'Copy code').click()
+  await expect(button(preview, 'Copied')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(before)
+  expect(before).toContain('else if ((!rst_n) && (cur_state == STATE_3))')
   const download = page.waitForEvent('download')
   await button(preview, 'Download .sv').click()
   const after = await readFile(await (await download).path(), 'utf8')

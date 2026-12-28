@@ -47,6 +47,12 @@ const gone = 'This shared project has expired or is no longer available.'
 const design = () => {
   const doc = structuredClone(fixture)
   doc.projectId = 'local-source'
+  doc.encoding = {
+    mode: 'custom',
+    width: 4,
+    customByStateId: Object.fromEntries(doc.states.map((s, i) => [s.id, String(i + 1)])),
+  }
+  doc.lintIgnores = [{ rule: 'RT06', fingerprint: 'a'.repeat(32) }]
   doc.states[0].note = '备注 «中» & Ω'
   doc.states[0].rich = {
     note: {
@@ -54,9 +60,7 @@ const design = () => {
       content: [
         {
           type: 'paragraph',
-          content: [
-            { type: 'text', text: doc.states[0].note, marks: [{ type: 'italic' }, { type: 'bold' }] },
-          ],
+          content: [{ type: 'text', text: doc.states[0].note, marks: [{ type: 'italic' }, { type: 'bold' }] }],
         },
       ],
     },
@@ -112,11 +116,15 @@ test('owner and independent recipient, browser draft and history, update, renew,
     expect(snapshot.states[0].rich).toEqual(doc.states[0].rich)
     expect(snapshot.transitions[0].label).toEqual(doc.transitions[0].label)
     expect(snapshot.signals).toEqual(source.signals)
+    expect(snapshot.encoding).toEqual(doc.encoding)
+    expect(snapshot.lintIgnores).toEqual(doc.lintIgnores)
     expect(snapshot.groups).toHaveLength(1)
     const saved = await viewer.evaluate(() => JSON.stringify(localStorage))
     await viewer.goto(url)
     await expect(viewer.getByText('View only', { exact: true })).toBeVisible()
     await expect(title(viewer)).toHaveText('Design 01')
+    await expect(viewer.locator('.lint-summary,.lint-panel,.lint-overlay')).toHaveCount(0)
+    await expect(button(viewer, 'State Encoding')).toHaveCount(0)
     await expect(viewer.locator('[data-group]')).toHaveCount(1)
     await button(viewer, 'Dark theme').click()
     await button(viewer, 'Display options').click()
@@ -153,7 +161,17 @@ test('owner and independent recipient, browser draft and history, update, renew,
     expect(copy._jsonDirty).toBeTruthy()
     expect(copy._activeVersionId).toBeUndefined()
     expect(copy._fileToken).toBeUndefined()
-    for (const k of ['states', 'groups', 'texts', 'signals', 'visible', 'transitions', 'showLabels'])
+    for (const k of [
+      'states',
+      'groups',
+      'texts',
+      'signals',
+      'visible',
+      'transitions',
+      'showLabels',
+      'encoding',
+      'lintIgnores',
+    ])
       expect(copy[k]).toEqual(snapshot[k])
     expect(await stored(viewer)).toEqual(draft)
     expect(
@@ -286,11 +304,7 @@ const coverage = (p) =>
   p
     .locator('dialog .tt-matrix td[data-to]')
     .evaluateAll((cells) =>
-      cells.map((cell) => [
-        cell.parentElement.dataset.from,
-        cell.dataset.to,
-        cell.getAttribute('aria-label'),
-      ]),
+      cells.map((cell) => [cell.parentElement.dataset.from, cell.dataset.to, cell.getAttribute('aria-label')]),
     )
 for (const name of ['A', 'B'])
   test('local private ' + name + ' across Worker, graph and tables', async ({ page, browser }) => {

@@ -28,6 +28,10 @@ import {
   Moon,
 } from 'lucide-react'
 import Canvas from './Canvas'
+import StateEncoding from './StateEncoding'
+import { LintPanel } from './FsmLint'
+import { useFsmLint } from './useFsmLint'
+import { pruneStateCodes } from './lintSettings'
 import Sidebar from './Sidebar'
 import SignalManager from './SignalManager'
 import TransitionTable from './TransitionTable'
@@ -591,6 +595,7 @@ function App({ initial }) {
   }
   function commit(next, group, version = activeId, nextSession = session, renamed = false) {
     if (next === doc && version === activeId) return
+    if (next.states !== doc.states) next = pruneStateCodes(next)
     next = reconcileRich(doc, next)
     const now = Date.now()
     if (!group || group !== last.current.group || now - last.current.time > 1100) {
@@ -928,7 +933,24 @@ function App({ initial }) {
     : canSaveFiles()
       ? 'Save as a JSON file'
       : 'Download a JSON copy'
+  const lint = useFsmLint(doc, session, activeId, commit, notify)
+  const openEncoding = (focusId) => popup('encoding', { focusId })
+  function locateIssue(target) {
+    const { kind, id } = target
+    if (kind === 'encoding') return openEncoding(id)
+    if (kind === 'signal') return manage(id)
+    if (kind === 'output') return popup('signals', { cell: target })
+    if (kind === 'project') {
+      choose(null)
+      setSidebar(true)
+      return
+    }
+    if (!canvas.current.locateIssue(target)) return popup('transitions')
+    choose(kind === 'edge' ? { kind, id, label: true } : { kind, id }, false, true)
+    if (compact) setSidebar(false)
+  }
   const sidebarProps = {
+    openEncoding,
     ...flow,
     editNote: editText,
     doc,
@@ -1179,10 +1201,15 @@ function App({ initial }) {
           )}
         </div>
       </header>
-      <div className="main" inert={tabs.busy}>
+      <div
+        className={lint.open ? 'main lint-split' : 'main'}
+        inert={tabs.busy}
+        style={lint.open ? { '--lint-height': lint.height + '%' } : undefined}
+      >
         <Canvas
           {...sidebarProps}
           ref={canvas}
+          lint={lint}
           editing={editing}
           editText={editText}
           setInlineDirty={setInlineDirty}
@@ -1201,6 +1228,9 @@ function App({ initial }) {
           <button aria-label="Close sidebar" className="scrim" onClick={() => setSidebar(false)} />
         )}
         {sidebar && (!editing || (!compact && editing.field === 'code')) && <Sidebar {...sidebarProps} />}
+        {lint.open && (
+          <LintPanel lint={lint} doc={doc} locate={locateIssue} canClose={!modal && !menu && !editing} />
+        )}
       </div>
       <VersionBar {...tabs.props} />
       {cloud.dialog}
@@ -1249,7 +1279,10 @@ function App({ initial }) {
         />
       )}
       {modal?.type === 'coverage' && <TransitionCoverage doc={doc} close={close} />}
-      {modal?.type === 'fsm-code' && <FsmCodeDialog doc={doc} close={close} />}
+      {modal?.type === 'fsm-code' && <FsmCodeDialog doc={doc} close={close} openEncoding={openEncoding} />}
+      {modal?.type === 'encoding' && (
+        <StateEncoding doc={doc} commit={commit} close={close} focusId={modal.focusId} />
+      )}
       {modal?.type === 'share' && <ShareDialog doc={doc} theme={theme} close={close} Dialog={Dialog} />}
       {modal?.type === 'copies' && (
         <Dialog title="Local copies" close={close}>
@@ -1260,6 +1293,7 @@ function App({ initial }) {
         <SignalManager
           doc={doc}
           initial={modal.id}
+          cell={modal.cell}
           onClose={close}
           onSave={(next) => {
             commit(next)

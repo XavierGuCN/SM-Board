@@ -1,5 +1,6 @@
-import React, { useLayoutEffect, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useState } from 'react'
 import {
+  Binary,
   Check,
   Plus,
   ArrowLeft,
@@ -32,6 +33,8 @@ import {
   toggleAllSignals,
 } from './model'
 import './state-color.css'
+import './state-encoding.css'
+import { encodingModes, resolveEncoding } from './stateEncoding.js'
 import './condition-display.css'
 import './shapes.css'
 import { ShapePicker } from './Shape'
@@ -244,11 +247,23 @@ export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, sign
   )
 }
 
-function Settings({ doc, commit, choose, manage, locate, openOrder, notify, showFlow, toggleFlow }) {
+function Settings({
+  doc,
+  commit,
+  choose,
+  manage,
+  locate,
+  openOrder,
+  openEncoding,
+  notify,
+  showFlow,
+  toggleFlow,
+}) {
   const reorder = (id, index) => commit(moveState(doc, id, index))
   const drag = useOrderDrag(doc.states, reorder)
   const signalDrag = useSignalOrder(doc, (id, index) => commit(moveSignal(doc, id, index)))
   const numbered = numberByPosition(doc.states)
+  const encoding = useMemo(() => resolveEncoding(doc), [doc.states, doc.encoding])
   const [search, setSearch] = useState(null)
   const query = search?.trim().toLowerCase()
   const sortable = doc.states.length > 1 && !query
@@ -289,6 +304,17 @@ function Settings({ doc, commit, choose, manage, locate, openOrder, notify, show
             {search === null ? <Search size={16} /> : <X size={16} />}
           </button>
         </div>
+        {openEncoding && (
+          <button className="encoding-trigger" aria-label="State Encoding" onClick={() => openEncoding()}>
+            <Binary size={16} />
+            State Encoding
+            <span>
+              {encodingModes[encoding.mode]} ·{' '}
+              {encoding.valid ? encoding.width + (encoding.width === 1 ? ' bit' : ' bits') : 'Invalid'}
+            </span>
+            <ChevronRight size={14} />
+          </button>
+        )}
         {search !== null && (
           <input
             autoFocus

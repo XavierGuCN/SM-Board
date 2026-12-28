@@ -4,7 +4,9 @@
 
 A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
 
-- **FSM code**  Choose `Export → Generate FSM code` to explore the diagram and Verilog side by side. Click a state, transition or code line to find its match. Select a diagnostic to locate the issue. To keep a description on the diagram, enter a separate `RTL condition` in the inspector for code generation. Set indentation and choose whether single-statement branches use `begin/end`, then copy or download the `.sv` file. The generator includes the state register and next-state logic, with Part 3 reserved for outputs.
+- **FSM Lint**  Open the summary in the upper-right corner of the canvas. Locate an issue, inspect the evidence for a shadowed branch, or ignore and restore individual findings.
+- **State Encoding**  Open `States → State Encoding` in the sidebar to compare Binary, One-hot and Custom codes. For older projects, choose `Use old codes` to preview the original list-based values in Custom before applying them.
+- **FSM code**  Choose `Generate FSM code` to explore the diagram and Verilog side by side. Click a state, transition or code line to find its match. Select a diagnostic to locate the issue. To keep a description on the diagram, enter a separate `RTL condition` in the inspector for code generation. Set indentation and choose whether single-statement branches use `begin/end`, then copy or download the `.sv` file. The generator includes the state register and next-state logic, with Part 3 reserved for outputs.
 - **Project sharing**  Choose `Share → Create link` to share a read-only snapshot. Anyone with the link can see hidden signals and notes and use `Edit a copy` to work independently. Changes stay local until you update the link.
 - **Shared transitions**  Select the source states, press `G` to place a condition, then choose a destination. The box fits the longest line. Press Enter to break the expression across lines. Check `From all following states` to keep the sources in sync with the states after the target.
 - **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to add a source. Shift-drag a dot onto a state to anchor it in place, or onto an alignment guide to anchor it at the snapped position. Double-click to reset.
@@ -53,7 +55,7 @@ Rows show sources and columns show destinations. Hover over a green check or a b
 
 ## Version comparison
 
-Switch, duplicate, and star versions in the bottom tab bar. Compare any two diagrams side by side or review individual changes to states, transition conditions, and output values.
+Switch, duplicate, and star versions in the bottom tab bar. Compare any two diagrams side by side or review individual changes to states, transition conditions, and output values. In `Version history → Diagrams`, switch to `Behavior only` to inspect effective sources, priorities, state codes and outputs without losing your zoom or pan.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/versions-dark.png">

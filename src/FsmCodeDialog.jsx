@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { download, fileName } from './files.js'
 import { fsmDefaults, generateFsmCode, indentSizes, normalizeIndentSize } from './fsmCode.js'
+import { formatCode, legacyEncoding, resolveEncoding } from './stateEncoding.js'
 import FsmDiagram from './FsmDiagram'
 import FsmSource, { selectCode } from './FsmSource'
 import './fsm-code.css'
@@ -69,10 +70,7 @@ function PaneDivider() {
       onPointerMove={(e) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
         const rect = e.currentTarget.parentElement.getBoundingClientRect()
-        resize(
-          e.currentTarget,
-          (100 * (e.clientX - rect.left - e.currentTarget.clientWidth / 2)) / rect.width,
-        )
+        resize(e.currentTarget, (100 * (e.clientX - rect.left - e.currentTarget.clientWidth / 2)) / rect.width)
       }}
       onDoubleClick={(e) => resize(e.currentTarget, 39)}
       onKeyDown={(e) => {
@@ -84,7 +82,7 @@ function PaneDivider() {
   )
 }
 
-export default function FsmCodeDialog({ doc, close }) {
+export default function FsmCodeDialog({ doc, close, openEncoding }) {
   const dialog = useRef()
   const source = useRef()
   const timer = useRef()
@@ -95,6 +93,8 @@ export default function FsmCodeDialog({ doc, close }) {
   const [focus, setFocus] = useState(null)
   const result = useMemo(() => generateFsmCode(doc, options), [doc, options])
   const { code, errorField, diagnostics } = result
+  const encoding = useMemo(() => resolveEncoding(doc), [doc])
+  const legacy = useMemo(() => legacyEncoding(doc, encoding), [doc, encoding])
   const draft = diagnostics.some((issue) => issue.draft)
   const filename = fileName(doc.name + '_fsm.sv')
   useLayoutEffect(() => {
@@ -108,8 +108,7 @@ export default function FsmCodeDialog({ doc, close }) {
     setFeedback('')
     setOptions({ ...options, [key]: value })
     // Formatting can change line numbers. Keep the diagram object as anchor.
-    if (focus)
-      setFocus({ target: focus.target, reveal: true, issue: styleKeys[key] ? focus.issue : undefined })
+    if (focus) setFocus({ target: focus.target, reveal: true, issue: styleKeys[key] ? focus.issue : undefined })
     if (styleKeys[key]) {
       try {
         localStorage.setItem(styleKeys[key], String(value))
@@ -214,6 +213,28 @@ export default function FsmCodeDialog({ doc, close }) {
             </span>
           </label>
         </div>
+        {(legacy || errorField === 'encoding') && (
+          <div className="fsm-encoding">
+            {legacy && (
+              <>
+                <strong>Old list order → State ID</strong>
+                <div tabIndex={0} aria-label="Changed state codes">
+                  {legacy.changed.map(({ id, code }) => (
+                    <span key={id}>
+                      {code} {formatCode(legacy.values.get(id), legacy.width)} →{' '}
+                      {formatCode(encoding.values.get(id), encoding.width)}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+            {openEncoding && (
+              <button className="outline-btn" onClick={() => openEncoding(result.encodingTarget)}>
+                State Encoding
+              </button>
+            )}
+          </div>
+        )}
         <div className="fsm-panes">
           <FsmDiagram doc={doc} selection={focus?.target} onSelect={pickObject} />
           <PaneDivider />

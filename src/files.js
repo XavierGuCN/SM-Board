@@ -1,3 +1,5 @@
+import { validateEncoding } from './stateEncoding.js'
+import { validateIgnores } from './lintSettings.js'
 import { defaultVerticalGap, maxVerticalGap, neutralColor, priorityModes, stateCodeError } from './model.js'
 import { priorityMode } from './priorities.js'
 import { readShape } from './shapes.js'
@@ -241,6 +243,15 @@ function references(list, ids, field) {
   return list
 }
 
+// Keep absence meaningful for legacy snapshots, even if a version is opened
+// from IndexedDB without going through the file import parser.
+export function readFsmSettings(input, stateIds) {
+  return {
+    ...(input.encoding === undefined ? {} : { encoding: validateEncoding(input.encoding, stateIds) }),
+    ...(input.lintIgnores === undefined ? {} : { lintIgnores: validateIgnores(input.lintIgnores) }),
+  }
+}
+
 export function parseProject(rawString) {
   check(
     typeof rawString === 'string' && rawString.length <= 16 * 1024 * 1024,
@@ -435,6 +446,7 @@ export function parseProject(rawString) {
   )
   return {
     name: projectName,
+    ...readFsmSettings(input, stateIds),
     ...(input.projectId === undefined ? {} : { projectId: id(input.projectId, 'Project') }),
     verticalGap,
     useStateOrder: input.useStateOrder === true,

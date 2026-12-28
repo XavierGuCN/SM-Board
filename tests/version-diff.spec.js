@@ -113,7 +113,11 @@ test('识别项目设置、分组、状态位置、锚定文本和全局条件�
 })
 
 test('插入新状态只列出新增对象和非默认输出，已存在的状态不会误报换序', () => {
-  const next = structuredClone(fixture)
+  // Pin the source set here. A legacy “all states” rule gains a source
+  // when a state is inserted, which is separately covered by the behavior tests.
+  const base = structuredClone(fixture)
+  base.texts[0].sourceIds = base.states.map((state) => state.id)
+  const next = structuredClone(base)
   next.states.splice(1, 0, {
     ...next.states[0],
     id: 'hold',
@@ -121,7 +125,7 @@ test('插入新状态只列出新增对象和非默认输出，已存在的状�
     name: 'HOLD',
     values: { sig_0: 'req\n&& valid' },
   })
-  const rows = diffProjects(fixture, next)
+  const rows = diffProjects(base, next)
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ kind: 'added', section: 'State', title: 'H HOLD' })
   expect(values(rows, 'State')).toContainEqual([null, 'req\n&& valid'])

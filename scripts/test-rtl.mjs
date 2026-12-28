@@ -71,9 +71,9 @@ async function twoStates() {
       `
       initial begin
         #1 i_rstn_sync = 0; #1;
-        if (cur_state !== 0) $fatal(1, "Reset");
+        if (cur_state !== STATE_1) $fatal(1, "Reset");
         i_rstn_sync = 1; #1 i_clk_int = 1; #1;
-        if (cur_state !== 1) $fatal(1, "Unconditional transition");
+        if (cur_state !== STATE_2) $fatal(1, "Unconditional transition");
         $display("PASS: canvas to compiled One Clock");
       end`,
     )
@@ -87,7 +87,7 @@ async function twoStates() {
 const doc = {
   ...blank(),
   initial: 'IDLE',
-  states: ['IDLE', 'RUN', 'DONE'].map((id, i) => ({ id, name: id, code: 'S' + (i + 1) })),
+  states: ['IDLE', 'RUN', 'DONE'].map((id, i) => ({ id, name: id, code: 'S' + i })),
   texts: [
     { id: 'g1', role: 'global', text: 'hold_run', sourceIds: ['RUN'] },
     { id: 'g2', role: 'global', text: 'abort_run', sourceIds: ['RUN'] },
@@ -128,6 +128,64 @@ for (const beginEnd of [true, false]) {
       step(DONE, 4'b1111, DONE);
       step(2'b11, 4'b1111, IDLE);
       $display("PASS: global hold, G/P order, source scope and recovery, beginEnd=${beginEnd}");
+    end`,
+  )
+}
+
+// A09. The first two rows are selected by ID. A second box has a different
+// following source set per target. Deliberately give it a higher-priority
+// conditional branch, so both memberships can be exercised independently.
+for (const [encoding, width, unused] of [
+  [{ mode: 'binary' }, 3, [1, 3, 4, 5, 6]],
+  [{ mode: 'one-hot' }, 8, [0, 2, 3, 5, 129, 132, 255]],
+  [{ mode: 'custom', width: 3, customByStateId: { A: '6', B: '1', C: '5' } }, 3, [0, 2, 3, 4, 7]],
+]) {
+  const { code, error } = generateFsmCode({
+    ...blank(),
+    encoding,
+    initial: 'B',
+    states: ['A', 'B', 'C'].map((id, i) => ({ id, name: id, code: ['S0', 'S7', 'S2'][i] })),
+    texts: [
+      { id: 'unused', role: 'global', text: "1'b1", sourceIds: [] },
+      { id: 'first', role: 'global', text: 'retry', sourceIds: ['A', 'B'] },
+      { id: 'second', role: 'global', text: 'fault', sourceMode: 'following' },
+      { id: 'all', role: 'global', text: 'restart' },
+    ],
+    transitions: [
+      { id: 'e0', from: 'unused', to: 'C', label: '' },
+      { id: 'e1', from: 'first', to: 'A', label: 'enabled' },
+      { id: 'e2', from: 'second', to: 'B', label: 'skip' },
+      { id: 'e3', from: 'second', to: 'A', label: 'One Clock' },
+      { id: 'e4', from: 'all', to: 'C', label: '' },
+    ],
+  })
+  assert.equal(error, '')
+  await simulate(
+    code,
+    'reg retry, enabled, fault, skip, restart;',
+    `
+    task step(input [${width - 1}:0] start, input [4:0] flags, input [${width - 1}:0] expected);
+      begin
+        cur_state = start;
+        {retry, enabled, fault, skip, restart} = flags;
+        #2 i_clk_int = 1; #1;
+        if (cur_state !== expected) $fatal(1, "start %b flags %b got %b expected %b", start, flags, cur_state, expected);
+        i_clk_int = 0; #1;
+      end
+    endtask
+    initial begin
+      step(A, 5'b11001, A);
+      step(B, 5'b11000, A);
+      step(C, 5'b11000, C);
+      step(B, 5'b10000, B);
+      step(C, 5'b00110, B);
+      step(B, 5'b00110, A);
+      step(C, 5'b00100, A);
+      step(A, 5'b00111, C);
+      ${unused.map((n) => 'step(' + n + ", 5'b11111, B);").join('\n      ')}
+      i_rstn_sync = 0; #1;
+      step(A, 5'b11111, B);
+      $display("PASS: ${encoding.mode} sparse sources, per-target following, nonzero reset and unused codes");
     end`,
   )
 }

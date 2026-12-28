@@ -325,6 +325,8 @@
 }
 .fsm-error {
   margin: auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: 20px;
   color: var(--sv-error);
 }
@@ -556,5 +558,47 @@
   }
   .fsm-dialog footer .outline-btn svg {
     display: none;
+  }
+}
+
+.fsm-encoding {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--soft);
+  font-size: 12px;
+}
+.fsm-encoding > div {
+  flex: 1;
+  min-width: 0;
+  max-height: 42px;
+  overflow: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 18px;
+  font: 12px/1.6 var(--code);
+}
+.fsm-encoding span {
+  overflow-wrap: anywhere;
+}
+.fsm-encoding button {
+  font-size: 12px;
+  padding-inline: 10px;
+  height: 30px;
+}
+@media (max-width: 660px) {
+  .fsm-encoding {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .fsm-encoding > div {
+    flex-basis: 100%;
+    order: 1;
   }
 }

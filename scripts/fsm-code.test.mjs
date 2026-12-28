@@ -23,8 +23,8 @@ test('generate a reset, explicit hold, initial-state recovery and a reserved out
   assert.deepEqual(warnings, [])
   const [decl, seq, comb, outputs] = parts
   assert.equal(code, parts.join('\n\n') + '\n')
-  assert.match(decl, /parameter DONE + = 2'h2;/)
-  assert.ok(decl.endsWith('reg [1:0] cur_state;\nreg [1:0] nxt_state;'))
+  assert.match(decl, /parameter DONE + = 4'h8;/)
+  assert.ok(decl.endsWith('reg [3:0] cur_state;\nreg [3:0] nxt_state;'))
   for (const [i, part] of [seq, comb, outputs].entries()) {
     const [top, title, bottom] = part.split('\n')
     assert.equal(top, bottom)
@@ -70,7 +70,7 @@ test('hidden G and P ranks update independently when transitions are reordered',
   const shift = (doc, id) => movePriority(doc, transitionPriorities(doc).get(id), 1)
   const reordered = shift(shift(doc, 'a-s0'), 's0-s2')
   const [, seq, comb] = generateFsmCode(reordered).parts
-  assert.match(seq, /else if \(fault\) begin\s+cur_state <= IDLE;\s+end\s+else if \(pause\)/)
+  assert.match(seq, /else if \(\(fault\).* begin\s+cur_state <= IDLE;\s+end\s+else if \(\(pause\)/)
   assert.match(comb, /if \(skip\) begin\s+nxt_state = DONE;\s+end\s+else if \(start\)/)
   assert.doesNotMatch(comb, /\b(fault|pause)\b/)
   assert.doesNotMatch(seq, /start|skip/)
@@ -81,16 +81,20 @@ test('global sources follow state-list order per target and retain the edge cond
   doc.texts = [{ id: 'g', text: 'error || timeout', sourceMode: 'following' }]
   doc.transitions = [edge('g', 's0', 'enabled'), edge('g', 's2')]
   const seq = generateFsmCode(doc).parts[1]
-  assert.ok(seq.includes('else if ((error || timeout) && (enabled) && (cur_state >= WORK))'))
+  assert.ok(
+    seq.includes(
+      'else if ((error || timeout) && (enabled) && ((cur_state == WORK) || (cur_state == DONE) || (cur_state == STOP)))',
+    ),
+  )
   assert.ok(seq.includes('else if ((error || timeout) && (cur_state == STOP))'))
   doc.states.reverse()
   const { parts, warnings } = generateFsmCode(doc)
   assert.match(warnings.join(' '), /G1 has no source states/)
   assert.doesNotMatch(parts[1], /enabled/)
-  assert.ok(parts[1].includes('((error || timeout) && (cur_state >= WORK))'))
+  assert.ok(parts[1].includes('((error || timeout) && ((cur_state == WORK) || (cur_state == IDLE)))'))
 })
 
-test('only contiguous source runs are merged and unconnected boxes are omitted', () => {
+test('only actual source symbols are tested and unconnected boxes are omitted', () => {
   const doc = project(['IDLE', 'START', 'WORK', 'DONE', 'STOP'])
   doc.texts = [
     { id: 'g', text: 'abort_req', sourceIds: ['s4', 's2', 's1'] },
@@ -98,7 +102,7 @@ test('only contiguous source runs are merged and unconnected boxes are omitted',
   ]
   doc.transitions = [edge('g', 's0')]
   const { code, warnings } = generateFsmCode(doc)
-  assert.ok(code.includes('((cur_state >= START) && (cur_state <= WORK)) || (cur_state == STOP)'))
+  assert.ok(code.includes('(cur_state == START) || (cur_state == WORK) || (cur_state == STOP)'))
   assert.doesNotMatch(code, /unused_req/)
   assert.match(warnings.join(' '), /no destination/)
 })
@@ -132,6 +136,7 @@ test('inline trailing comments safely and leave non-HDL conditions intact', () =
 
 test('empty projects and invalid signal names block generation, while one state needs only one bit', () => {
   const doc = project(['IDLE'])
+  doc.states[0].code = 'S0'
   assert.match(generateFsmCode(doc).code, /reg +\[0:0\] +cur_state/)
   assert.ok(generateFsmCode(project([])).error)
   for (const options of [{ next: 'case' }, { current: '3q' }, { clock: 'nxt_state' }, { reset: 'IDLE' }]) {
@@ -216,9 +221,7 @@ test('join diagram lines for global and local branches independently of code ind
   for (const indentSize of [1, 2, 4, 8]) {
     const { code } = generateFsmCode(doc, { indentSize })
     assert.doesNotMatch(code, /[\r\t\u2028\u2029]/)
-    assert.ok(
-      code.includes('else if ((error || urgent) && (enabled && !masked) && (cur_state == WORK)) begin'),
-    )
+    assert.ok(code.includes('else if ((error || urgent) && (enabled && !masked) && (cur_state == WORK)) begin'))
     assert.ok(code.includes("if (go && (count  <  4'd7) && ready) begin"))
     assert.ok(code.includes('else if (mode inside {A, B}) begin'))
   }
@@ -270,7 +273,7 @@ test('compact branches retain assignment indentation and always and case blocks'
     `always @(posedge i_clk_int or negedge i_rstn_sync) begin
    if (i_rstn_sync == 1'b0)
       cur_state <= IDLE;
-   else if (fault)
+   else if ((fault) && ((cur_state == IDLE) || (cur_state == WORK) || (cur_state == DONE)))
       cur_state <= IDLE;
    else
       cur_state <= nxt_state;
@@ -430,4 +433,24 @@ test('an RTL override replaces only its own term, preserving descriptions and al
   assert.equal(issue.target.id, 's0-s1')
   assert.ok(issue.draft)
   assert.match(draft.lines[issue.line - 1].text, /if \(fetch next word\)/)
+})
+
+test('Invalid snapshots never silently replace the reset state or emit broken destinations', () => {
+  const doc = project()
+  const missing = generateFsmCode({ ...doc, initial: 'missing' })
+  assert.equal(missing.code, '')
+  assert.match(missing.error, /ST01/)
+  for (const broken of [edge('s0', 'unknown'), edge('unknown', 's1')]) {
+    const result = generateFsmCode({ ...doc, transitions: [broken] })
+    assert.equal(result.code, '')
+    assert.match(result.error, /ST04/)
+  }
+})
+
+test('ST03 is an error even when RTL can show a disambiguated parameter', () => {
+  const { code, diagnostics } = generateFsmCode(project(['IDLE', ' IDLE ']))
+  assert.match(code, /parameter IDLE_2 /)
+  assert.equal(diagnostics[0].severity, 'error')
+  assert.match(diagnostics[0].message, /ST03.*IDLE_2/)
+  assert.equal(diagnostics[0].target.id, 's1')
 })

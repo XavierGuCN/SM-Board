@@ -1,3 +1,4 @@
+import { LintSummary, LintOverlay } from './FsmLint'
 import React, {
   forwardRef,
   useRef,
@@ -208,6 +209,7 @@ const Canvas = forwardRef(function Canvas(
     remove,
     sidebar,
     openSidebar,
+    lint,
     help,
     notify,
     compact,
@@ -298,6 +300,30 @@ const Canvas = forwardRef(function Canvas(
       move({ x: w / 2 - n.x * z, y: center ? Math.max(y, 84 - n.top * z) : y, z })
     }
   }
+  function locateIssue({ kind, id }) {
+    const edge = kind === 'edge'
+    const obj = (edge ? graphRef.current.edges : graphRef.current.nodes).find((n) => n.id === id)
+    if (!obj) return false
+    const { w, h } = size.current
+    const { x, y } = edge ? obj.mid : obj
+    const v = viewRef.current
+    const top = Math.min(h * 0.37, w < 565 ? 110 : 84),
+      bottom = Math.min(h * 0.26, 70)
+    const width = edge ? obj.labelWidth || 16 : obj.w,
+      height = edge ? obj.labelHeight || 16 : obj.h
+    const z = Math.max(0.045, Math.min(v.z, (w - 70) / width, (h - top - bottom) / height))
+    const px = x * z + v.x,
+      py = y * z + v.y
+    if (
+      z !== v.z ||
+      px - (width * z) / 2 < 34 ||
+      px + (width * z) / 2 > w - 34 ||
+      py - (height * z) / 2 < top ||
+      py + (height * z) / 2 > h - bottom
+    )
+      move({ x: w / 2 - x * z, y: (h + top - bottom) / 2 - y * z, z })
+    return true
+  }
   function jumpToCondition(id) {
     // Keep a collapsed sidebar closed so it cannot cover the destination.
     choose({ kind: 'text', id }, false, true)
@@ -343,14 +369,23 @@ const Canvas = forwardRef(function Canvas(
     cancel,
     arrange,
     zoomTo,
+    locateIssue,
     getGraph: () => graphRef.current,
     zoomBy: (d) => zoomTo(viewRef.current.z + d),
   }))
   useLayoutEffect(() => {
+    let split = false
     const resize = () => {
       const { width: w, height: h } = host.current.getBoundingClientRect(),
         old = size.current
       size.current = { w, h }
+      // Splitting the work area must preserve the user's camera, even in fit mode.
+      const wasSplit = split
+      split = !!host.current.closest('.lint-split')
+      if (old.w === w && old.h && old.h !== h && (wasSplit || (split && !fitted.current))) {
+        display({ ...viewRef.current })
+        return
+      }
       if (fitted.current || !old.w) fit(true)
       else {
         const v = viewRef.current
@@ -1280,6 +1315,7 @@ const Canvas = forwardRef(function Canvas(
             )}
           </g>
         </svg>
+        {lint?.open && <LintOverlay lint={lint} graph={graph} view={view} />}
       </div>
       <CanvasComments
         doc={doc}
@@ -1341,6 +1377,7 @@ const Canvas = forwardRef(function Canvas(
           <span>Vertical layout</span>
         </button>
       </div>
+      {lint && <LintSummary lint={lint} />}
       {!editing && (!sidebar || compact) && (
         <button
           className="floating reopen"

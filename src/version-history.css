@@ -21,8 +21,8 @@
   color: var(--text);
   background: var(--panel);
   padding: 0;
-  width: min(1140px, 95vw);
-  height: min(790px, 92dvh);
+  width: calc(100vw - 28px);
+  height: calc(100dvh - 28px);
   max-width: none;
   max-height: none;
   overflow: hidden;
@@ -296,7 +296,7 @@
   padding: 0 24px;
   border-bottom: 1px solid var(--line);
 }
-.vh-tabs button {
+.vh-tabs > button {
   height: 40px;
   border-radius: 0;
   color: var(--muted);
@@ -305,11 +305,11 @@
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
 }
-.vh-tabs button:hover,
-.vh-tabs button[aria-pressed='true'] {
+.vh-tabs > button:hover,
+.vh-tabs > button[aria-pressed='true'] {
   color: var(--ink);
 }
-.vh-tabs button[aria-pressed='true'] {
+.vh-tabs > button[aria-pressed='true'] {
   border-color: var(--ink);
   font-weight: 600;
 }
@@ -597,5 +597,94 @@
   .vh-footer {
     font-size: 11px;
     padding: 9px 13px;
+  }
+}
+
+.vh-detail {
+  display: block;
+  color: var(--soft);
+  font-weight: 400;
+  margin-top: 4px;
+}
+.vh-body.collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vh-body.collapsed .vh-timeline,
+.vh-shell:has(.diagrams) .vh-footer,
+.diagrams .vh-select > span {
+  display: none;
+}
+.vh-shell:has(.diagrams) .vh-header {
+  height: 48px;
+}
+.diagrams .vh-sides {
+  grid-template-columns: 30px minmax(0, 1fr) 30px minmax(0, 1fr);
+  padding: 10px 16px 2px;
+  align-items: center;
+}
+.diagrams .vh-sides button,
+.diagrams .vh-sides select {
+  margin: 0;
+}
+.diagrams .vh-tabs {
+  padding: 0 16px;
+  gap: 14px;
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+.vh-scope {
+  display: flex;
+  gap: 2px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+  margin-left: auto;
+}
+.vh-scope button {
+  height: 26px;
+  padding-inline: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.vh-scope button:hover {
+  color: var(--ink);
+}
+.vh-scope button[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #0002;
+  font-weight: 600;
+  border-radius: 5px;
+}
+.diagrams .vh-compare > .vh-graph {
+  margin: 8px 12px;
+}
+.diagrams .vh-actions {
+  padding: 6px 16px;
+}
+@media (max-width: 760px) {
+  .diagrams .vh-compare {
+    min-height: 490px;
+  }
+  .diagrams .vh-compare > .vh-graph {
+    flex: 1;
+    min-height: 280px;
+    margin: 4px;
+  }
+  .diagrams .vh-sides,
+  .diagrams .vh-actions {
+    padding: 5px 8px;
+  }
+  .diagrams .vh-tabs {
+    padding: 0 8px 5px;
+    justify-content: center;
+  }
+  .diagrams .vh-tabs > button {
+    height: 32px;
+  }
+  .vh-scope {
+    margin-inline: auto;
   }
 }

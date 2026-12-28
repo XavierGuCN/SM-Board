@@ -7,6 +7,7 @@ export const neutralColor = '#888888'
 export const priorityModes = { auto: 'Auto', always: 'Always', off: 'Off' }
 
 export const blank = (name = 'Untitled project') => ({
+  encoding: { mode: 'binary' },
   verticalGap: defaultVerticalGap,
   priorityMode: 'auto',
   showNotes: true,

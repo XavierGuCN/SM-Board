@@ -1,4 +1,4 @@
-import { download, parseProject } from './files.js'
+import { download, parseProject, readFsmSettings } from './files.js'
 import { uid } from './model.js'
 import { readShape } from './shapes.js'
 import { findWorkspace } from './workspaceStorage.js'
@@ -72,6 +72,8 @@ function read(store, key, receive, optional = false) {
 // IndexedDB returns independent copies. Upgrade their display settings in
 // memory just as parseProject does for imported projects and local drafts.
 function upgradeDisplay(doc) {
+  if (doc?.encoding !== undefined || doc?.lintIgnores !== undefined)
+    readFsmSettings(doc, new Set(doc.states.map((state) => state.id)))
   for (const state of doc?.states ?? []) {
     state.shape = readShape(state.shape) ?? 'rect'
     delete state.hiddenSignals

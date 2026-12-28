@@ -15,7 +15,14 @@ function checkLiteral(text, quote, report) {
   const pattern = /'s?([bodh])\s*([\w?]*)/iy
   pattern.lastIndex = quote
   const match = pattern.exec(text)
-  if (!match) return
+  if (!match) {
+    // A size cast (8'(x)), assignment pattern ('{...}) and unbased
+    // unsized literal ('0) do not have a radix.
+    const radix = text[quote + 1]
+    if (radix && /[a-z]/i.test(radix) && !/[xz]/i.test(radix))
+      report(quote + 1, radix, 'Invalid literal base. Use b, o, d or h.')
+    return
+  }
   const [, base, digits] = match
   const end = pattern.lastIndex
   if (!digits) {
@@ -27,13 +34,14 @@ function checkLiteral(text, quote, report) {
   if (bad >= 0) report(end - digits.length + bad, digits[bad], 'Invalid digit in ' + name + ' literal.')
 }
 
-// Check the single line inserted inside if (...). Offsets are half-open JS
+// Accept either an original multiline condition or the single line inserted
+// inside if (...). Offsets are half-open JS
 // string ranges. No preprocessor expansion, name resolution or width inference.
 export function checkCondition(text) {
   const issues = []
   const stack = []
-  const report = (start, token, message, severity = 'error') =>
-    issues.push({ severity, start, end: start + token.length, message })
+  const report = (start, token, message, severity = 'error', rule = 'RT01') =>
+    issues.push({ rule, severity, start, end: start + token.length, message })
 
   let offset = 0
   let previous, suspectedDescription
@@ -76,7 +84,7 @@ export function checkCondition(text) {
       else missingOperand()
     } else if (operator) {
       if (value === '=' && !/[-+*/%:|^&]/.test(text[start - 1] || '')) {
-        report(start, value, 'Found a single "=". Use "==" for equality.', 'warning')
+        report(start, value, 'Found a single "=". Use "==" for equality.', 'warning', 'RT02')
       } else if (
         binaryOnly.test(value) &&
         (!previous || previous.operator || Object.hasOwn(pairs, previous.value))
@@ -90,28 +98,47 @@ export function checkCondition(text) {
     previous = { start, value, operator, name, kind }
   }
 
-  for (const token of highlightVerilog(text)[0]) {
-    const { kind, text: value } = token
-    const start = offset
-    offset += value.length
-    if (kind === 'comment') {
-      if (!token.lineComment && value.indexOf('*/', 2) < 0) report(start, '/*', 'Unclosed block comment.')
-      continue
+  let blockStart
+  let stringStart
+  const lines = highlightVerilog(text.replace(/\r(?!\n)|[\u2028\u2029]/g, '\n'))
+  for (const line of lines) {
+    for (const token of line) {
+      const { kind, text: value } = token
+      const start = offset
+      offset += value.length
+      if (kind === 'comment') {
+        if (!token.lineComment) {
+          const closed = value.indexOf('*/', blockStart === undefined ? 2 : 0) >= 0
+          blockStart = closed ? undefined : (blockStart ?? start)
+        }
+        continue
+      }
+      if (kind === 'plain') {
+        // Plain text can contain several delimiters. Escaped identifiers extend
+        // to the next whitespace, even when they contain parentheses or "=".
+        for (const part of value.matchAll(/\\\S+|::|[()[\]{}:]|[^\s\\()[\]{}:]+/gu))
+          visit(part[0], start + part.index)
+        continue
+      }
+      if (kind === 'string') {
+        const part = stringStart === undefined ? value : '"' + value
+        if (/^"(?:[^"\\]|\\.)*\\\r?$/.test(part)) {
+          stringStart ??= start
+          continue
+        }
+        if (!/^"(?:[^"\\]|\\.)*"$/.test(part)) report(stringStart ?? start, '"', 'Unclosed string.')
+        stringStart = undefined
+      }
+      if (kind === 'number' || value === "'") {
+        const quote = value.indexOf("'")
+        if (quote !== -1) checkLiteral(text, start + quote, report)
+      }
+      visit(value, start, kind)
     }
-    if (kind === 'plain') {
-      // Plain text can contain several delimiters. Escaped identifiers extend
-      // to the next whitespace, even when they contain parentheses or "=".
-      for (const part of value.matchAll(/\\\S+|::|[()[\]{}:]|[^\s\\()[\]{}:]+/gu))
-        visit(part[0], start + part.index)
-      continue
-    }
-    if (kind === 'string' && !/^"(?:[^"\\]|\\.)*"$/.test(value)) report(start, '"', 'Unclosed string.')
-    if (kind === 'number' || value === "'") {
-      const quote = value.indexOf("'")
-      if (quote !== -1) checkLiteral(text, start + quote, report)
-    }
-    visit(value, start, kind)
+    offset++
   }
+  if (blockStart !== undefined) report(blockStart, '/*', 'Unclosed block comment.')
+  if (stringStart !== undefined) report(stringStart, '"', 'Unclosed string.')
   if (stack.length) {
     const open = stack.at(-1)
     report(open.start, open.value, 'Missing closing "' + pairs[open.value] + '".')
@@ -124,6 +151,7 @@ export function checkCondition(text) {
       suspectedDescription.value,
       'This looks like diagram text. Enter an RTL condition in the inspector.',
       'warning',
+      'RT03',
     )
   }
   return issues

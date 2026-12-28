@@ -1,6 +1,6 @@
-import { isOneClock, oneClockLabel } from './conditionText.js'
+import { oneClockLabel } from './conditionText.js'
 import { sourceLabel } from './conditionSources.js'
-import { orderedRules } from './priorities.js'
+import { semanticRules } from './fsmSemantics.js'
 
 // This is an index of the existing project, not a second list of transitions.
 // One global box can have multiple targets with their own G rank and note.
@@ -8,10 +8,8 @@ export function transitionRows(doc) {
   const states = new Map(doc.states.map((state) => [state.id, { state, outgoing: [], shared: [] }]))
   const connected = new Set()
   const globals = []
-  for (const row of orderedRules(doc)) {
+  for (const row of semanticRules(doc)) {
     const { edge, box } = row
-    row.target = states.get(edge.to)?.state
-    row.oneClock = isOneClock(edge, box)
     if (!box) {
       states.get(edge.from)?.outgoing.push(row)
       continue

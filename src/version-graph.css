@@ -48,13 +48,12 @@
   cursor: grabbing;
 }
 .vg-tools {
-  flex: none;
+  flex: 1;
   display: flex;
   gap: 3px;
   align-items: center;
   justify-content: center;
   font-size: 12px;
-  border-top: 1px solid var(--line);
   color: var(--soft);
   padding: 5px 12px;
   background: var(--panel);
@@ -76,10 +75,129 @@
   color: var(--ink);
 }
 @container (max-width: 460px) {
+  .vg-tools span {
+    display: none;
+  }
+}
+
+.version-graph {
+  --vg-added: #208254;
+  --vg-removed: #cc4048;
+  --vg-changed: #b47208;
+  --vg-symbol: #fff;
+}
+:root[data-theme='dark'] .version-graph {
+  --vg-added: #80d5a5;
+  --vg-removed: #ff9198;
+  --vg-changed: #eaba69;
+  --vg-symbol: #232323;
+}
+.vg-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.vg-changes ~ .vg-tools,
+.vg-empty ~ .vg-tools {
+  flex: none;
+}
+.vg-empty,
+.vg-changes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  padding: 0 8px;
+  gap: 8px;
+  height: 54px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.vg-empty {
+  justify-content: center;
+}
+.vg-count {
+  font: 12px var(--code);
+  white-space: nowrap;
+  flex: none;
+}
+.vg-changes > button {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.vg-changes button:hover {
+  background: var(--hover);
+}
+.vg-scroll {
+  flex: 1;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.vg-change {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 5px;
+  min-height: 38px;
+  gap: 4px 12px;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.vg-kind {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.vg-kind.added {
+  color: var(--vg-added);
+}
+.vg-kind.removed {
+  color: var(--vg-removed);
+}
+.vg-kind.changed {
+  color: var(--vg-changed);
+}
+.vg-field {
+  color: var(--muted);
+  font-weight: 400;
+}
+.vg-field b,
+.vg-change strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+.vg-field code {
+  color: var(--ink);
+  font: 12px var(--code);
+  white-space: pre-wrap;
+  padding-inline: 6px;
+}
+@container (max-width:680px) {
   .vg-panes {
     flex-direction: column;
   }
-  .vg-tools span {
-    display: none;
+  .vg-pane h3 {
+    padding: 4px;
+  }
+  .vg-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .vg-empty,
+  .vg-changes {
+    flex: none;
+    padding: 0;
+    gap: 2px;
+  }
+  .vg-tools {
+    padding: 2px;
+  }
+  .vg-change {
+    gap: 2px 6px;
   }
 }

@@ -1,3 +1,6 @@
+import { behaviorChanges, difference } from './versionBehavior.js'
+import { effectiveOutput } from './fsmSemantics.js'
+import { encodingModes } from './stateEncoding.js'
 import { editableLabel } from './conditionText.js'
 import { defaultVerticalGap, neutralColor, priorityModes } from './model.js'
 import { followingLabel } from './conditionSources.js'
@@ -81,6 +84,13 @@ function order(items, other) {
 function settings({ doc, ref }) {
   return {
     'Project name': doc.name,
+    'Encoding mode': encodingModes[doc.encoding?.mode ?? 'binary'],
+    'Custom bit width': doc.encoding?.width,
+    'Ignored diagnostics':
+      doc.lintIgnores
+        ?.map(({ rule, fingerprint }) => rule + ' · ' + fingerprint)
+        .sort()
+        .join('\n') || undefined,
     'Initial state': ref(doc.initial),
     'Vertical gap': px(doc.verticalGap ?? defaultVerticalGap),
     'Layout order': doc.useStateOrder ? 'State list' : 'Transition paths',
@@ -147,6 +157,7 @@ function formatting(doc) {
 function stateFields(s, ctx, other, extra) {
   const fields = {
     'State ID': s.code,
+    'Custom code': ctx.doc.encoding?.customByStateId?.[s.id],
     'State ID formatting': formatting(s.rich?.code),
     'State name': s.name,
     'State name formatting': formatting(s.rich?.name),
@@ -181,7 +192,7 @@ function stateFields(s, ctx, other, extra) {
   // emitting a second change record for every row of the output matrix.
   if (!other.states.has(s.id)) {
     for (const signal of ctx.signals.values()) {
-      const value = s.values[signal.id] ?? signal.defaultValue
+      const value = effectiveOutput(s, signal)
       if (value !== signal.defaultValue) fields['Output · ' + signal.name] = value
       if (s.rich?.['value:' + signal.id])
         fields['Output formatting · ' + signal.name] = formatting(s.rich['value:' + signal.id])
@@ -205,7 +216,7 @@ function signalFields(signal, ctx, other, extra) {
   if (!other.signals.has(signal.id)) {
     for (const s of ctx.states.values()) {
       if (!other.states.has(s.id)) continue
-      const value = s.values[signal.id] ?? signal.defaultValue
+      const value = effectiveOutput(s, signal)
       if (value !== signal.defaultValue) fields['Output · ' + stateName(s)] = value
       if (s.rich?.['value:' + signal.id])
         fields['Output formatting · ' + stateName(s)] = formatting(s.rich['value:' + signal.id])
@@ -291,14 +302,22 @@ function compareFields(a, b) {
   return fields
 }
 
-export function diffProjects(before, after) {
+export function compareVersions(before, after) {
   const a = context(before)
   const b = context(after)
   const changes = []
   const project = compareFields(settings(a), settings(b))
   if (project.length)
-    changes.push({ section: 'Project', title: 'Project settings', kind: 'changed', fields: project })
+    changes.push(
+      difference('project', 'settings', {
+        section: 'Project',
+        title: 'Project settings',
+        kind: 'changed',
+        fields: project,
+      }),
+    )
 
+  const types = { states: 'state', transitions: 'edge', texts: 'text', groups: 'group', signals: 'signal' }
   function visit(type, section, title, describe) {
     for (const id of new Set([...b[type].keys(), ...a[type].keys()])) {
       const old = a[type].get(id)
@@ -309,12 +328,23 @@ export function diffProjects(before, after) {
       const extra = (value, fallback) => (kind !== 'changed' && value === fallback ? undefined : value)
       const fields = compareFields(old && describe(old, a, b, extra), next && describe(next, b, a, extra))
       if (!fields.length) continue
-      changes.push({
-        section: typeof section === 'string' ? section : section(item),
-        title: title(item, ctx),
-        kind,
-        fields,
-      })
+      changes.push(
+        difference(types[type], id, {
+          section: typeof section === 'string' ? section : section(item),
+          title: title(item, ctx),
+          kind,
+          fields,
+          ...(type === 'signals' ? { signalIds: [id] } : {}),
+          ...(type === 'transitions'
+            ? {
+                beforeSourceId: old?.from,
+                afterSourceId: next?.from,
+                beforeTargetId: old?.to,
+                afterTargetId: next?.to,
+              }
+            : {}),
+        }),
+      )
     }
   }
 
@@ -336,17 +366,27 @@ export function diffProjects(before, after) {
     const old = a.states.get(state.id)
     if (!old) continue
     const fields = []
+    const signalIds = []
     for (const signal of shared) {
-      const x = old.values[signal.id] ?? a.signals.get(signal.id).defaultValue
-      const y = state.values[signal.id] ?? signal.defaultValue
+      const x = effectiveOutput(old, a.signals.get(signal.id))
+      const y = effectiveOutput(state, signal)
       if (x !== y) fields.push({ label: signal.name, before: x, after: y })
       const key = 'value:' + signal.id
       const before = formatting(old.rich?.[key]) ?? null
       const after = formatting(state.rich?.[key]) ?? null
+      if (before !== after || x !== y) signalIds.push(signal.id)
       if (before !== after) fields.push({ label: signal.name + ' formatting', before, after })
     }
     if (fields.length)
-      changes.push({ section: 'Output value', title: stateName(state), kind: 'changed', fields })
+      changes.push(
+        difference('output', state.id, {
+          section: 'Output value',
+          title: stateName(state),
+          kind: 'changed',
+          fields,
+          signalIds,
+        }),
+      )
   }
 
   visit(
@@ -368,5 +408,26 @@ export function diffProjects(before, after) {
       Fill: extra(g.fill === 'none' ? 'None' : g.fill ? color(g.fill) : 'Default', 'Default'),
     }),
   )
-  return changes
+  // Preserve the complete document comparison, including disabled guards,
+  // and enrich it with computed changes that have no persisted field.
+  const behavior = behaviorChanges(a, b)
+  const rows = new Map(changes.map((row) => [row.key, row]))
+  for (const semantic of behavior) {
+    const row = rows.get(semantic.key)
+    if (!row) {
+      changes.push(semantic)
+      continue
+    }
+    const { fields, title, section, signalIds, ...metadata } = semantic
+    Object.assign(row, metadata)
+    for (const item of fields) {
+      if (['sources', 'priority', 'reset', 'active'].includes(item.key) && semantic.type !== 'output')
+        row.fields.push(item)
+    }
+  }
+  return { all: changes, behavior }
+}
+
+export function diffProjects(before, after) {
+  return compareVersions(before, after).all
 }

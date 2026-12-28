@@ -45,3 +45,42 @@ npm run build:edge
 node --test scripts/*.test.mjs
 npm run test:rtl
 ```
+
+## FSM 检查、编码与行为对比
+
+- 画布右上角的 **FSM Lint** 默认收起。点击摘要显示可调高度的检查区。点行或按 Enter 定位，用行首的箭头展开证据。点关联对象可在多个来源、分支或冲突状态之间跳转。在检查区内按 Esc 可关闭。关闭后不保留图上标记。Ignore 和 Restore 是可撤销的工程编辑。
+- 右侧 **States → State Encoding** 预览当前值和待应用值。Binary 取显示编号的十进制数值，One-hot 取对应位。S15 分别对应 15 和 32768。Custom 的位宽为 1–1024，输入支持十进制、`0x`、`0b` 和无符号 Verilog 的 b、d、h 字面量。1024 位限制用于约束移位、表格渲染及代码长度。编号缺口保留，初态独立指定。
+- 旧工程缺少 `encoding` 时按 Binary 读取。旧生成器按列表位置赋值。两种映射有差异时，生成预览和设置里都会列出变化。需要保留旧值时点 **Use old codes → Apply**，将旧列表映射固化为 Custom。编辑前建议核对实际硬件使用的编码。新增状态需补齐 Custom 值，删除只移除对应项。冲突或缺值会阻止 RTL 生成，即使对应提示已经忽略。
+- **Version history → Diagrams** 双图模式提供 All changes 和 Behavior only。前者保留完整文档差异，后者使用稳定 ID 对齐，逐目标比较来源集合，按来源比较共同生效分支的相对顺序，逐状态比较有效编码和输出。两个范围共享视口。表达式改写保留原文供复核，无法据此证明逻辑等价。
+
+### 分析边界
+
+`fsmSemantics.js`、`priorities.js` 和 `conditionText.js` 提供有效条件、原始字段、复位合并和实际 G/P 顺序。`stateEncoding.js` 为检查器、对比和代码生成提供同一组精确码值。Lint 在本地内嵌 Worker 中运行，输入只含分析所需字段。提交后短暂防抖，切换工程和版本时丢弃旧任务。分析失败可在面板内重试。
+
+| 规则 | 范围 |
+| --- | --- |
+| ST01–09 | 初态、重复 ID 或名称、悬空引用、可达性、孤立状态、无出口、重复转移、潜在封闭环 |
+| GL01–05 | 空来源、无目标、可能自保持、无条件覆盖、同一工程编辑前后的 following 来源增减 |
+| PR01–04 | 非末位无条件、完全遮蔽、部分重叠及矛盾。检查布尔合取、同变量常量及位宽已知的无符号区间 |
+| RT01–07 | 基础表达式错误、疑似赋值和说明文本、RTL 符号、已知位宽、未确认 One Clock、未定义输出 |
+| EN01–03 | 编号和位宽上限、实际码值冲突、无效或未填写的 Custom 值 |
+| AL01 | 分析受限。宏、函数、X/Z、类型不明确的比较、复杂表达式或超出预算的条件保留可能路径 |
+
+检查器不执行输入表达式。单个条件的证明预算包含 128 个词法单元及最多 64 个区间片段，另设全图工作量上限。没有完整输入字典，未声明的外部输入不能据此判错。检查不能替代完整的 SystemVerilog 编译、仿真或形式验证。
+
+### 兼容与发布顺序
+
+工程可选字段为 `encoding` 和 `lintIgnores`。编码的 `mode` 仅允许 `binary`、`one-hot`、`custom`。自定义 `width` 与 `customByStateId` 同时保存，映射的键是状态内部 ID，值是规范十进制字符串。自动模式可保留已提交的 Custom 映射。忽略记录最多 2048 项，每项保存规则编号和包含稳定 ID 与语义依赖的 128 位摘要。历史记录失配后不再静默忽略新问题，后台检查不会写回工程。界面筛选、视口、诊断结果和比较范围均不保存到工程中。
+
+本地导入、云端历史各版本和只读分享共用 `files.js` 的字段校验，保留历史包版本和原容量限制。旧 Worker 会拒绝带新字段的快照，旧前端重新保存也可能丢失配置。正式升级时先备份历史，先更新含校验器的 Worker，随后更新静态包并刷新其他设备上的旧页面。不能只发布前端。无需新建云资源或修改存储绑定。
+
+在本地构建并启动后，可分组运行以下回归。分享和私有库使用本地模拟环境，顺序执行以免多次重建同一目录。
+
+```sh
+node --test scripts/*.test.mjs
+npm run test:rtl
+npx playwright test tests/fsm-lint.spec.js tests/state-encoding.spec.js tests/fsm-code.spec.js tests/one-clock.spec.js
+npx playwright test tests/version-*.spec.js tests/versions.spec.js
+npm run test:share
+npm run test:private
+```

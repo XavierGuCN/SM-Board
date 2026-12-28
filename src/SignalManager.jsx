@@ -87,7 +87,7 @@ function ValueInput({ label, value, fallback, onChange, fieldId }) {
 
 const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, fallback, change }) {
   return (
-    <td>
+    <td data-state-id={stateId} data-signal-id={signalId} tabIndex={-1}>
       <ValueInput
         label={name}
         value={value}
@@ -412,10 +412,10 @@ function changedRows(rows, original) {
   )
 }
 
-export default function SignalManager({ doc, initial, onClose, onSave, readOnly = false }) {
+export default function SignalManager({ doc, initial, cell, onClose, onSave, readOnly = false }) {
   const dialog = useRef(null)
   const [draft, setDraft] = useState(doc)
-  const { columns, orient, hidden, filter } = useSignalView(doc.projectId, readOnly)
+  const { columns, orient, hidden, filter } = useSignalView(doc.projectId, readOnly, cell?.signalId)
   const signals = hidden.size ? draft.signals.filter((s) => !hidden.has(s.id)) : draft.signals
   const filtered = signals.length < draft.signals.length
   const clearFilter = () => filter(new Set())
@@ -467,7 +467,16 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
   useLayoutEffect(() => {
     const el = dialog.current
     el.showModal()
-    el.querySelector('.sm-field input')?.focus()
+    if (cell) {
+      const target = Array.from(el.querySelectorAll('td[data-state-id]')).find(
+        (td) => td.dataset.stateId === cell.id && td.dataset.signalId === cell.signalId,
+      )
+      if (target) {
+        target.classList.add('sm-lint-cell')
+        target.scrollIntoView({ block: 'center', inline: 'center' })
+        target.focus({ preventScroll: true })
+      }
+    } else el.querySelector('.sm-field input')?.focus()
     return () => el.close()
   }, [])
 
@@ -605,9 +614,7 @@ export default function SignalManager({ doc, initial, onClose, onSave, readOnly 
           </>
         )}
       </div>
-      {confirming && (
-        <DiscardChanges editing={editing} cancel={() => setConfirming(false)} discard={discard} />
-      )}
+      {confirming && <DiscardChanges editing={editing} cancel={() => setConfirming(false)} discard={discard} />}
     </dialog>
   )
 }
