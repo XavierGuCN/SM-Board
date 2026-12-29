@@ -2,7 +2,8 @@ import { initialOutput } from './outputBehavior.js'
 import { defaultName, followsNumber, nextStateCode } from './numbering.js'
 
 export const defaultShape = 'rect'
-export const defaultVerticalGap = 70
+export const defaultVerticalGap = 80
+export const legacyVerticalGap = 70
 export const maxVerticalGap = 9999
 export const neutralColor = '#888888'
 export const priorityModes = { auto: 'Auto', always: 'Always', off: 'Off' }

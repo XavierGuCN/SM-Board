@@ -32,14 +32,14 @@ async function frames(page) {
   )
 }
 
-test('多列状态按状态框边缘预留 70 px，展开信号保持同一间距', async ({ page }) => {
+test('多列状态按状态框边缘预留 80 px，展开信号保持同一间距', async ({ page }) => {
   await seedCanvas(page)
   await page.goto('/')
-  await expect(field(page)).toHaveValue('70')
+  await expect(field(page)).toHaveValue('80')
   const checkSpacing = async () => {
     const { n0, n1, n2, n7, n6, n3 } = await frames(page)
     expect([n1.top - n0.bottom, n2.top - n1.bottom, n6.top - n7.bottom, n3.top - n6.bottom]).toEqual([
-      70, 70, 70, 70,
+      80, 80, 80, 80,
     ])
   }
   await checkSpacing()
@@ -85,7 +85,7 @@ test('旧项目保留手排间距，一键调整按块移动多列与锚定文�
   expect(await frames(page)).toEqual(after)
 })
 
-test('向下快速添加默认间距为 70 px，自定义数值刷新后用于向上快速添加和纵向布局', async ({ page }) => {
+test('旧项目向下快速添加保留 70 px，自定义数值刷新后用于向上快速添加和纵向布局', async ({ page }) => {
   await openProject(page, [{ ...state('A', 0, 0), shape: 'rounded', note: '等待启动' }])
   const add = async (side, count) => {
     await page.locator('svg.drawing [data-state=A] .node-base').hover()

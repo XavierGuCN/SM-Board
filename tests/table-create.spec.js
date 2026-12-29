@@ -46,7 +46,8 @@ async function add(form, condition, note) {
 test('Create states from scratch, then add a transition to the next state while editing its name', async ({
   page,
 }) => {
-  const table = await open(page)
+  // A prior release used a 70 px placeholder when no canvas existed.
+  const table = await open(page, { ...blank(), verticalGap: 70, _firstCanvas: null })
   const states = table.locator('.td-state')
   const name = table.getByRole('textbox', { name: 'State name' })
   await button(table, 'Add state').click()
@@ -58,6 +59,9 @@ test('Create states from scratch, then add a transition to the next state while 
   await button(states.first(), outgoingAction).click()
   const form = dialog(page, outgoingAction)
   const [from, to] = (await saved(page)).states
+  expect([from.code, to.code]).toEqual(['S0', 'S1'])
+  expect((await saved(page)).verticalGap).toBe(80)
+  expect(to.y - from.y - (from.frame.h + to.frame.h) / 2).toBe(80)
   await expect(target(form)).toHaveValue(to.id)
   await expect(target(form).locator('option:checked')).toContainText('RUN')
   await add(form, 'valid\n&& ready', 'Start\non clock')
@@ -95,6 +99,7 @@ test('A new outgoing target and its edge undo together, without losing the filte
   await expect(table.locator('.td-state')).toHaveCount(4)
   await button(table, 'Close').click()
   const doc = await saved(page)
+  expect(doc.states.map((s) => s.code)).toEqual(['S1', 'S2', 'S3', 'S4'])
   expect(doc.transitions).toMatchObject([{ from: 'b', to: doc.states[3].id, label: 'start' }])
   await button(page, 'Undo').click()
   await expect(page.locator('.node')).toHaveCount(3)
@@ -170,6 +175,7 @@ test('Creating a global condition on a blank board can be canceled or undone wit
   const doc = await saved(page)
   expect(doc.transitions).toMatchObject([{ from: doc.texts[0].id, to: doc.initial }])
   expect(doc.initial).toBe(doc.states[0].id)
+  expect(doc.states[0]).toMatchObject({ code: 'S0', name: 'STATE_0' })
   await button(page, 'Undo').click()
   await expect(page.locator('.empty-board')).toBeVisible()
   expect(await saved(page)).toMatchObject({ states: [], texts: [], transitions: [] })

@@ -56,12 +56,12 @@ function diagram(page) {
 function checkColumn({ a, b, c, label }, multiline) {
   expect([a.x, c.x]).toEqual([b.x, b.x])
   expect(b.height).toBeGreaterThan(a.height)
-  expect(b.top - a.bottom).toBe(70)
+  expect(b.top - a.bottom).toBe(80)
   if (multiline) {
     expect(label.height).toBeGreaterThan(30)
     expect(label.top - b.bottom).toBe(20)
     expect(c.top - label.bottom).toBe(20)
-  } else expect(c.top - b.bottom).toBe(70)
+  } else expect(c.top - b.bottom).toBe(80)
 }
 
 async function autoLayout(panel, role) {

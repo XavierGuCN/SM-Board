@@ -1,7 +1,7 @@
 import { describedOutput, initialOutput, isComplex } from './outputBehavior.js'
 import { validateEncoding } from './stateEncoding.js'
 import { validateIgnores } from './lintSettings.js'
-import { defaultVerticalGap, maxVerticalGap, neutralColor, priorityModes, stateCodeError } from './model.js'
+import { legacyVerticalGap, maxVerticalGap, neutralColor, priorityModes, stateCodeError } from './model.js'
 import { priorityMode } from './priorities.js'
 import { readShape } from './shapes.js'
 import { readRich } from './richData.js'
@@ -456,7 +456,7 @@ export function parseProject(rawString) {
         (typeof input.priorityMode === 'string' && Object.hasOwn(priorityModes, input.priorityMode))),
     'Invalid transition priority display setting.',
   )
-  const { verticalGap = defaultVerticalGap } = input
+  const { verticalGap = legacyVerticalGap } = input
   check(
     Number.isInteger(verticalGap) && verticalGap >= 0 && verticalGap <= maxVerticalGap,
     'Invalid vertical spacing.',

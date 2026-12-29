@@ -104,6 +104,7 @@ function avoidObstacles(node, fixed, axis, cross) {
 // gap, letting the same renderer that measures edited conditions reserve
 // temporary space for long labels, group frames and shared stems.
 function layoutColumn(doc, selected, referenceId) {
+  const gap = doc.verticalGap ?? defaultVerticalGap
   const nodes = placedNodes({ ...doc, showLabels: false })
   const moving = nodes
     .filter((n) => n.kind !== 'text' && selected.has(n.id))
@@ -127,11 +128,11 @@ function layoutColumn(doc, selected, referenceId) {
     for (let i = pivot + sign; moving[i]; i += sign) {
       const n = moving[i]
       n.x = reference.x
-      n.y = edge + sign * (defaultVerticalGap + n.h / 2)
+      n.y = edge + sign * (gap + n.h / 2)
       for (const other of fixed) {
         if (Math.abs(other.x - n.x) >= (n.w + other.w) / 2) continue
         const extent = (n.h + other.h) / 2
-        if (Math.abs(other.y - n.y) < extent) n.y = other.y + sign * (extent + defaultVerticalGap)
+        if (Math.abs(other.y - n.y) < extent) n.y = other.y + sign * (extent + gap)
       }
       edge = n.y + (sign * n.h) / 2
     }

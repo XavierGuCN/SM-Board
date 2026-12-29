@@ -6,6 +6,7 @@ test.use({ viewport: { width: 1440, height: 900 } })
 async function open(page, label, configure) {
   const doc = {
     ...blank(),
+    verticalGap: 70,
     initial: 's1',
     states: [
       [0, 0],

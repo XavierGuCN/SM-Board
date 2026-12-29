@@ -19,16 +19,16 @@ test('Generated names always follow the state number and user names survive reor
   const [a, b, c] = read(doc).states
   const ordered = numberByPosition([c, a, b])
   expect(pairs(ordered)).toEqual([
+    ['S0', 'STATE_0'],
     ['S1', 'STATE_1'],
-    ['S2', 'STATE_2'],
-    ['S3', 'WAIT'],
+    ['S2', 'WAIT'],
   ])
   const inserted = maintainSequence(ordered, [ordered[0], makeState(doc, {}), ...ordered.slice(1)])
   expect(pairs(inserted)).toEqual([
+    ['S0', 'STATE_0'],
     ['S1', 'STATE_1'],
     ['S2', 'STATE_2'],
-    ['S3', 'STATE_3'],
-    ['S4', 'WAIT'],
+    ['S3', 'WAIT'],
   ])
   const edited = editStateNumber(doc, doc.states[0], '007')
   expect(read(edited).states[0]).toMatchObject({ code: 'S007', name: 'STATE_007', manualCode: true })
@@ -58,10 +58,9 @@ test('Sidebar, quick add, canvas and transition table share one state number seq
   await page.goto('/')
   await page.locator('.empty-board').getByRole('button', { name: 'Add state' }).click()
   const sidebar = page.locator('#state-code')
-  await expect(sidebar).toHaveValue('1')
+  await expect(sidebar).toHaveValue('0')
   await sidebar.fill('abc')
-  await expect(sidebar).toHaveValue('1')
-  await sidebar.fill('0')
+  await expect(sidebar).toHaveValue('0')
   await sidebar.press('Enter')
   const nodes = page.locator('svg.drawing [data-state]')
   await expect(nodes.locator('.state-code')).toHaveText(['S0'])

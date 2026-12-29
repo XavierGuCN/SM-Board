@@ -38,6 +38,22 @@ test('Old files, a renamed canvas and no canvas are distinct across import and c
   }
 })
 
+test('New canvases use 80 px while imports and deleted-canvas archives retain their spacing', async () => {
+  assert.equal(blank().verticalGap, 80)
+  for (const verticalGap of [undefined, 0, 70, 80, 116]) {
+    const file = await load({ ...blank(), verticalGap })
+    assert.equal(file.next.verticalGap, verticalGap ?? 70)
+  }
+  for (const verticalGap of [70, 80]) {
+    const data = { ...project(), project: { ...blank(), verticalGap }, firstCanvas: null }
+    const archive = cloud(data)
+    assert.equal((await load(archive)).firstCanvas, null)
+  }
+  const invalid = { ...project(), project: { ...blank(), verticalGap: 123 }, firstCanvas: null }
+  assert.throws(() => cloud(invalid))
+  await assert.rejects(load(invalid))
+})
+
 test('Removing the first canvas keeps the selected version, old counters and independent IDs', async () => {
   const versions = [
     { name: 'V01', time: 1, starred: false, doc: blank('Older') },

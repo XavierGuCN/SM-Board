@@ -58,7 +58,7 @@ import {
   sameProject,
   saveProjectFile,
 } from './projectFiles'
-import { blank, makeState, uid } from './model'
+import { blank, defaultVerticalGap, makeState, uid } from './model'
 import { isUntouchedAutosave } from './legacyCanvas'
 import { maintainSequence } from './numbering'
 import { parseProject, exportCSV } from './files'
@@ -348,8 +348,9 @@ function Shortcuts({ close }) {
         <h3>Layout and spacing</h3>
         <p>
           Select two or more states and choose Auto layout above Align in the sidebar or right-click menu. This
-          centers the selected states in one column with a 70 px gap that grows for multiline conditions. The
-          first Ctrl-clicked state stays in place. For a group or box selection, the top state stays in place.
+          centers the selected states in one column using the current vertical gap. Multiline conditions
+          can increase that gap. The first Ctrl-clicked state stays in place. For a group or box selection,
+          the top state stays in place.
         </p>
         <p>
           Drag a state or global condition alongside one box and above or below another. Both guides stay
@@ -359,8 +360,8 @@ function Shortcuts({ close }) {
         <p>
           Horizontal gaps divide the canvas into blocks. When you show or hide signals, the lowest edge of each
           block moves all columns below it together. Hiding the block guides leaves the layout intact. Set
-          Vertical gap in the sidebar and press Enter to apply it to all blocks. The default is 70 px. Vertical
-          layout and the up and down arrows use this setting.
+          Vertical gap in the sidebar and press Enter to apply it to all blocks. New canvases start at S0
+          with a {defaultVerticalGap} px gap. Vertical layout and the up and down arrows use this setting.
         </p>
         <p>
           Drag states in the sidebar or the output table to change their order. Automatic S numbers follow the
@@ -635,12 +636,14 @@ function App({ initial }) {
       notify('Use a one-line canvas name of up to 128 characters.')
       return
     }
+    // An empty project may still carry the old archive placeholder's gap.
+    const canvas = { ...doc, verticalGap: defaultVerticalGap }
     if (withState) {
-      const state = makeState(doc, { x: 0, y: 0 })
-      commit({ ...doc, states: [state], initial: state.id }, undefined, 0, session, false, first)
+      const state = makeState(canvas, { x: 0, y: 0 })
+      commit({ ...canvas, states: [state], initial: state.id }, undefined, 0, session, false, first)
       choose({ kind: 'state', id: state.id }, true)
     } else {
-      setCurrent({ doc, activeId: 0, session, firstCanvas: first })
+      setCurrent({ doc: canvas, activeId: 0, session, firstCanvas: first })
     }
   }
   function activate(id, next, first = firstCanvas) {
@@ -683,10 +686,12 @@ function App({ initial }) {
     }
     last.current = { group, time: now }
     redoRef.current = []
-    const prepared = prepareFrames(next)
-    // A table can also create the first state or signal, without visiting the canvas first.
-    if (first === null && !version && (next.states.length || next.texts.length || next.signals.length))
+    // A table can also create the first canvas from an empty archive.
+    if (first === null && !version && (next.states.length || next.texts.length || next.signals.length)) {
       first = tabs.newFirstCanvas()
+      next = { ...next, verticalGap: defaultVerticalGap }
+    }
+    const prepared = prepareFrames(next)
     setCurrent({ doc: prepared, activeId: version, session: nextSession, firstCanvas: first })
     return prepared
   }

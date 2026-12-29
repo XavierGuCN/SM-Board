@@ -4,6 +4,7 @@ export const followsNumber = (s) =>
   s.autoName !== false && /^S?\d+$/.test(s.code) && s.name === 'STATE_' + s.code.replace(/^S/, '')
 
 export function nextStateCode(states) {
+  if (!states.length) return 'S0'
   // Continue the sequence, including files with old numeric IDs, without
   // losing precision on long custom numbers.
   let next = 1n

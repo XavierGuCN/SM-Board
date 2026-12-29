@@ -20,6 +20,7 @@ async function drag(page, start, end) {
 async function openMerge(page, ids = [1, 2, 3, 4]) {
   const doc = {
     ...blank(),
+    verticalGap: 70,
     priorityMode: 'always',
     initial: 's1',
     states: ids.map((id) => ({

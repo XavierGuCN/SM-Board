@@ -1,5 +1,5 @@
 import { download, parseProject, readFsmSettings } from './files.js'
-import { blank, uid } from './model.js'
+import { blank, legacyVerticalGap, uid } from './model.js'
 import { sameProject } from './projectFiles.js'
 import { readShape } from './shapes.js'
 import { findWorkspace } from './workspaceStorage.js'
@@ -34,12 +34,15 @@ function checkActiveCanvas(project, count, active, firstCanvas) {
   if (!Number.isSafeInteger(active) || active < 0 || active > count) throw Error('Invalid active canvas.')
   if (firstCanvas !== null) return
   // A project without its first canvas still needs a name for the library.
-  // Permit only the blank placeholder and its normalized JSON equivalent.
+  // Both generations of the blank placeholder are valid. Keep rejecting
+  // arbitrary settings and hidden content in a removed canvas.
+  const placeholder = blank(project.name)
+  if (project.verticalGap === legacyVerticalGap) placeholder.verticalGap = legacyVerticalGap
   if (
     (count && !active) ||
     !sameProject(
       { useStateOrder: false, showBlocks: true, ...project },
-      { useStateOrder: false, showBlocks: true, ...blank(project.name), projectId: project.projectId },
+      { useStateOrder: false, showBlocks: true, ...placeholder, projectId: project.projectId },
     )
   )
     throw Error('The removed first canvas cannot be active or contain project data.')
@@ -106,6 +109,7 @@ function read(store, key, receive, optional = false) {
 // IndexedDB returns independent copies. Upgrade their display settings in
 // memory just as parseProject does for imported projects and local drafts.
 function upgradeDisplay(doc) {
+  if (doc && doc.verticalGap === undefined) doc.verticalGap = legacyVerticalGap
   if (doc?.encoding !== undefined || doc?.lintIgnores !== undefined)
     readFsmSettings(doc, new Set(doc.states.map((state) => state.id)))
   for (const state of doc?.states ?? []) {
@@ -459,9 +463,11 @@ export async function captureTimeline(doc, activeId = 0, backupProjectId, firstC
     throw Error('The working draft is missing. Open the project and check its history.')
   // For an explicitly requested versions-only archive, the latest saved
   // version is the starting canvas on import. Never claim it is a live draft.
+  // Keep the v1 placeholder stable for older cloud validators and readers.
+  // Real canvases, including all versions, retain their own spacing.
   const project =
     firstCanvas === null
-      ? { ...blank(doc.name), projectId }
+      ? { ...blank(doc.name), verticalGap: legacyVerticalGap, projectId }
       : activeId
         ? data.draft
         : (doc ?? data.docs.at(-1))

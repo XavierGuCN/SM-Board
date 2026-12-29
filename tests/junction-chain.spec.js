@@ -10,6 +10,7 @@ const card = (page, id) => page.locator(`[data-state=${id}] .node-base`)
 async function openChain(page, count = 4) {
   const doc = {
     ...blank(),
+    verticalGap: 70,
     initial: 's1',
     states: Array.from({ length: count }, (_, i) => ({
       id: 's' + (i + 1),
