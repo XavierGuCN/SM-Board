@@ -149,7 +149,7 @@ export function checkCondition(text) {
     report(
       suspectedDescription.start,
       suspectedDescription.value,
-      'This looks like diagram text. Enter an RTL condition in the inspector.',
+      'Looks like diagram text. Enter an RTL condition in the inspector.',
       'warning',
       'RT03',
     )

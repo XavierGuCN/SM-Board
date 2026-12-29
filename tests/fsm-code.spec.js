@@ -281,6 +281,7 @@ test('FSM code centers the exact issue on long lines after changing style on mob
 })
 
 test('draft diagnostics locate diagram descriptions and RTL overrides survive a reload', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   const doc = structuredClone(fixture)
   doc.transitions[0].label = 'after data fetch'
   doc.texts[0].text = 'When abort requested'
@@ -298,9 +299,17 @@ test('draft diagnostics locate diagram descriptions and RTL overrides survive a 
   await issues.last().click()
   await expect(preview.locator('.fsm-line.active')).toHaveAttribute('data-object', 'e0')
   await expect(preview.locator('.edge.active')).toHaveAttribute('data-edge', 'e0')
+  await expect(preview.locator('.fsm-line.active [data-current-issue]')).toHaveText('data')
+  const reminder = '// SM-Board-Todo: Looks like diagram text. Enter an RTL condition in the inspector.'
+  const comments = preview.locator('.sv-comment').filter({ hasText: 'SM-Board-Todo' })
+  await expect(comments).toHaveText([reminder, reminder])
+  const draft = await preview.locator('pre').textContent()
+  expect(draft).toContain('if (after data fetch) begin ' + reminder)
+  await button(preview, 'Copy code').click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(draft)
   const download = page.waitForEvent('download')
   await button(preview, 'Download draft .sv').click()
-  expect(await readFile(await (await download).path(), 'utf8')).toContain('if (after data fetch)')
+  expect(await readFile(await (await download).path(), 'utf8')).toBe(draft)
   await button(preview, 'Close').click()
   await page.locator('[data-edge=e0] .edge-condition').click()
   await page.getByRole('textbox', { name: 'RTL condition' }).fill('valid &&\n !busy')
@@ -316,4 +325,5 @@ test('draft diagnostics locate diagram descriptions and RTL overrides survive a 
   expect(code).toContain('if (valid && !busy)')
   expect(code).toContain('else if (abort_req)')
   expect(code).not.toContain('after data fetch')
+  expect(code).not.toContain('SM-Board-Todo')
 })

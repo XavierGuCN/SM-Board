@@ -145,14 +145,20 @@ export function placeLabels(edges, nodes, ports, groups) {
   const moved = runs.filter((s) => s.sliding)
   const labels = edges.filter((e) => e.labelWidth).sort((a, b) => a.labelHeight - b.labelHeight)
   for (const e of labels) {
-    const from = frames.get(e.from)
     const to = frames.get(e.to)
+    // Groups store only state IDs. A global box can sit inside its target's
+    // frame, even in free mode. Use its actual output port, not its anchor,
+    // so a box outside the frame still uses the gap between the two.
+    const start = e.start ?? e.points[0]
+    const internalGlobal =
+      e.global && to && start.x >= to.left && start.x <= to.right && start.y >= to.top && start.y <= to.bottom
+    const from = internalGlobal ? to : frames.get(e.from)
     if (from !== to) e.mid = gapMidpoint(e, from ?? byNode.get(e.from), to ?? byNode.get(e.to))
     else {
       // Opposite legs of a return path need not be equally long. Center the
       // condition between the facing edges of the states, not halfway along
       // the wire. Fork and merge labels keep their own private segment.
-      if (!e.global && !e.junctionKey && !e.mergeKey)
+      if ((!e.global || internalGlobal) && !e.junctionKey && !e.mergeKey)
         e.mid = gapMidpoint(e, byNode.get(e.from), byNode.get(e.to))
       if (runs.length) clearCrossing(e, sliding(e) ? runs : moved)
     }
@@ -168,7 +174,7 @@ export function placeLabels(edges, nodes, ports, groups) {
         .get(e.id)
         ?.flat()
         .filter((line) => line.id !== e.id) ?? []
-    // A condition belongs inside a frame only if both states belong to it.
+    // Allow labels inside the frame shared by both endpoints, below its title.
     // During manual label placement retain the wire anchor for the leader.
     for (const g of groups) {
       if (from === g && to === g) nearby.push({ x: g.x, y: g.top + 17, w: g.w, h: 34 })

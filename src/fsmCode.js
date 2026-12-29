@@ -48,10 +48,14 @@ function condition(row, scope, label) {
   const wrap = terms.length + Number(!!scope) > 1
   const issues = []
   let text = ''
+  let todo = ''
   for (const term of terms) {
     if (text) text += ' && '
     if (wrap) text += '('
     for (const issue of checkCondition(term)) {
+      // A global box and its guard can both contain prose. Keep each
+      // diagnostic location, but add only one reminder to the branch.
+      if (issue.rule === 'RT03') todo = issue.message
       issues.push({
         ...issue,
         draft: true,
@@ -64,7 +68,7 @@ function condition(row, scope, label) {
     if (wrap) text += ')'
   }
   if (scope) text += text ? ' && (' + scope + ')' : scope
-  return { text: text || "1'b1", issues }
+  return { text: text || "1'b1", issues, todo }
 }
 
 const stateTarget = (id) => ({ kind: 'state', id })
@@ -107,7 +111,8 @@ function emitter(unit, beginEnd, names) {
   function branch(depth, keyword, expr, lhs, dest, target) {
     const indent = unit.repeat(depth)
     const prefix = indent + keyword + (expr ? ' (' : '')
-    const suffix = (expr ? ')' : '') + (beginEnd ? ' begin' : '')
+    let suffix = (expr ? ')' : '') + (beginEnd ? ' begin' : '')
+    if (expr?.todo) suffix += ' // SM-Board-Todo: ' + expr.todo
     const rows = expr?.rows ?? [{ text: expr?.text ?? '' }]
     let line
     for (const [i, row] of rows.entries()) {

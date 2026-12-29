@@ -172,3 +172,70 @@ for (const horizontal of [false, true]) {
     await expect(page.locator('[data-edge=e2] .label-leader, [data-edge=e4] .label-leader')).toHaveCount(0)
   })
 }
+
+test('Global labels follow the port inside a group and keep the exterior gap outside it', async ({
+  page,
+}) => {
+  // Both boxes are pinned to the same state. One lives in the open area
+  // between group members, while the other sits above the group title.
+  const doc = {
+    ...blank(),
+    initial: 's0',
+    priorityMode: 'always',
+    states: [0, 1].map((i) => ({
+      id: 's' + i,
+      name: 'STATE_' + i,
+      code: 'S' + i,
+      x: 0,
+      y: i * 460,
+      values: {},
+      note: '',
+    })),
+    groups: [{ id: 'group', name: 'Group', ids: ['s0', 's1'] }],
+    texts: [
+      {
+        id: 'out',
+        role: 'global',
+        x: 0,
+        y: -210,
+        text: 'reset',
+        anchor: { id: 's0', ax: 0, ay: -1, dx: 0, dy: -160 },
+      },
+      { id: 'in', role: 'global', x: 0, y: 130, text: '', anchor: { id: 's0', ax: 0, ay: 1, dx: 0, dy: 80 } },
+      { id: 'free', role: 'global', x: 0, y: 330, text: 'error' },
+    ],
+    transitions: [
+      { id: 'g1', from: 'out', to: 's0', label: '', fromPort: 'bottom', toPort: 'top' },
+      { id: 'g2', from: 'in', to: 's0', label: '', fromPort: 'top', toPort: 'bottom' },
+      { id: 'g3', from: 'free', to: 's1', label: '', fromPort: 'bottom', toPort: 'top' },
+    ],
+  }
+  await page.addInitScript(
+    (data) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(data)),
+    doc,
+  )
+  await page.goto('/')
+  const check = async () => {
+    const bounds = (selector) => page.locator(selector).first().boundingBox()
+    await expect(page.locator('[data-edge=g2] .edge-priority')).toHaveText('G2')
+    await expect(page.locator('[data-edge=g2] .edge-condition')).toHaveText('One Clock')
+    for (const [id, above, below] of [
+      ['g1', '[data-text=out] .text-base', '[data-group=group] rect'],
+      ['g2', '[data-state=s0] .node-base', '[data-text=in] .text-base'],
+      ['g3', '[data-text=free] .text-base', '[data-state=s1] .node-base'],
+    ]) {
+      const a = await bounds(above)
+      const b = await bounds(below)
+      const label = await bounds('[data-edge=' + id + '] .edge-bg')
+      expect(label.x + label.width / 2).toBeCloseTo(b.x + b.width / 2, 1)
+      expect(label.y + label.height / 2).toBeCloseTo((a.y + a.height + b.y) / 2, 1)
+    }
+    await expect(page.locator('.label-leader')).toHaveCount(0)
+  }
+  await check()
+  await button(page, 'Export')
+  const pending = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: /SVG/ }).click()
+  await page.setContent(await readFile(await (await pending).path(), 'utf8'))
+  await check()
+})

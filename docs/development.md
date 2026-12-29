@@ -61,6 +61,10 @@ npm run test:rtl
 - 对于动态后续来源，Binary 和 One-hot 始终使用 `cur_state >= STATE_NAME`。旧工程若存在乱序的历史编号，建议先按当前列表重新编号，确保范围比较与列表一致。Gray、Custom 和手动勾选的来源逐项列出。未定义码也可能满足全局条件或范围比较，未命中全局分支时仍通过 `case` 的 `default` 返回初始状态。
 - 取消动态选项时保留当前选中的状态 ID。之后新增状态不会自动加入。多个自由模式目标取消动态选项后共用当前来源的并集。
 
+全局条件框的出线端点位于目标状态的分组内时，转移标签在组内避让状态和组标题。出线端点位于分组外时，标签继续使用条件框与分组之间的空隙。锚定和自由模式采用相同的判断。
+
+生成代码时，普通或全局转移条件若触发 `RT03`（疑似说明文字），对应分支行末会保留一条 `// SM-Board-Todo: Looks like diagram text. Enter an RTL condition in the inspector.`。预览、复制和下载内容一致。可在 **RTL condition** 填入有效表达式，保留图中原文并消除对应提醒。
+
 ### 分析边界
 
 `fsmSemantics.js`、`priorities.js` 和 `conditionText.js` 提供有效条件、原始字段、复位合并和实际 G/P 顺序。`stateEncoding.js` 为检查器、对比和代码生成提供同一组精确码值。Lint 在本地内嵌 Worker 中运行，输入只含分析所需字段。提交后短暂防抖，切换工程和版本时丢弃旧任务。分析失败可在面板内重试。

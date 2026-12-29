@@ -42,7 +42,8 @@ function primaryLine(lines, focus) {
 }
 
 // Split syntax tokens at the exact character offsets reported by the checks.
-// Markers and inline messages are CSS decorations, never part of copied text.
+// The RT03 reminder is already a real Verilog comment. Other inline messages
+// are CSS decorations and stay out of the copied source.
 function contents(line, tokens, selectedIssue) {
   const marks = (line.issues || []).filter((i) => i.start !== undefined)
   if (line.reference) marks.push(line.reference)
@@ -106,7 +107,7 @@ const CodeBlock = memo(function CodeBlock({ lines, highlighted, active, currentI
           data-signal={line.target?.signalId}
           data-role={line.role}
           data-severity={issue?.severity}
-          data-message={issue?.message}
+          data-message={issue?.rule === 'RT03' ? undefined : issue?.message}
           title={issue?.message}
           aria-current={selected ? 'location' : undefined}
         >

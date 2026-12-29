@@ -446,6 +446,46 @@ test('an RTL override replaces only its own term, preserving descriptions and al
   assert.match(draft.lines[issue.line - 1].text, /if \(fetch next word\)/)
 })
 
+test('diagram text gets one trailing TODO per branch without shifting diagnostic targets', () => {
+  const doc = project()
+  doc.texts = [{ id: 'g', text: '等待复位', sourceIds: ['s1'] }]
+  doc.transitions = [
+    edge('g', 's0', 'When abort requested'),
+    edge('s0', 's1', 'ok'),
+    edge('s0', 's2', '(ready | retry) &\n  wait_2ms after (req == 0)'),
+    edge('s1', 's0', 'ready = 1'),
+    edge('s1', 's2', 'a ||'),
+    edge('s2', 's0', 'flag && tag == "after data fetch" // 等待复位'),
+  ]
+  const original = structuredClone(doc)
+  for (const beginEnd of [true, false]) {
+    const { code, lines, diagnostics } = generateFsmCode(doc, { beginEnd })
+    const reminder = ' // SM-Board-Todo: Looks like diagram text. Enter an RTL condition in the inspector.'
+    const suffix = (beginEnd ? ' begin' : '') + reminder
+    assert.deepEqual(
+      code
+        .split('\n')
+        .filter((s) => s.includes('SM-Board-Todo'))
+        .map((s) => s.trim()),
+      [
+        'else if ((等待复位) && (When abort requested) && (cur_state == WORK))' + suffix,
+        'else if ((ready | retry) & wait_2ms after (req == 0))' + suffix,
+      ],
+    )
+    const issues = diagnostics.filter((d) => d.rule === 'RT03')
+    assert.deepEqual(
+      issues.map((d) => d.target.id),
+      ['g-s0', 'g-s0', 's0-s2'],
+    )
+    assert.deepEqual(
+      issues.map((d) => lines[d.line - 1].text.slice(d.start, d.end)),
+      ['等待复位', 'abort', 'after'],
+    )
+    assert.equal(lines.map((line) => line.text).join('\n') + '\n', code)
+    assert.deepEqual(doc, original)
+  }
+})
+
 test('Invalid snapshots never silently replace the reset state or emit broken destinations', () => {
   const doc = project()
   const missing = generateFsmCode({ ...doc, initial: 'missing' })
