@@ -176,6 +176,32 @@ test('Auto layout preserves explicitly anchored junctions', async ({ page }) => 
   expect(await layout(page)).toEqual(before)
 })
 
+test('A peer frame follows the incoming dot before release and returns on cancel', async ({ page }) => {
+  await open(page, { offset: 70 })
+  const original = await returnRoute(page)
+  const dot = page.locator('svg.drawing .junction-dot')
+  const box = await dot.boundingBox()
+  const zoom = await dot.evaluate((el) => el.getScreenCTM().d)
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  async function drag() {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + 28 * zoom, { steps: 6 })
+    const route = await returnRoute(page)
+    checkReturn(route)
+    expect(Math.abs(route.y - original.top)).toBeLessThanOrEqual(1)
+    return route
+  }
+  await drag()
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  expect(await returnRoute(page)).toEqual(original)
+  const preview = await drag()
+  await page.mouse.up()
+  expect(await returnRoute(page)).toEqual(preview)
+})
+
 test('A previously displaced return row recovers without moving the reference', async ({ page }) => {
   await open(page, { broken: true, offset: 60 })
   const before = await layout(page)

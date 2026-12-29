@@ -681,7 +681,7 @@ const Canvas = forwardRef(function Canvas(
   function updateJunction(g, p, e) {
     g.lastPoint = p
     const layout = junctionDrag(g, p, viewRef.current.z, e)
-    const reflow = g.root.frameEdge !== undefined && !g.linkOnly && !layout.dest
+    const reflow = g.touchesFrame && !g.linkOnly && !layout.dest
     if ((!g.source || reflow) && !layout.pinning) {
       // A drop over a state still previews a new connection. Elsewhere
       // preview the full grouped layout, including the shifted rows.
@@ -784,6 +784,12 @@ const Canvas = forwardRef(function Canvas(
         const source = linkOnly || hit.classList.contains('junction') ? portOf(junction) : null
         const root = junction.rootKey ? graph.junctions.find((j) => j.key === junction.rootKey) : junction
         const ports = junctionPorts(root, graph.edges)
+        // A same-row branch can resize a peer's group even when the
+        // junction itself has no frame-relative stem.
+        const owner = root.to ?? root.from
+        const touchesFrame = graph.groups.some((frame) =>
+          frame.ids.some((id) => id === owner || root.peers.has(id)),
+        )
         gesture.current = {
           type: 'junction',
           p,
@@ -791,6 +797,7 @@ const Canvas = forwardRef(function Canvas(
           root,
           nodes: graph.nodes,
           ports,
+          touchesFrame,
           id,
           source,
           linkOnly,
