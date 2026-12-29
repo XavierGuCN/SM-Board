@@ -338,8 +338,8 @@ function Shortcuts({ close }) {
         <p>
           For a 0 or 1, (keep) means every incoming path already supplies that value. Otherwise, (set)
           means the register needs a write. Part 3 groups states that set the same value and skips redundant
-          writes. The initial state also considers the reset value. Turn on Mark Changes in Display settings
-          to emphasize (set) and (keep) on the diagram and in the output table.
+          writes. The initial state also considers the reset value. Turn on Mark Changes under Output signals
+          to emphasize (set), counter resets and Complex Behav on the diagram and in the output table.
         </p>
         <p>
           Select Complex Behav to describe an action. Part 3 includes your note as a comment in an empty

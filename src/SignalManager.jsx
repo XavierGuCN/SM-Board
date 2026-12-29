@@ -4,6 +4,7 @@ import { uid } from './model.js'
 import { moveState, moveWithKeys, useOrderDrag, moveVisibleSignal, useSignalOrder } from './order.js'
 import SignalFilter, { useSignalView } from './SignalFilter'
 import OutputPreset, { OutputAction } from './OutputPreset'
+import { useOutputMark } from './ActionHighlight'
 import { outputAction } from './outputAction.js'
 import { exportCSV } from './files.js'
 import {
@@ -81,7 +82,7 @@ function removeSignal(doc, id) {
 }
 
 // A free-form value is always editable, even when it's outside the common presets.
-function ValueInput({ label, value, action, fallback, options, onChange, fieldId }) {
+function ValueInput({ label, value, action, mark, fallback, options, onChange, fieldId }) {
   const selected = options.find((item) => item.value === value)
   return (
     <div
@@ -91,8 +92,9 @@ function ValueInput({ label, value, action, fallback, options, onChange, fieldId
         if (e.target === e.currentTarget) e.currentTarget.querySelector('textarea').focus()
       }}
     >
-      <OutputAction action={action} />
+      <OutputAction action={action} mark={mark} />
       <textarea
+        data-marked={mark === 'value' || undefined}
         rows={Math.min(value.split('\n').length, 6)}
         aria-label={label}
         id={fieldId}
@@ -112,13 +114,24 @@ function ValueInput({ label, value, action, fallback, options, onChange, fieldId
   )
 }
 
-const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, action, note, options, change }) {
+const ValueCell = memo(function ValueCell({
+  name,
+  stateId,
+  signalId,
+  value,
+  action,
+  mark,
+  note,
+  options,
+  change,
+}) {
   return (
     <td data-state-id={stateId} data-signal-id={signalId} tabIndex={-1}>
       <ValueInput
         label={name}
         value={value}
         action={action}
+        mark={mark}
         fallback="Hold"
         options={options}
         onChange={(text) => change(stateId, signalId, setOutputValue, text)}
@@ -140,6 +153,7 @@ const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, acti
 })
 
 function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly, type, empty }) {
+  const getMark = useOutputMark()
   const move = (id, index) => setDoc((prev) => moveState(prev, id, index))
   const drag = useOrderDrag(doc.states, move, !columns)
   const signalDrag = useSignalOrder(
@@ -266,11 +280,12 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly, ty
                 const signal = columns ? col : row
                 const value = state.values[signal.id] ?? initialOutput(signal)
                 const action = outputAction(doc, state, signal)
+                const mark = getMark(signal, value, action)
                 const note = state.outputNotes?.[signal.id] ?? ''
                 if (readOnly)
                   return (
-                    <td key={col.id} className="sm-static-value">
-                      <OutputAction action={action} />
+                    <td key={col.id} className="sm-static-value" data-marked={mark === 'value' || undefined}>
+                      <OutputAction action={action} mark={mark} />
                       {value || 'Hold'}
                       {isComplex(value) && note && <small className="sm-behavior-note">{note}</small>}
                     </td>
@@ -283,6 +298,7 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly, ty
                     name={state.name + ' · ' + signal.name}
                     value={value}
                     action={action}
+                    mark={mark}
                     note={note}
                     options={presetOptions(signal)}
                     change={change}

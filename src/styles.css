@@ -1086,6 +1086,11 @@ textarea.field {
   color: var(--ink);
   font-weight: 700;
 }
+.output-entry textarea[data-marked],
+.sm-value textarea[data-marked],
+.viewer-value .code[data-marked] {
+  font-weight: 700;
+}
 .viewer-value .code:has(.output-action) {
   display: flex;
   align-items: baseline;

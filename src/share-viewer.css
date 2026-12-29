@@ -159,6 +159,12 @@
   max-width: 220px;
   color: var(--text);
 }
+.share-viewer .sm-matrix .sm-static-value[data-marked] {
+  font-weight: 700;
+}
+.sm-static-value[data-marked] .sm-behavior-note {
+  font-weight: 400;
+}
 .share-viewer .sm-name:hover {
   background: transparent;
 }

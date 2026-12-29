@@ -5,6 +5,7 @@ import { Formatted } from './TransitionTable'
 import { shapeNames } from './shapes'
 import { toggled } from './model'
 import { initialOutput, isCounter } from './outputBehavior.js'
+import { useOutputMark } from './ActionHighlight'
 import { outputAction } from './outputAction.js'
 import { OutputAction } from './OutputPreset'
 import { conditionSummary, editableLabel, isUnconfirmedClock, oneClockLabel } from './conditionText'
@@ -56,6 +57,19 @@ function Search({ doc, select }) {
       />
       {matches.length ? <StateLinks states={matches} select={select} /> : <p>No matching states</p>}
     </section>
+  )
+}
+
+function OutputValue({ doc, state, signal }) {
+  const getMark = useOutputMark()
+  const value = state.values[signal.id] ?? initialOutput(signal)
+  const action = outputAction(doc, state, signal)
+  const mark = getMark(signal, value, action)
+  return (
+    <div className="code" data-marked={mark === 'value' || undefined}>
+      <OutputAction action={action} mark={mark} />
+      <Field item={state} field={'value:' + signal.id} fallback={value} />
+    </div>
   )
 }
 
@@ -185,14 +199,7 @@ function Details({ doc, graph, panel, select, commit }) {
                   <Field item={sig} field="name" />
                   {sig.width > 1 && ' [' + (sig.width - 1) + ':0]'}
                 </div>
-                <div className="code">
-                  <OutputAction action={outputAction(doc, item, sig)} />
-                  <Field
-                    item={item}
-                    field={'value:' + sig.id}
-                    fallback={item.values[sig.id] ?? initialOutput(sig)}
-                  />
-                </div>
+                <OutputValue doc={doc} state={item} signal={sig} />
                 {isCounter(sig) && (
                   <small>
                     FSM Counter · Reset to {sig.defaultValue}

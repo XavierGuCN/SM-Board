@@ -2,7 +2,7 @@ import React from 'react'
 import { Globe } from 'lucide-react'
 import { globalBox } from './globalBox.js'
 import { describedOutput } from './outputBehavior.js'
-import { ActionHighlight } from './ActionHighlight'
+import { ActionHighlight, useOutputMark } from './ActionHighlight'
 import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
@@ -40,7 +40,7 @@ function titleColor(hex) {
 }
 
 function NodeBox({ n, selected, reference, inScope, interactive, readOnly, connecting, source, tones, index }) {
-  const { enabled } = React.useContext(ActionHighlight)
+  const getMark = useOutputMark()
   const { w, h, tint } = n
   const clip = 'sf-node-' + index
   const strong = selected || source
@@ -143,6 +143,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
         </g>
         {n.outputs.map((sig) => {
           const value = sig.value
+          const mark = getMark(sig, value, sig.action)
           const vw = sig.chipWidth
           const multi = sig.lines.length > 1
           return (
@@ -170,8 +171,8 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
                   y={3.5}
                   fontSize={outputMarker.size}
                   textAnchor="end"
-                  fill={enabled ? tones.ink : tones.muted}
-                  fontWeight={enabled ? 700 : undefined}
+                  fill={mark === 'action' ? tones.ink : tones.muted}
+                  fontWeight={mark === 'action' ? 700 : undefined}
                 >
                   ({sig.action})
                 </text>
@@ -192,7 +193,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
                 x={multi ? w - vw - 9 : w - vw / 2 - 16}
                 y={4.5 - (sig.lines.length - 1) * 9}
                 fontSize={13}
-                fontWeight="500"
+                fontWeight={mark === 'value' ? 700 : 500}
                 textAnchor={multi ? 'start' : 'middle'}
                 fill={tones.text}
               />

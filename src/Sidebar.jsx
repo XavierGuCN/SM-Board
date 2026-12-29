@@ -48,7 +48,7 @@ import { PositionField } from './StateOrder'
 import EdgeForm from './EdgeForm'
 import OutputPreset, { OutputAction } from './OutputPreset'
 import { outputAction } from './outputAction.js'
-import { ActionHighlight } from './ActionHighlight'
+import { ActionHighlight, useOutputMark } from './ActionHighlight'
 import {
   initialOutput,
   isComplex,
@@ -174,9 +174,6 @@ export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, sign
           <MessageSquareText />
         </Switch>
         <ConditionDisplay doc={doc} commit={commit} />
-        <Switch label="Mark Changes" active={highlight.enabled} toggle={highlight.toggle}>
-          <Highlighter />
-        </Switch>
         <Switch label="Flow animation" active={showFlow} toggle={toggleFlow}>
           <MoveRight />
         </Switch>
@@ -212,6 +209,9 @@ export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, sign
               </button>
             )}
           </div>
+          <Switch label="Mark Changes" active={highlight.enabled} toggle={highlight.toggle}>
+            <Highlighter />
+          </Switch>
           {doc.signals.map((sig) => {
             const checked = doc.visible.includes(sig.id)
             return (
@@ -538,6 +538,7 @@ function Outgoing({ doc, item, choose }) {
 }
 
 function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote }) {
+  const getMark = useOutputMark()
   const signalDrag = useSignalOrder(doc, (id, index) => commit(moveSignal(doc, id, index)))
   const [typed, setTyped] = useState(null)
   const patch = (data, group) =>
@@ -675,6 +676,7 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
         {doc.signals.map((sig) => {
           const value = item.values[sig.id] ?? initialOutput(sig)
           const action = outputAction(doc, item, sig)
+          const mark = getMark(sig, value, action)
           const note = item.outputNotes?.[sig.id] ?? ''
           const label = sig.name + ' output'
           const update = (edit, text) =>
@@ -705,8 +707,9 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
                 {isCounter(sig) && <small className="counter-tag">Counter</small>}
               </button>
               <div className="output-entry">
-                <OutputAction action={action} />
+                <OutputAction action={action} mark={mark} />
                 <textarea
+                  data-marked={mark === 'value' || undefined}
                   rows={Math.min(value.split('\n').length, 6)}
                   className="field code"
                   aria-label={label}

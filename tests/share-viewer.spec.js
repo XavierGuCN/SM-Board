@@ -78,7 +78,7 @@ test('Viewer inspects the original diagram and tables without editor actions or 
   await expect(item).toHaveAttribute('transform', position)
   await expect(page.locator('.edge-flow')).toHaveCount(3)
   await button(page, 'Display options').click()
-  const highlight = page.getByRole('switch', { name: 'Mark Changes' })
+  const highlight = page.locator('.signal-section').getByRole('switch', { name: 'Mark Changes' })
   await expect(highlight).toHaveAttribute('aria-checked', 'false')
   await highlight.click()
   const signal = item.locator('[data-signal=sig_0]')
@@ -124,7 +124,7 @@ test('Viewer inspects the original diagram and tables without editor actions or 
   await expect(dialog.locator('.sm-static-value').nth(1)).toHaveText('(keep) 0')
   await expect(dialog.locator('.sm-static-value').nth(2)).toHaveText("8'hA0")
   await expect(dialog.locator('.sm-static-value').nth(3)).toHaveText('(set) 0')
-  await expect(dialog.locator('.sm-static-value').nth(1).locator('mark')).toHaveText('(keep)')
+  await expect(dialog.locator('.sm-static-value').nth(1).locator('mark')).toHaveCount(0)
   await expect(dialog.locator('.sm-static-value').nth(3).locator('mark')).toHaveText('(set)')
   await expect(dialog.locator('textarea,.sm-add,[data-order-id]')).toHaveCount(0)
   await button(dialog, 'Close').click()
@@ -193,18 +193,35 @@ test('Shared counters keep reset settings and per-state notes without editable c
   })
   data.states[0].values.sig_0 = 'Increment'
   data.states[1].values.sig_0 = 'Complex Behav'
+  data.states[2].values.sig_0 = 'Reset'
   data.states[1].outputNotes = { sig_0: '装载预设值\nwait for enable' }
   const create = await request.post('/api/shares', { data, headers: { 'X-Turnstile-Token': 'local-token' } })
   expect(create.ok()).toBe(true)
   const { id } = await create.json()
   await page.goto('/s/' + id)
   await expect(page.getByText('View only', { exact: true })).toBeVisible()
+  await button(page, 'Display options').click()
+  await page.locator('.signal-section').getByRole('switch', { name: 'Mark Changes' }).click()
+  await expect(page.locator('[data-signal=sig_0] [data-field=value][font-weight="700"]')).toHaveText([
+    'Complex Behav',
+    'Reset',
+  ])
+  await page.locator('[data-state=n2] .node-base').click()
+  await expect(page.locator('.viewer-value .code').filter({ hasText: /^Reset$/ })).toHaveCSS(
+    'font-weight',
+    '700',
+  )
   await button(page, 'Output signals').click()
   const table = page.getByRole('dialog')
   await button(table, 'FSM Counter').click()
   await expect(table.locator('.sm-name')).toHaveCount(1)
   await expect(table.locator('.sm-name')).toHaveAttribute('title', /reset_count/)
-  await expect(table.locator('.sm-static-value').nth(0)).toHaveText('Increment')
+  const values = table.locator('.sm-static-value')
+  await expect(values.nth(0)).toHaveText('Increment')
+  await expect(values.nth(0)).not.toHaveCSS('font-weight', '700')
+  await expect(values.nth(1)).toHaveCSS('font-weight', '700')
+  await expect(values.nth(2)).toHaveCSS('font-weight', '700')
+  await expect(table.locator('.sm-behavior-note')).not.toHaveCSS('font-weight', '700')
   await expect(table.locator('.sm-behavior-note')).toHaveText('装载预设值\nwait for enable')
   await expect(table.locator('textarea, .sm-preset')).toHaveCount(0)
   await button(table, 'FSM Output').click()
