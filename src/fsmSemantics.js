@@ -75,13 +75,16 @@ export function normalizeCondition(value) {
 
 export const effectiveOutput = (state, signal) => state.values?.[signal.id] ?? initialOutput(signal)
 
+export const defaultReset = 'i_rstn_sync'
+export const resetExpression = (name = defaultReset) => name + " == 1'b0"
+
 // Only the leading global in the reset state, for all sources, can be
 // represented by the very same active-low reset branch in the register.
-export function mergedReset(doc, row, resetName = 'i_rstn_sync') {
+export function mergedReset(doc, row, resetName = defaultReset) {
   if (!row?.box || !row.edge || row.priority !== 'G1' || row.edge.to !== doc.initial) return false
   if (row.sourceIds != null && !doc.states.every((state) => row.sourceIds.has(state.id))) return false
   const fields = row.fields ?? conditionFields(row.edge, row.box)
-  return fields.length === 1 && normalizeCondition(fields[0].value) === resetName + " == 1'b0"
+  return fields.length === 1 && normalizeCondition(fields[0].value) === resetExpression(resetName)
 }
 
 // Keep effective expressions tied to their raw input fields. No expanded

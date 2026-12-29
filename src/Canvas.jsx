@@ -36,6 +36,7 @@ import { recordPositions } from './reflow'
 import { moveText } from './annotations'
 import { followingLabel, includesSource, sourceSet, updateSources } from './conditionSources.js'
 import { addSuccessor } from './quickAdd.js'
+import { appendState } from './tableCreation.js'
 import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
 import { LayoutGuides } from './LayoutGuides'
 import InlineEditor, { renderNote } from './InlineEditor'
@@ -570,8 +571,8 @@ const Canvas = forwardRef(function Canvas(
       return
     }
     const state = makeState(doc, { x: Math.round(p.x), y: Math.round(p.y) })
-    const next = { ...doc, states: [...doc.states, state], initial: doc.initial || state.id }
-    commit(recordPositions(next, graph.nodes))
+    commit(appendState(doc, state, graph.nodes))
+    if (!graph.nodes.length) requestAnimationFrame(() => fit(true))
     choose({ kind: 'state', id: state.id }, true)
     changeMode('select')
   }

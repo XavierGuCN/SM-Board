@@ -58,12 +58,16 @@ async function twoStates() {
     await flag.dblclick()
     await expect(flag).toHaveCount(0)
     const saved = JSON.parse(await saveProjectJSON(page))
-    assert.equal(saved.transitions[0].oneClockConfirmed, true)
+    assert.equal(saved.texts.length, 1)
+    assert.equal(saved.texts[0].text, "i_rstn_sync == 1'b0")
+    assert.equal(saved.transitions.find((e) => e.from === saved.texts[0].id).to, saved.initial)
+    assert.equal(saved.transitions.find((e) => e.from === saved.initial).oneClockConfirmed, true)
     await page.reload()
     await expect(page.locator('svg.drawing [data-state]')).toHaveCount(2)
     await expect(flag).toHaveCount(0)
     const confirmed = await download(page)
     assert.equal(confirmed, before)
+    assert.equal(confirmed.match(/i_rstn_sync == 1'b0/g)?.length, 1)
     assert.doesNotMatch(confirmed, /if\s*\(\s*One Clock/)
     await simulate(
       confirmed,

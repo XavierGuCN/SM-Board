@@ -1,11 +1,23 @@
 import { pinAt } from './anchors.js'
+import { resetExpression } from './fsmSemantics.js'
 import { nodeRects, placedNodes } from './geometry.js'
 import { defaultVerticalGap, makeState, uid } from './model.js'
 import { recordPositions } from './reflow.js'
 
+// Only explicit creation of the first state seeds a global. Loading a file,
+// changing the initial state and adding successors leave existing rules alone.
+export function appendState(doc, state, nodes = [], initialCondition) {
+  const next = recordPositions(
+    { ...doc, initial: doc.initial || state.id, states: [...doc.states, state] },
+    nodes,
+  )
+  if (doc.states.length) return next
+  return appendTableGlobal(next, { ...initialCondition, to: state.id, initial: true }).next
+}
+
 // Continue the last state's column below the lowest row. Rebase on the
 // visible sizes just as the canvas does when placing a state by hand.
-export function appendTableState(doc) {
+export function appendTableState(doc, initialCondition) {
   const nodes = placedNodes(doc)
   const states = nodes.filter((n) => n.kind !== 'text')
   const state = makeState(doc, { x: states.at(-1)?.x ?? 0, y: 0 })
@@ -19,10 +31,7 @@ export function appendTableState(doc) {
   }
   state.y = top + h / 2
   state.frame = { w, h }
-  return {
-    next: recordPositions({ ...doc, initial: doc.initial || state.id, states: [...doc.states, state] }, nodes),
-    id: state.id,
-  }
+  return { next: appendState(doc, state, nodes, initialCondition), id: state.id }
 }
 
 export function appendTableTransition(doc, { from, to, label = '', note }) {
@@ -67,15 +76,34 @@ function globalPosition(box, target, nodes, transitions) {
   return { x: x + (right <= left ? right : -left), y }
 }
 
-export function appendTableGlobal(doc, { text, to, sourceIds, sourceMode, note }) {
+export function appendTableGlobal(doc, { text, to, sourceIds, sourceMode, note, initial = false }) {
   const scope = sourceMode ? { sourceMode } : sourceIds ? { sourceIds } : {}
-  const item = { id: uid(), role: 'global', text, x: 0, y: 0, ...scope }
-  const draft = { ...doc, texts: [...doc.texts, item] }
+  // Deleting the last state leaves its condition disconnected. Reuse a
+  // matching reset when starting again, without replacing a custom rule.
+  const automatic = initial && text === undefined
+  const reset =
+    automatic &&
+    doc.texts.find(
+      (t) =>
+        t.role === 'global' &&
+        t.text === resetExpression() &&
+        !t.rtlCondition &&
+        !t.sourceIds &&
+        !t.sourceMode,
+    )
+  const item = reset
+    ? { ...reset }
+    : { id: uid(), role: 'global', text: automatic ? resetExpression() : text, x: 0, y: 0, ...scope }
+  const texts = reset ? doc.texts.map((t) => (t === reset ? item : t)) : [...doc.texts, item]
+  const draft = { ...doc, texts }
   const next = to ? appendTableTransition(draft, { from: item.id, to, note }).next : draft
   const nodes = placedNodes(next)
   const target = nodes.find((n) => n.id === (to || doc.initial))
   const box = nodes.find((n) => n.id === item.id)
-  Object.assign(item, globalPosition(box, target, nodes, doc.transitions), { frame: { w: box.w, h: box.h } })
+  const position = initial
+    ? { x: target.left - 120 - box.w / 2, y: target.y }
+    : globalPosition(box, target, nodes, doc.transitions)
+  Object.assign(item, position, { frame: { w: box.w, h: box.h } })
   if (target) item.anchor = pinAt({ ...box, ...item }, target)
   return { next, id: item.id }
 }

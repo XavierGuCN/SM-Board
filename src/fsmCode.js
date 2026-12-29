@@ -1,14 +1,21 @@
 import { checkCondition } from './fsmDiagnostics.js'
 import { outputLogic } from './fsmOutputs.js'
 import { transitionRows } from './transitionRows.js'
-import { identifier, symbols, mergedReset, singleLineCondition } from './fsmSemantics.js'
+import {
+  defaultReset,
+  identifier,
+  symbols,
+  mergedReset,
+  resetExpression,
+  singleLineCondition,
+} from './fsmSemantics.js'
 import { formatCode, resolveEncoding } from './stateEncoding.js'
 
 export const fsmDefaults = {
   current: 'cur_state',
   next: 'nxt_state',
   clock: 'i_clk_int',
-  reset: 'i_rstn_sync',
+  reset: defaultReset,
 }
 
 export const indentSizes = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -267,7 +274,7 @@ export function generateFsmCode(doc, options = {}) {
 
   out.startPart('FSM Part 1 - State register and global conditions')
   out.write('always @(posedge ' + clock + ' or negedge ' + reset + ') begin')
-  const resetTest = reset + " == 1'b0"
+  const resetTest = resetExpression(reset)
   const lhs = current + ' <= '
   const first = globals[0]
   const resetRow = mergedReset(doc, first, reset) ? first : null

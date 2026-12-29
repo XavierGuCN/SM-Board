@@ -56,10 +56,15 @@ test('Create states from scratch, then add a transition to the next state while 
   await button(table, 'Add state').click()
   await expect(name).toBeFocused()
   await page.keyboard.insertText('RUN')
+  const globals = table.locator('.td-globals .td-transition')
+  await expect(globals).toHaveCount(1)
+  await expect(globals).toContainText('G1')
   await button(states.first(), outgoingAction).click()
   const form = dialog(page, outgoingAction)
   const [from, to] = (await saved(page)).states
   expect([from.code, to.code]).toEqual(['S0', 'S1'])
+  const { texts } = await saved(page)
+  expect(texts).toMatchObject([{ role: 'global', anchor: { id: from.id, ax: -1, ay: 0, dx: -120, dy: 0 } }])
   expect((await saved(page)).verticalGap).toBe(80)
   expect(to.y - from.y - (from.frame.h + to.frame.h) / 2).toBe(80)
   await expect(target(form)).toHaveValue(to.id)
@@ -75,7 +80,11 @@ test('Create states from scratch, then add a transition to the next state while 
   await expect(page.getByRole('tooltip')).toContainText('on clock')
   expect(await saved(page)).toMatchObject({
     initial: from.id,
-    transitions: [{ from: from.id, to: to.id, label: 'valid\n&& ready', note: 'Start\non clock' }],
+    texts: [{ id: texts[0].id, role: 'global', anchor: { id: from.id } }],
+    transitions: [
+      { from: texts[0].id, to: from.id },
+      { from: from.id, to: to.id, label: 'valid\n&& ready', note: 'Start\non clock' },
+    ],
   })
 })
 
@@ -173,6 +182,10 @@ test('Creating a global condition on a blank board can be canceled or undone wit
   await expect(table.locator('.td-state')).toHaveCount(1)
   await button(table, 'Close').click()
   const doc = await saved(page)
+  // The explicit condition takes the place of the default one.
+  expect(doc.texts).toMatchObject([
+    { role: 'global', text: 'fault', anchor: { id: doc.initial, ax: -1, ay: 0, dx: -120, dy: 0 } },
+  ])
   expect(doc.transitions).toMatchObject([{ from: doc.texts[0].id, to: doc.initial }])
   expect(doc.initial).toBe(doc.states[0].id)
   expect(doc.states[0]).toMatchObject({ code: 'S0', name: 'STATE_0' })
@@ -225,4 +238,7 @@ test('Undoing a keyboard-created state preserves the preceding inline rename', a
   await button(table, 'Close').click()
   await button(page, 'Undo').click()
   await expect(page.locator('svg .state-name')).toHaveText(['WAIT'])
+  const doc = await saved(page)
+  expect(doc.texts).toMatchObject([{ role: 'global', anchor: { id: doc.initial } }])
+  expect(doc.transitions).toMatchObject([{ from: doc.texts[0].id, to: doc.initial }])
 })

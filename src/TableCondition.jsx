@@ -30,16 +30,19 @@ export default function TableCondition({ doc, from, save, cancel }) {
     if (global && scope.sourceIds?.length === 0) return setError('Choose at least one source state.')
     if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(condition + note))
       return setError('Remove invalid control characters.')
+    const values = { note: note.trim() ? note : '' }
+    const rule = { ...values, text: condition, sourceIds: scope.sourceIds, sourceMode: scope.sourceMode }
+    // A user-supplied condition already provides the first state's global.
+    if (!doc.states.length) {
+      const { next } = appendTableState(doc, rule)
+      const edge = next.transitions.at(-1)
+      save(next, edge.from, edge.id)
+      return
+    }
     const { next: base, id: to } = target === newValue ? appendTableState(doc) : { next: doc, id: target }
-    const values = { to, note: note.trim() ? note : '' }
     const { next, id } = global
-      ? appendTableGlobal(base, {
-          ...values,
-          text: condition,
-          sourceIds: scope.sourceIds,
-          sourceMode: scope.sourceMode,
-        })
-      : appendTableTransition(base, { ...values, from, label: condition })
+      ? appendTableGlobal(base, { ...rule, to })
+      : appendTableTransition(base, { ...values, from, to, label: condition })
     save(next, global ? id : target === newValue ? to : null, next.transitions.at(-1).id)
   }
   return (

@@ -59,6 +59,7 @@ import {
   saveProjectFile,
 } from './projectFiles'
 import { blank, defaultVerticalGap, makeState, uid } from './model'
+import { appendState } from './tableCreation'
 import { isUntouchedAutosave } from './legacyCanvas'
 import { maintainSequence } from './numbering'
 import { parseProject, exportCSV } from './files'
@@ -640,7 +641,7 @@ function App({ initial }) {
     const canvas = { ...doc, verticalGap: defaultVerticalGap }
     if (withState) {
       const state = makeState(canvas, { x: 0, y: 0 })
-      commit({ ...canvas, states: [state], initial: state.id }, undefined, 0, session, false, first)
+      commit(appendState(canvas, state), undefined, 0, session, false, first)
       choose({ kind: 'state', id: state.id }, true)
     } else {
       setCurrent({ doc: canvas, activeId: 0, session, firstCanvas: first })
