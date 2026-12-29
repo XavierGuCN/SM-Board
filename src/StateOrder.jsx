@@ -80,26 +80,3 @@ export function StateOrder({ doc, close, save }) {
     </div>
   )
 }
-
-export function PositionField({ doc, item, commit }) {
-  if (doc.states.length < 2) return null
-  const index = doc.states.findIndex((s) => s.id === item.id)
-  return (
-    <label className="state-order-select">
-      State order
-      <select
-        className="field"
-        aria-label="State order"
-        value={index}
-        onChange={(e) => commit(moveState(doc, item.id, Number(e.target.value)))}
-      >
-        {doc.states.map((_, i) => (
-          <option key={i} value={i}>
-            {i}
-          </option>
-        ))}
-      </select>
-      <span>0–{doc.states.length - 1}</span>
-    </label>
-  )
-}

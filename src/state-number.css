@@ -4,14 +4,6 @@ label.state-number {
   max-width: 100%;
   cursor: text;
 }
-.state-number.field:focus-within {
-  border-color: var(--focus);
-  box-shadow: 0 0 0 3px var(--hover);
-}
-.state-number.field span {
-  color: var(--soft);
-  margin-right: 2px;
-}
 .state-number input {
   border: 0;
   padding: 0;
@@ -22,6 +14,61 @@ label.state-number {
   min-width: 0;
   max-width: 100%;
 }
-.state-number.field input {
+.state-order-select {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.state-order-select > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.state-id-control {
+  position: relative;
   flex: 1;
+  min-width: 0;
+}
+.state-id-control .field {
+  min-height: 32px;
+  padding: 5px 30px 5px 8px;
+}
+.state-id-control > button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 28px;
+  height: 100%;
+  color: var(--ink);
+}
+.state-id-control [role='listbox'] {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + 4px) 0 auto;
+  padding: 4px;
+  max-height: min(220px, 36dvh);
+  scroll-padding-block: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll) transparent;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.state-id-control [role='option'] {
+  line-height: 20px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.state-id-control [role='option']:hover:not([data-active]) {
+  background: var(--hover);
+}
+.state-id-control [data-active] {
+  background: var(--accent);
+  color: var(--on-accent);
 }

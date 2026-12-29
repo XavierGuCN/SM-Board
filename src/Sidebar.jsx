@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import { conditionSummary, isUnconfirmedClock } from './conditionText.js'
 import { numberByPosition } from './numbering'
-import { StateNumber } from './StateNumber'
+import { StateIdField } from './StateNumber'
 import { orderedRules, priorityMode, rulesForState } from './priorities.js'
 import { applyVerticalGap } from './geometry'
 import {
@@ -44,7 +44,6 @@ import { AnchorFields } from './AnchorFields'
 import { ConditionFields } from './ConditionFields'
 import { editRemark } from './annotations'
 import { moveState, moveWithKeys, useOrderDrag, moveSignal, useSignalOrder } from './order'
-import { PositionField } from './StateOrder'
 import EdgeForm from './EdgeForm'
 import OutputPreset, { OutputAction } from './OutputPreset'
 import { outputAction } from './outputAction.js'
@@ -573,14 +572,8 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
   return (
     <>
       <section className="form-group">
-        <div className="label-row code-heading">
-          <label htmlFor="state-code">State ID</label>
-          <span title="For hardware codes, use State Encoding → Custom.">
-            Move to 0–{doc.states.length - 1}
-          </span>
-        </div>
-        <StateNumber
-          sidebar
+        <StateIdField
+          states={doc.states}
           item={item}
           onEdit={() => setCodeError('')}
           onCommit={updateCode}
@@ -610,7 +603,6 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
           />
         </div>
         {typed !== null && nameError(typed) && <p className="err">{nameError(typed)}</p>}
-        <PositionField {...{ doc, item, commit }} />
         <button
           className="check-row"
           role="checkbox"
