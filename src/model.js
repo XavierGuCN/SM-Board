@@ -16,6 +16,7 @@ export const blank = (name = 'Untitled project') => ({
   showNotes: true,
   hiddenNotes: [],
   showLabels: true,
+  showBlocks: false,
   labelBackground: true,
   labelBorder: false,
   name,

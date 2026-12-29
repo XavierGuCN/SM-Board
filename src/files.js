@@ -446,8 +446,9 @@ export function parseProject(rawString) {
     return readRich(t, item, ['label', 'note'], field)
   })
   check(states.length ? stateIds.has(input.initial) : input.initial === '', 'Invalid initial state.')
-  const { visible = [...signalIds], showNotes = true, hiddenNotes = [] } = input
+  const { visible = [...signalIds], showNotes = true, hiddenNotes = [], showBlocks = false } = input
   check(typeof showNotes === 'boolean', 'Invalid note display setting.')
+  check(typeof showBlocks === 'boolean' || showBlocks === 'auto', 'Invalid block guide display setting.')
   const { labelBackground = true, labelBorder = false, showPriorities = true } = input
   check(typeof labelBackground === 'boolean', 'Invalid condition background setting.')
   check(typeof labelBorder === 'boolean', 'Invalid condition border setting.')
@@ -479,7 +480,7 @@ export function parseProject(rawString) {
     showLabels: input.showLabels !== false,
     labelBackground,
     labelBorder,
-    showBlocks: input.showBlocks !== false,
+    showBlocks,
     priorityMode: priorityMode(input),
     hiddenNotes: references(hiddenNotes, stateIds, 'Hidden notes'),
   }

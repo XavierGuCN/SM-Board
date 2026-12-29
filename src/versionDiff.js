@@ -99,7 +99,7 @@ function settings({ doc, ref }) {
     'Condition background': onOff(doc.labelBackground !== false),
     'Condition border': onOff(doc.labelBorder === true),
     'Transition priority': priorityModes[priorityMode(doc)],
-    'Block guides': onOff(doc.showBlocks !== false),
+    'Block guides': doc.showBlocks === 'auto' ? 'Auto' : onOff(doc.showBlocks === true),
   }
 }
 

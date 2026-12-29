@@ -46,6 +46,12 @@ test('Project history preserves frame styles and compares defaults with explicit
   expect(diffProjects(versions[1].doc, project({ border: 'dashed' }))).toEqual([])
   expect(diffProjects(versions[1].doc, next)).toEqual([
     {
+      category: 'document',
+      type: 'group',
+      id: 'g1',
+      key: JSON.stringify(['group', 'g1']),
+      beforeId: 'g1',
+      afterId: 'g1',
       section: 'State group',
       title: 'First',
       kind: 'changed',

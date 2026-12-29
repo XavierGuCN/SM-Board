@@ -50,7 +50,16 @@ function geometry(page) {
     const read = (selector) => box(document.querySelector(selector))
     return {
       states: [1, 2, 3, 4].map((id) => read('[data-state=s' + id + '] .node-base')),
-      labels: [1, 2, 3].map((id) => read('[data-edge=e' + id + '] .edge-bg')),
+      labels: [1, 2, 3, 4, 5]
+        .map((id) => document.querySelector('[data-edge=e' + id + '] .edge-bg'))
+        .filter(Boolean)
+        .map(box),
+      dots: Object.fromEntries(
+        [...document.querySelectorAll('.junction:not([data-split])')].map((g) => [
+          g.dataset.direction,
+          g.querySelector('.junction-dot').cy.baseVal.value,
+        ]),
+      ),
       groups: [...document.querySelectorAll('[data-group]')].map((g) => box(g.querySelector('rect'))),
     }
   })
@@ -111,6 +120,8 @@ test('A multi-line condition expands the gap and clearing it restores the origin
   await open(page, pair)
   const initial = await geometry(page)
   const base = betweenGroups(initial)
+  expect(base).toBe(64)
+  checkBranch(initial, 0, 0)
   await bridge(page).click()
   const field = page.locator('#edge-label')
   await field.fill('valid\n&& ready\n&& en\n&& !busy')
@@ -148,28 +159,147 @@ test('Side-by-side groups reserve the actual width of the transition label', asy
   expect(betweenGroups(await geometry(page), true)).toBeGreaterThan(base)
 })
 
-for (const horizontal of [false, true]) {
-  test(`A ${horizontal ? 'horizontal' : 'vertical'} fork leaves both conditions between the frames`, async ({
-    page,
-  }) => {
-    await open(page, pair, horizontal, (doc) => {
-      const offset = horizontal ? { x: 280, y: 240 } : { x: 370, y: 240 }
-      doc.states.push({ ...doc.states[2], id: 's5', name: 'STATE_5', code: 'S5', ...offset })
-      doc.groups[1] = { ...doc.groups[1], ids: ['s3', 's4', 's5'] }
-      const ports = horizontal ? { fromPort: 'right', toPort: 'left' } : { fromPort: 'bottom', toPort: 'top' }
-      Object.assign(doc.transitions[1], ports)
-      doc.transitions.push({ id: 'e4', from: 's2', to: 's5', label: 'request\n&& ready', ...ports })
-    })
+test('A horizontal fork leaves both conditions between the frames', async ({ page }) => {
+  await open(page, pair, true, (doc) => {
+    doc.states.push({ ...doc.states[2], id: 's5', name: 'STATE_5', code: 'S5', x: 280, y: 240 })
+    doc.groups[1].ids = ['s3', 's4', 's5']
+    const ports = { fromPort: 'right', toPort: 'left' }
+    Object.assign(doc.transitions[1], ports)
+    doc.transitions.push({ id: 'e4', from: 's2', to: 's5', label: 'request\n&& ready', ...ports })
+  })
+  const layout = await geometry(page)
+  betweenGroups(layout, true)
+  centered(layout.groups[0], layout.labels[3], layout.groups[1], true)
+  await expect(page.locator('.junction-dot')).toHaveCount(1)
+  await expect(page.locator('[data-edge=e2] .label-leader, [data-edge=e4] .label-leader')).toHaveCount(0)
+})
+
+// The middle edge can have a fork, a merge, or both. Its siblings use
+// the same gap but have their own label heights.
+async function openVertical(page, kind, sibling = 'request') {
+  await open(page, pair, false, (doc) => {
+    const ports = { fromPort: 'bottom', toPort: 'top' }
+    Object.assign(doc.transitions[1], ports)
+    if (kind !== 'merge') {
+      doc.states.push({ ...doc.states[2], id: 's5', name: 'STATE_5', code: 'S5', x: 370 })
+      doc.groups[1].ids = ['s3', 's4', 's5']
+      doc.transitions.push({ id: 'e4', from: 's2', to: 's5', label: sibling, ...ports })
+    }
+    if (kind !== 'fork') {
+      doc.states.push({ ...doc.states[1], id: 's6', name: 'STATE_6', code: 'S6', x: -370 })
+      doc.groups[0].ids = ['s1', 's2', 's6']
+      doc.transitions.push({ id: 'e5', from: 's6', to: 's3', label: sibling, ...ports })
+    }
+  })
+}
+
+function checkBranch({ groups: [upper, lower], dots, labels }, fork, merge, tallest = 24) {
+  if (fork) expect(dots.outgoing - upper.bottom).toBeCloseTo(fork)
+  if (merge) expect(lower.top - dots.incoming).toBeCloseTo(merge)
+  expect(lower.top - upper.bottom).toBeCloseTo(fork + 20 + tallest + 20 + merge)
+  const before = labels[1].top - (dots.outgoing ?? upper.bottom)
+  const after = (dots.incoming ?? lower.top) - labels[1].bottom
+  expect(before).toBeCloseTo(after)
+  expect(before).toBeGreaterThanOrEqual(20)
+}
+
+for (const kind of ['fork', 'merge', 'both']) {
+  const name = kind === 'both' ? 'fork and merge' : kind
+  test(`Vertical ${name} with half-gap stems and a centered label between the groups`, async ({ page }) => {
+    await openVertical(page, kind)
+    const fork = kind === 'merge' ? 0 : 40
+    const merge = kind === 'fork' ? 0 : 40
+    checkBranch(await geometry(page), fork, merge)
+    await bridge(page).click()
+    await page.locator('#edge-label').fill('valid\n&& enabled\n&& !busy')
+    checkBranch(await geometry(page), fork, merge, 60)
+    await expect(page.locator('[data-edge=e2] .label-leader')).toHaveCount(0)
+    await page.locator('#edge-label').fill('')
+    checkBranch(await geometry(page), fork, merge)
+  })
+}
+
+test('Pinning a fork to the receiving group leaves room for a growing condition', async ({ page }) => {
+  await openVertical(page, 'fork')
+  const dot = page.locator('svg.drawing .junction-dot')
+  const start = await dot.boundingBox()
+  const end = await page.locator('[data-state=s3] .node-base').boundingBox()
+  await page.keyboard.down('Shift')
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  checkBranch(await geometry(page), 40, 0)
+  await bridge(page).click()
+  await page.locator('#edge-label').fill('a\n&& b\n&& c')
+  checkBranch(await geometry(page), 40, 0, 60)
+  await page.reload()
+  await expect(dot).toHaveCount(1)
+  checkBranch(await geometry(page), 40, 0, 60)
+})
+
+test('The tallest sibling determines the gap, including after changing Vertical gap', async ({ page }) => {
+  await openVertical(page, 'fork', 'request\n&& ready')
+  const check = async (stem) => {
     const layout = await geometry(page)
-    betweenGroups(layout, horizontal)
-    const label = await page.locator('[data-edge=e4] .edge-bg').evaluate((rect) => {
-      const { width, height } = rect.getBBox()
-      const { e, f } = rect.parentNode.transform.baseVal.getItem(0).matrix
-      return { left: e - width / 2, right: e + width / 2, top: f - height / 2, bottom: f + height / 2 }
-    })
-    centered(layout.groups[0], label, layout.groups[1], horizontal)
-    await expect(page.locator('.junction-dot')).toHaveCount(1)
+    checkBranch(layout, stem, 0, 42)
+    expect(layout.labels[3].top - layout.dots.outgoing).toBeCloseTo(20)
+    expect(layout.groups[1].top - layout.labels[3].bottom).toBeCloseTo(20)
     await expect(page.locator('[data-edge=e2] .label-leader, [data-edge=e4] .label-leader')).toHaveCount(0)
+  }
+  await check(40)
+  const field = page.getByRole('spinbutton', { name: 'Vertical gap', exact: true })
+  await field.fill('100')
+  await field.press('Enter')
+  await check(50)
+  await page.reload()
+  await expect(bridge(page)).toBeVisible()
+  await check(50)
+})
+
+for (const kind of ['fork', 'merge']) {
+  test(`Dragging a ${kind} follows the pointer as the group gap expands and shrinks`, async ({ page }) => {
+    await openVertical(page, kind)
+    const dot = page.locator('svg.drawing .junction-dot')
+    const screenPosition = () =>
+      dot.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, zoom: el.getScreenCTM().a }
+      })
+    const direction = kind === 'fork' ? 1 : -1
+    const check = async (stem) => {
+      const layout = await geometry(page)
+      if (kind === 'fork') checkBranch(layout, stem, 0)
+      else checkBranch(layout, 0, stem)
+    }
+    let stem = 40
+    await check(stem)
+    for (const delta of [32, -20]) {
+      const { x, y, zoom } = await screenPosition()
+      const targetY = y + direction * delta * zoom
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x, targetY, { steps: 6 })
+      // In particular, a merge dragged upwards must not stay put as the
+      // lower group shifts downwards, nor jump back on pointer release.
+      const followsPointer = async () => {
+        const point = await screenPosition()
+        expect(Math.abs(point.x - x)).toBeLessThanOrEqual(1.5)
+        expect(Math.abs(point.y - targetY)).toBeLessThanOrEqual(1.5)
+      }
+      await followsPointer()
+      const { groups, dots } = await geometry(page)
+      const moved = kind === 'fork' ? dots.outgoing - groups[0].bottom : groups[1].top - dots.incoming
+      expect(Math.abs(moved - stem - delta)).toBeLessThanOrEqual(1)
+      stem = moved
+      await check(stem)
+      await page.mouse.up()
+      await followsPointer()
+      await check(stem)
+    }
+    await dot.dblclick()
+    await check(40)
   })
 }
 

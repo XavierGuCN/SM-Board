@@ -38,11 +38,13 @@ function checkActiveCanvas(project, count, active, firstCanvas) {
   // arbitrary settings and hidden content in a removed canvas.
   const placeholder = blank(project.name)
   if (project.verticalGap === legacyVerticalGap) placeholder.verticalGap = legacyVerticalGap
+  // Older cloud archives explicitly stored the former guide default.
+  if (project.showBlocks === true) placeholder.showBlocks = true
   if (
     (count && !active) ||
     !sameProject(
-      { useStateOrder: false, showBlocks: true, ...project },
-      { useStateOrder: false, showBlocks: true, ...placeholder, projectId: project.projectId },
+      { useStateOrder: false, showBlocks: false, ...project },
+      { useStateOrder: false, ...placeholder, projectId: project.projectId },
     )
   )
     throw Error('The removed first canvas cannot be active or contain project data.')
@@ -110,6 +112,7 @@ function read(store, key, receive, optional = false) {
 // memory just as parseProject does for imported projects and local drafts.
 function upgradeDisplay(doc) {
   if (doc && doc.verticalGap === undefined) doc.verticalGap = legacyVerticalGap
+  if (doc && doc.showBlocks === undefined) doc.showBlocks = false
   if (doc?.encoding !== undefined || doc?.lintIgnores !== undefined)
     readFsmSettings(doc, new Set(doc.states.map((state) => state.id)))
   for (const state of doc?.states ?? []) {
@@ -467,7 +470,7 @@ export async function captureTimeline(doc, activeId = 0, backupProjectId, firstC
   // Real canvases, including all versions, retain their own spacing.
   const project =
     firstCanvas === null
-      ? { ...blank(doc.name), verticalGap: legacyVerticalGap, projectId }
+      ? { ...blank(doc.name), verticalGap: legacyVerticalGap, showBlocks: true, projectId }
       : activeId
         ? data.draft
         : (doc ?? data.docs.at(-1))

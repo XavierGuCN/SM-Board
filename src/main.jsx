@@ -226,6 +226,8 @@ function Shortcuts({ close }) {
         <p>
           Select a group to change its border and fill in Group frame. Conditions crossing a frame sit in the
           space between the boxes. The gap grows to fit the label and shrinks again when the text is shorter.
+          Between stacked groups, automatic junctions sit half the vertical gap from the frame. Dragging a
+          junction adjusts the spacing to keep at least 20 px above and below the condition.
         </p>
         <h3>Transitions</h3>
         <p>
@@ -361,7 +363,8 @@ function Shortcuts({ close }) {
         </p>
         <p>
           Horizontal gaps divide the canvas into blocks. When you show or hide signals, the lowest edge of each
-          block moves all columns below it together. Hiding the block guides leaves the layout intact. Set
+          block moves all columns below it together. Block guides are off by default. Choose Auto to see them
+          while dragging states or Always to keep them visible. Set
           Vertical gap in the sidebar and press Enter to apply it to all blocks. New canvases start at S0
           with a {defaultVerticalGap} px gap. Vertical layout and the up and down arrows use this setting.
         </p>
@@ -638,8 +641,8 @@ function App({ initial }) {
       notify('Use a one-line canvas name of up to 128 characters.')
       return
     }
-    // An empty project may still carry the old archive placeholder's gap.
-    const canvas = { ...doc, verticalGap: defaultVerticalGap }
+    // An empty project may still carry the old archive placeholder's layout defaults.
+    const canvas = { ...doc, verticalGap: defaultVerticalGap, showBlocks: false }
     if (withState) {
       const state = makeState(canvas, { x: 0, y: 0 })
       commit(appendState(canvas, state), undefined, 0, session, false, first)
@@ -691,7 +694,7 @@ function App({ initial }) {
     // A table can also create the first canvas from an empty archive.
     if (first === null && !version && (next.states.length || next.texts.length || next.signals.length)) {
       first = tabs.newFirstCanvas()
-      next = { ...next, verticalGap: defaultVerticalGap }
+      next = { ...next, verticalGap: defaultVerticalGap, showBlocks: false }
     }
     const prepared = prepareFrames(next)
     setCurrent({ doc: prepared, activeId: version, session: nextSession, firstCanvas: first })

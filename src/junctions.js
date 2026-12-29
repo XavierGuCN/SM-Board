@@ -168,7 +168,9 @@ export function reserveJunctionSpace(nodes, groups, gap = defaultVerticalGap) {
   const extra = new Map()
   const reserved = new Map()
   for (const group of groups) {
-    if (group.disabled || !vertical(group.side)) continue
+    // Cross-group branches reserve their whole corridor in the reversible
+    // condition pass, including their actual manual or automatic stem.
+    if (group.disabled || !vertical(group.side) || group.frameEdge !== undefined) continue
     const a = byId.get(owner(group))
     const d = sign(group.side)
     const next = a.block + d
@@ -214,6 +216,7 @@ export function junctionPosition(group, nodes, gap = defaultVerticalGap) {
     lane = towards * (vertical(side) ? 120 : 40)
     length = vertical(side) ? length * 2 : outside ? length : length * 0.55
   }
+  if (group.frameEdge !== undefined) length = d * (group.frameEdge - port.y) + gap / 2
   // Pinned and free conditions do not participate in state row spacing.
   // In a tight gap keep the automatic dot between the boxes.
   if (vertical(side) && peers.some((n) => n.role === 'global')) {
@@ -236,6 +239,10 @@ export function junctionPosition(group, nodes, gap = defaultVerticalGap) {
     const position = pinnedPoint({ anchor: preference.anchor, w: 0, h: 0 }, target)
     dx = position.x - port.x
     dy = position.y - port.y
+    // When this stem pushes its own reference row away, keep the requested
+    // offset. Following the displaced pin would consume the label's space.
+    const shift = (target.conditionShift ?? 0) - (node.conditionShift ?? 0)
+    if (group.frameEdge !== undefined && d * shift > 0) dy = preference.dy
     // A moving reference cannot pull the stem back through its own port.
     if (axis === 'x') dx = d * Math.max(10, d * dx)
     else dy = d * Math.max(10, d * dy)

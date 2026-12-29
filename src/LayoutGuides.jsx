@@ -10,30 +10,30 @@ function tetherEnd(target, box) {
 }
 
 // Editing aids sit behind the diagram and stay out of image exports.
-export function LayoutGuides({ graph, showBlocks, selection, drag, zoom }) {
+export function LayoutGuides({ graph, selection, drag, zoom }) {
   const states = graph.nodes.filter((n) => n.kind !== 'text')
   const left = Math.min(...states.map((n) => n.left)) - 24 / zoom
   const right = Math.max(...states.map((n) => n.right)) + 24 / zoom
   const box = graph.nodes.find(
-    (n) => n.anchor && (drag ? drag.positions.has(n.id) : selection?.kind === 'text' && selection.id === n.id),
+    (n) =>
+      n.anchor && (drag ? drag.positions.has(n.id) : selection?.kind === 'text' && selection.id === n.id),
   )
   const target = states.find((n) => n.id === box?.anchor.id)
   const point = target && tetherEnd(target, box)
   const connected = target && graph.edges.some((e) => e.from === box.id && e.to === target.id)
   return (
     <g pointerEvents="none" aria-hidden="true">
-      {showBlocks &&
-        graph.dividers.map((y, index) => (
-          <path
-            key={index}
-            data-block-divider={index + 1}
-            d={`M${left} ${y}H${right}`}
-            stroke="var(--muted)"
-            strokeOpacity=".38"
-            strokeWidth={1 / zoom}
-            strokeDasharray={`${6 / zoom} ${6 / zoom}`}
-          />
-        ))}
+      {graph.dividers.map((y, index) => (
+        <path
+          key={index}
+          data-block-divider={index + 1}
+          d={`M${left} ${y}H${right}`}
+          stroke="var(--muted)"
+          strokeOpacity=".38"
+          strokeWidth={1 / zoom}
+          strokeDasharray={`${6 / zoom} ${6 / zoom}`}
+        />
+      ))}
       {target && (
         <g data-anchor-target={target.id}>
           {!connected && (

@@ -44,6 +44,21 @@ test('layout, notes, formatting, fixed scope order, confirmed One Clock and igno
   assert.ok(all.every((x) => x.id !== 'global0'))
 })
 
+test('Block guides distinguish Auto from On and Off without changing FSM behavior', () => {
+  const a = copy()
+  delete a.showBlocks
+  assert.deepEqual(compare(a, (b) => (b.showBlocks = false)).all, [])
+  for (const [mode, before] of [
+    [false, 'Off'],
+    [true, 'On'],
+  ]) {
+    a.showBlocks = mode
+    const { all, behavior } = compare(a, (b) => (b.showBlocks = 'auto'))
+    assert.deepEqual(behavior, [])
+    assert.deepEqual(all[0].fields, [{ label: 'Block guides', before, after: 'Auto' }])
+  }
+})
+
 test('dynamic G5 tracks each target independently, even with identical following fields', () => {
   const a = copy()
   for (let i = 8; i < 16; i++) a.states.push({ ...a.states[0], id: 'n' + i, code: 'S' + i })

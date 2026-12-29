@@ -96,6 +96,15 @@ test('editor snapshots use the local import model without draft IDs, preserving 
   }
 })
 
+test('shared snapshots preserve only supported block guide modes', () => {
+  for (const showBlocks of [undefined, false, true, 'auto']) {
+    assert.equal(snapshot({ ...editorProject(), showBlocks }).showBlocks, showBlocks ?? false)
+  }
+  for (const showBlocks of [null, 0, 'always', 'false', {}]) {
+    assert.throws(() => snapshot({ ...editorProject(), showBlocks }))
+  }
+})
+
 test('keeps HDL expressions, bit vectors, escaped quotes and brackets as text', () => {
   const doc = editorProject()
   doc.transitions[0].label = '((b<a) ? data:count/2) && ok && (path == "x\\\\y")'

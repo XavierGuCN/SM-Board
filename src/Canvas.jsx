@@ -233,7 +233,7 @@ const Canvas = forwardRef(function Canvas(
     viewRef = useRef({ x: 0, y: 0, z: 1 })
   const [mode, setMode] = useState('select'),
     [space, setSpace] = useState(false)
-  const [view, display] = useState(viewRef.current),
+  const [camera, display] = useState(viewRef.current),
     [ghost, setGhost] = useState(null),
     [from, setFrom] = useState('')
   const [drag, setDrag] = useState(null),
@@ -256,6 +256,13 @@ const Canvas = forwardRef(function Canvas(
         : (globalDraft ?? doc)
     return graphOf(draft, drag)
   }, [doc, drag, preview, globalDraft])
+  // Rows expand downwards. When dragging a merge above its owner, pin
+  // the owner on screen so the dot moves with the pointer. Keep local()
+  // in the original camera coordinates throughout the gesture.
+  const owner = preview?.fixedOwner
+  const movedOwner = owner && graph.nodes.find((n) => n.id === owner.id)
+  const panY = movedOwner ? owner.y - movedOwner.y : 0
+  const view = panY ? { ...camera, y: camera.y + panY * camera.z } : camera
   const hoverNode =
     !editing &&
     !contextMenu &&
@@ -674,11 +681,13 @@ const Canvas = forwardRef(function Canvas(
   function updateJunction(g, p, e) {
     g.lastPoint = p
     const layout = junctionDrag(g, p, viewRef.current.z, e)
-    if (!g.source && !layout.pinning) {
-      // Dragging a stem previews the new route. Keep a dot's wires still
-      // until release so they remain usable as connection targets.
+    const reflow = g.root.frameEdge !== undefined && !g.linkOnly && !layout.dest
+    if ((!g.source || reflow) && !layout.pinning) {
+      // A drop over a state still previews a new connection. Elsewhere
+      // preview the full grouped layout, including the shifted rows.
       setGhost(null)
-      setPreview({ junction: g.root, id: g.id, data: layout.data, guides: layout.guides })
+      const fixedOwner = reflow && g.nodes.find((n) => n.id === (g.root.to ?? g.root.from))
+      setPreview({ junction: g.root, id: g.id, data: layout.data, guides: layout.guides, fixedOwner })
       return
     }
     setPreview(null)
@@ -950,7 +959,10 @@ const Canvas = forwardRef(function Canvas(
         else if (!g.moved) beginLink(owner, g.source)
         else changeMode('select')
       } else if (g.moved) {
-        if (drop.changed) commit(setJunction(doc, g.root, drop.data))
+        if (drop.changed) {
+          if (panY && !drop.pinning) move(view)
+          commit(setJunction(doc, g.root, drop.data))
+        }
         if (drop.anchorTarget) notify('Junction anchored to ' + drop.anchorTarget.code)
         else if (drop.pinning && !drop.data) notify('Choose a state as the anchor.')
       } else choose({ kind: 'edge', id: g.id })
@@ -1231,13 +1243,7 @@ const Canvas = forwardRef(function Canvas(
       >
         <svg className="drawing" width="100%" height="100%" aria-label="State machine canvas">
           <g transform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
-            <LayoutGuides
-              graph={graph}
-              showBlocks={doc.showBlocks !== false}
-              selection={marquee}
-              drag={drag}
-              zoom={view.z}
-            />
+            <LayoutGuides graph={graph} selection={marquee} drag={drag} zoom={view.z} />
             {drag?.guides && <AlignmentGuides guides={drag.guides} zoom={view.z} />}
             <Drawing
               graph={graph}

@@ -70,8 +70,29 @@ function Switch({ active, label, toggle, children }) {
   )
 }
 
+function DisplayMode({ label, icon, mode, autoHint, change, prefix }) {
+  return (
+    <div className="switch-row priority-control" role="group" aria-label={label}>
+      {icon}
+      {label}
+      <div className="priority-modes">
+        {Object.entries(priorityModes).map(([value, name]) => (
+          <button
+            key={value}
+            aria-label={prefix && label + ' ' + name}
+            aria-pressed={mode === value}
+            title={value === 'auto' ? autoHint : undefined}
+            onClick={() => mode !== value && change(value)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function ConditionDisplay({ doc, commit }) {
-  const mode = priorityMode(doc)
   return (
     <>
       <Switch
@@ -101,28 +122,17 @@ function ConditionDisplay({ doc, commit }) {
           Border
         </label>
       </div>
-      <div className="switch-row priority-control" role="group" aria-label="Priorities">
-        <span className="code priority-label" aria-hidden="true">
-          P1
-        </span>
-        Priorities
-        <div className="priority-modes">
-          {Object.entries(priorityModes).map(([value, label]) => (
-            <button
-              key={value}
-              aria-pressed={mode === value}
-              title={
-                value === 'auto'
-                  ? 'Show priorities for multiple outgoing transitions, including global conditions'
-                  : undefined
-              }
-              onClick={() => mode !== value && commit({ ...doc, priorityMode: value })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <DisplayMode
+        label="Priorities"
+        icon={
+          <span className="code priority-label" aria-hidden="true">
+            P1
+          </span>
+        }
+        mode={priorityMode(doc)}
+        autoHint="Show priorities for multiple outgoing transitions, including global conditions"
+        change={(priorityMode) => commit({ ...doc, priorityMode })}
+      />
     </>
   )
 }
@@ -176,13 +186,24 @@ export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, sign
         <Switch label="Flow animation" active={showFlow} toggle={toggleFlow}>
           <MoveRight />
         </Switch>
-        <Switch
-          label="Show block guides"
-          active={doc.showBlocks !== false}
-          toggle={() => commit({ ...doc, showBlocks: doc.showBlocks === false })}
-        >
-          <Rows3 />
-        </Switch>
+        {manage ? (
+          <DisplayMode
+            label="Block guides"
+            icon={<Rows3 />}
+            mode={doc.showBlocks === 'auto' ? 'auto' : doc.showBlocks ? 'always' : 'off'}
+            autoHint="Show block guides only while dragging states"
+            change={(mode) => commit({ ...doc, showBlocks: mode === 'auto' ? 'auto' : mode === 'always' })}
+            prefix
+          />
+        ) : (
+          <Switch
+            label="Show block guides"
+            active={doc.showBlocks === true}
+            toggle={() => commit({ ...doc, showBlocks: doc.showBlocks !== true })}
+          >
+            <Rows3 />
+          </Switch>
+        )}
         {manage && <GapControl {...{ doc, commit, notify }} />}
       </section>
       {(manage || !!doc.signals.length) && (

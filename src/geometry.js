@@ -18,7 +18,7 @@ import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.j
 import { pinAt, pinnedPoint, nearestState } from './anchors.js'
 import { clamp, defaultShape, defaultVerticalGap } from './model.js'
 import { canvasPriorities } from './priorities.js'
-import { groupFrames, reserveConditionSpace } from './groupLayout.js'
+import { groupFrames, markFramePorts, reserveConditionSpace } from './groupLayout.js'
 import { placeLabels, globalBadges } from './labels.js'
 import { mono, sans, layoutRichBox, widestLine } from './richLayout.js'
 export { mono, sans }
@@ -466,6 +466,8 @@ function measureCondition(doc, e, a, b, priority = '', crossing = false) {
 export function placedNodes(doc, drag = null, labels, measured) {
   const nodes = positioned(nodeRects(doc), doc.verticalGap)
   const ports = portGroups(doc, nodes)
+  const lookup = new Map(nodes.map((n) => [n.id, n]))
+  if (ports.length && doc.groups?.length) markFramePorts(ports, groupFrames(doc.groups, lookup), lookup)
   reserveJunctionSpace(nodes, ports, doc.verticalGap)
   if (doc.groups?.length || doc.showLabels !== false) {
     labels ??= canvasPriorities(doc).labels
@@ -475,7 +477,6 @@ export function placedNodes(doc, drag = null, labels, measured) {
       return condition
     })
   }
-  const lookup = new Map(nodes.map((n) => [n.id, n]))
   for (const n of nodes) {
     const move = drag?.positions?.get(n.id) ?? (n.id === drag?.id ? drag : null)
     const state = lookup.get(n.anchor?.id)
@@ -496,7 +497,8 @@ export function graphOf(doc, drag = null) {
   const measured = new Map()
   const nodes = placedNodes(doc, drag, labels, measured).filter((n) => !n.hidden)
   const movingStates = !!drag && nodes.some((n) => n.kind !== 'text' && drag.positions?.has(n.id))
-  const dividers = dividersOf(nodes, movingStates)
+  const showBlocks = doc.showBlocks === true || (doc.showBlocks === 'auto' && movingStates)
+  const dividers = showBlocks ? dividersOf(nodes, movingStates) : []
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const lookup = new Map(nodes.map((n) => [n.id, n]))
   const groups = groupFrames(doc.groups, lookup)
@@ -537,6 +539,7 @@ export function graphOf(doc, drag = null) {
     }
   })
   const ports = sharedPorts({ transitions: edges }, nodes, (edge) => edge)
+  markFramePorts(ports, groups, lookup)
   const junctions = routeJunctions(ports, lookup, edges, nodes, doc.verticalGap)
   // A shared branch must stay attached to its fork or merge when reset.
   for (const e of edges) {

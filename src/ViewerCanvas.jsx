@@ -198,12 +198,7 @@ export default function ViewerCanvas({ doc, graph, showFlow, panel, select, moda
           aria-label="State machine canvas"
         >
           <g transform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
-            <LayoutGuides
-              graph={graph}
-              selection={selection}
-              showBlocks={doc.showBlocks !== false}
-              zoom={view.z}
-            />
+            <LayoutGuides graph={graph} selection={selection} zoom={view.z} />
             <Diagram graph={graph} selection={selection} zoom={view.z} showFlow={showFlow} readOnly />
           </g>
         </svg>

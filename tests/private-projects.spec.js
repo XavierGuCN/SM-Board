@@ -103,6 +103,7 @@ test('private history travels across devices, downloads cleanly, survives trash 
   await page.getByRole('tab', { name: 'Working draft', exact: true }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click()
   await expect(page.getByRole('tab', { name: /V01/ })).toBeVisible()
+  await button(page, 'Block guides Auto').click()
   await button(page, 'State Encoding').click()
   const panel = page.getByRole('dialog', { name: 'State Encoding' })
   await panel.getByText('One-hot', { exact: true }).first().click()
@@ -143,6 +144,8 @@ test('private history travels across devices, downloads cleanly, survives trash 
   expect(backup.versions).toHaveLength(1)
   expect(backup.project.name).toBe('Vault α')
   expect(backup.project.encoding).toEqual({ mode: 'binary' })
+  expect(backup.project.showBlocks).toBe(false)
+  expect(backup.versions[0].doc.showBlocks).toBe('auto')
   expect(backup.project.lintIgnores).toBeUndefined()
   expect(backup.versions[0].doc.encoding).toEqual({ mode: 'one-hot' })
   expect(backup.versions[0].doc.lintIgnores).toHaveLength(1)
@@ -155,6 +158,7 @@ test('private history travels across devices, downloads cleanly, survives trash 
   await device.locator('[title="Open Vault renamed"]').click()
   await expect(device).toHaveURL(/\?copy=/)
   await expect(device.getByRole('tab', { name: /V01/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(button(device, 'Block guides Auto')).toHaveAttribute('aria-pressed', 'true')
   await expect(button(device, 'Project menu')).toContainText('Vault renamed')
   expect(await device.evaluate((k) => JSON.parse(localStorage.getItem(k)).name, draft)).toBe(
     'Existing local draft',

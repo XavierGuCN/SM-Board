@@ -49,7 +49,7 @@ function gap(a, b, axis) {
   return { axis, from, to, space: b[start] - a[end], middle: (a[end] + b[start]) / 2, a, b }
 }
 
-function between(a, b, edge) {
+function between(a, b, edge, dots) {
   if (a === b) return
   const row = gap(a, b, y)
   const column = gap(a, b, x)
@@ -63,7 +63,54 @@ function between(a, b, edge) {
     const returning = edge.startPort === edge.endPort
     return horizontal(edge.startPort) === returning ? row : column
   }
+  // There can be a large horizontal offset between two vertically connected
+  // groups. A fork above the lower row still needs vertical clearance.
+  if (edge) {
+    const down = a === row.a
+    const start = edge.startPort ?? edge.fromPort
+    const end = edge.endPort ?? edge.toPort
+    const ahead = down ? 'bottom' : 'top'
+    const back = down ? 'top' : 'bottom'
+    if ((start === ahead && (end === back || edge.junctionKey)) || (end === back && edge.mergeKey)) return row
+    if (dots?.some((dot) => dot.frameEdge !== undefined && dot.side === (dot.incoming ? back : ahead)))
+      return row
+  }
   return row.space >= column.space ? row : column
+}
+
+// The shared port is a layout object, never persisted. Use the same frame
+// edge when reserving space and when routing the rendered junction.
+export function markFramePorts(ports, frames, lookup) {
+  if (!ports.length || !frames.length) return
+  const byState = frameIndex(frames)
+  for (const port of ports) {
+    const { side } = port
+    if (port.disabled || (side !== 'bottom' && side !== 'top')) continue
+    const owner = port.to ?? port.from
+    const frame = byState.get(owner)
+    const state = lookup.get(owner)
+    const box = frame ?? state
+    // An internal branch must turn before the next member, not after
+    // the far edge of its own group.
+    if (
+      frame &&
+      [...port.peers].some((id) => {
+        if (byState.get(id) !== frame) return false
+        const peer = lookup.get(id)
+        return side === 'bottom' ? peer.top >= state.bottom : peer.bottom <= state.top
+      })
+    )
+      continue
+    for (const id of port.peers) {
+      const other = byState.get(id)
+      if (other === frame || lookup.get(id)?.kind === 'text') continue
+      const row = gap(box, other ?? lookup.get(id), y)
+      if (row && box === (side === 'bottom' ? row.a : row.b)) {
+        port.frameEdge = box[side]
+        break
+      }
+    }
+  }
 }
 
 // Insert space at an empty row or column boundary. All members beyond it
@@ -139,9 +186,18 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
   const dots = new Map()
   for (const port of ports) {
     if (port.disabled) continue
-    // A user-positioned dot may be pinned to the very row being moved.
-    // Use its natural stem for clearance to avoid a feedback loop.
-    const dot = junctionPosition({ ...port, preference: undefined }, lookup, doc.verticalGap)
+    const owner = port.to ?? port.from
+    const frame = byState.get(owner)
+    // A pin on the opposite row moves with that row. Use its stored port
+    // offset in the spacing pass so the requested gap cannot feed itself.
+    let preference
+    if (port.frameEdge !== undefined) {
+      port.frameEdge = (frame ?? lookup.get(owner))[port.side]
+      preference = port.preference
+      const target = preference?.anchor?.id
+      if (target && byState.get(target) !== frame) preference = { ...preference, anchor: undefined }
+    }
+    const dot = junctionPosition({ ...port, preference }, lookup, doc.verticalGap)
     for (const id of dot.edgeIds) {
       if (!dots.has(id)) dots.set(id, [])
       dots.get(id).push(dot)
@@ -155,16 +211,17 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
     const to = byState.get(b.id)
     const crossing = from !== to
     // Separate rows, never two neighbours in the same horizontal run.
-    const channel = crossing ? between(from ?? a, to ?? b) : gap(a, b, y)
+    const channel = crossing ? between(from ?? a, to ?? b, edge, dots.get(edge.id)) : gap(a, b, y)
     if (!channel || a === b) continue
     if (!crossing && gap(a, b, x)) {
       const vertical = (side) => side === 'top' || side === 'bottom'
       const viaStem = dots.get(edge.id)?.some((dot) => vertical(dot.side))
-      if (!viaStem && !vertical(edge.fromPort) && !vertical(edge.toPort) && edge.route !== 'vertical') continue
+      if (!viaStem && !vertical(edge.fromPort) && !vertical(edge.toPort) && edge.route !== 'vertical')
+        continue
     }
     const label = measureLabel(edge, a, b, crossing)
     if (!crossing && !label.lines.length) continue
-    if (!label.labelWidth) continue
+    if (!label.labelWidth && !(crossing && channel.axis === y)) continue
     // Keep the midpoint on the private leg even if a fork or merge sits
     // outside the frame. Its shared stem must stay clear of the label.
     const { coord, start, end, size } = channel.axis
@@ -186,14 +243,17 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
         after = Math.max(after, box[start] - position)
       }
     }
-    // The label between two frames is centered in the full gap. Inside
-    // a group (or outside all groups) it sits on its own private branch.
-    const stems = crossing ? 2 * Math.max(before, after) : before + after
-    if (crossing) reserve(channel, (channel.axis === y ? 24 : label[size]) + 32 + stems)
-    if (channel.axis === y && label.lines.length) {
+    // Horizontal channels retain their centered lane. Vertical labels sit
+    // between actual branch ends, so count each shared stem just once.
+    if (channel.axis === x) {
+      reserve(channel, label[size] + 32 + 2 * Math.max(before, after))
+    } else if (crossing) {
+      const clearance = label.labelWidth ? label.labelHeight + 40 : 24
+      verticalLabels.push({ a, b, crossing, height: before + clearance + after })
+    } else if (label.lines.length) {
       // Leave room for the arrow even in a very tight manually stacked row.
       const padding = label.lines.length > 1 ? 40 : 24
-      verticalLabels.push({ a, b, crossing, height: label.labelHeight + padding + stems })
+      verticalLabels.push({ a, b, crossing, height: label.labelHeight + padding + before + after })
     }
   }
   for (const axis of [y, x]) expand(states, axis, requests[axis.coord])
@@ -217,7 +277,24 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
 export function gapMidpoint(edge, a, b) {
   const channel = between(a, b, edge)
   if (!channel || ((a.ids || b.ids) && channel.space < edge[channel.axis.size])) return edge.mid
-  const { axis, middle } = channel
+  const { axis } = channel
+  let middle = channel.middle
+  if (axis === y && (a.ids || b.ids) && (edge.junctionKey || edge.mergeKey)) {
+    // The routed endpoints include secondary taps and manual offsets.
+    // Clip only the shared ends, preserving the full frame on the other side.
+    const down = a === channel.a
+    let top = channel.a.bottom
+    let bottom = channel.b.top
+    if (edge.junctionKey && edge.startPort === (down ? 'bottom' : 'top')) {
+      if (down) top = Math.max(top, edge.points[0].y)
+      else bottom = Math.min(bottom, edge.points[0].y)
+    }
+    if (edge.mergeKey && edge.endPort === (down ? 'top' : 'bottom')) {
+      if (down) bottom = Math.min(bottom, edge.points.at(-1).y)
+      else top = Math.max(top, edge.points.at(-1).y)
+    }
+    if (bottom - top >= edge.labelHeight) middle = (top + bottom) / 2
+  }
   const coord = axis.coord
   const cross = axis === y ? 'x' : 'y'
   // If a whole segment lies across the center, use its own midpoint as

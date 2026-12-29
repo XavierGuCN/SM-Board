@@ -54,6 +54,30 @@ test('New canvases use 80 px while imports and deleted-canvas archives retain th
   await assert.rejects(load(invalid))
 })
 
+test('Block guides default off and retain each canvas mode across cloud backups and local imports', async () => {
+  assert.equal(blank().showBlocks, false)
+  const versions = [undefined, false, true, 'auto'].map((showBlocks, i) => ({
+    name: 'Canvas ' + i,
+    time: i,
+    starred: false,
+    doc: { ...blank(), showBlocks },
+  }))
+  for (const showBlocks of [undefined, false, true]) {
+    const data = { ...project(), project: { ...blank(), showBlocks }, firstCanvas: null, active: 4, versions }
+    for (const source of [data, cloud(data)]) {
+      const loaded = await load(source)
+      assert.deepEqual(
+        loaded.versions.map((v) => v.doc.showBlocks),
+        [false, false, true, 'auto'],
+      )
+    }
+  }
+  versions[0].doc.showBlocks = 'sometimes'
+  const invalid = { ...project(), versions }
+  assert.throws(() => cloud(invalid))
+  await assert.rejects(load(invalid))
+})
+
 test('Removing the first canvas keeps the selected version, old counters and independent IDs', async () => {
   const versions = [
     { name: 'V01', time: 1, starred: false, doc: blank('Older') },

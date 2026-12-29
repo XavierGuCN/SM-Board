@@ -55,7 +55,8 @@ async function boxes(page) {
 
 function checkRows(before, after) {
   const shift = after.S1.bottom - before.S1.bottom
-  const lastRowShift = Math.max(after.S2.bottom, after.S4.bottom) - Math.max(before.S2.bottom, before.S4.bottom)
+  const lastRowShift =
+    Math.max(after.S2.bottom, after.S4.bottom) - Math.max(before.S2.bottom, before.S4.bottom)
   expect(after.S1.top).toBe(before.S1.top)
   for (const id of ['S2', 'S4']) expect(after[id].top - before[id].top).toBe(shift)
   for (const id of ['S3', 'S5']) expect(after[id].top - before[id].top).toBe(lastRowShift)
@@ -122,21 +123,26 @@ test('中间块以最下沿为准，两列轮流增高时下方两列保持原�
   expect(await boxes(page)).toEqual(before)
 })
 
-test('分块参考线可隐藏，隐藏后布局继续联动，显示时也不会导出到 SVG', async ({ page }) => {
+const guideMode = (page, mode) => page.getByRole('button', { name: 'Block guides ' + mode, exact: true })
+
+test('Block guides default to Off, preserve layout and stay out of SVG exports', async ({ page }) => {
   const lines = page.locator('svg.drawing [data-block-divider]')
-  const show = page.getByRole('switch', { name: 'Show block guides' })
-  await expect(show).toBeChecked()
-  await expect(lines).toHaveCount(2)
+  await expect(guideMode(page, 'Off')).toHaveAttribute('aria-pressed', 'true')
+  await expect(lines).toHaveCount(0)
   const before = await boxes(page)
-  await show.click()
+  await guideMode(page, 'Always').click()
+  await expect(lines).toHaveCount(2)
+  await guideMode(page, 'Off').click()
   await expect(lines).toHaveCount(0)
   expect(await boxes(page)).toEqual(before)
   const expanded = await toggle(page, 0, 1)
   checkRows(before, expanded)
   await page.reload()
-  await expect(show).not.toBeChecked()
+  await expect(guideMode(page, 'Off')).toHaveAttribute('aria-pressed', 'true')
   await expect(lines).toHaveCount(0)
-  await show.click()
+  await guideMode(page, 'Always').click()
+  await page.reload()
+  await expect(guideMode(page, 'Always')).toHaveAttribute('aria-pressed', 'true')
   await expect(lines).toHaveCount(2)
   expect(await boxes(page)).toEqual(expanded)
   await click(page, 'Export')
@@ -145,4 +151,38 @@ test('分块参考线可隐藏，隐藏后布局继续联动，显示时也不�
   const svg = await readFile(await (await pending).path(), 'utf8')
   expect(svg).toContain('STEP_S4')
   expect(svg).not.toContain('data-block-divider')
+})
+
+test('Auto shows block guides only during a state drag and hides them on release or cancel', async ({
+  page,
+}) => {
+  const lines = page.locator('svg.drawing [data-block-divider]')
+  const start = async () => {
+    const r = await state(page, 'S4').boundingBox()
+    await page.mouse.move(r.x + 24, r.y + 20)
+    await page.mouse.down()
+    await expect(lines).toHaveCount(0)
+    await page.mouse.move(r.x + 56, r.y + 20, { steps: 4 })
+  }
+  await start()
+  await expect(lines).toHaveCount(0)
+  await page.mouse.up()
+  await guideMode(page, 'Auto').click()
+  await page.reload()
+  await expect(guideMode(page, 'Auto')).toHaveAttribute('aria-pressed', 'true')
+  await expect(lines).toHaveCount(0)
+  await start()
+  await expect(lines).toHaveCount(2)
+  await page.mouse.up()
+  await expect(lines).toHaveCount(0)
+  await start()
+  await expect(lines).toHaveCount(2)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(lines).toHaveCount(0)
+  await page.mouse.up()
+  await page.keyboard.down('Space')
+  await start()
+  await expect(lines).toHaveCount(0)
+  await page.mouse.up()
+  await page.keyboard.up('Space')
 })

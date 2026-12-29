@@ -15,6 +15,7 @@ const storage = (page) => page.evaluate(() => ({ ...localStorage }))
 
 async function viewProject(page, request) {
   const data = structuredClone(fixture)
+  data.showBlocks = 'auto'
   data.groups = [{ id: 'group1', name: '启动', ids: ['n0', 'n1'] }]
   const note = '等待反馈 < 5 & "ready"'
   data.states[3].note = note
@@ -78,6 +79,13 @@ test('Viewer inspects the original diagram and tables without editor actions or 
   await expect(item).toHaveAttribute('transform', position)
   await expect(page.locator('.edge-flow')).toHaveCount(3)
   await button(page, 'Display options').click()
+  const guides = page.getByRole('switch', { name: 'Show block guides' })
+  await expect(guides).not.toBeChecked()
+  await expect(page.locator('[data-block-divider]')).toHaveCount(0)
+  await guides.click()
+  await expect(page.locator('[data-block-divider]')).toHaveCount(2)
+  await guides.click()
+  await expect(page.locator('[data-block-divider]')).toHaveCount(0)
   const highlight = page.locator('.signal-section').getByRole('switch', { name: 'Mark Changes' })
   await expect(highlight).toHaveAttribute('aria-checked', 'false')
   await highlight.click()
