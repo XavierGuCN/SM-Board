@@ -1,6 +1,7 @@
 import React from 'react'
 import { Globe } from 'lucide-react'
 import { globalBox } from './globalBox.js'
+import { describedOutput } from './outputBehavior.js'
 import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
@@ -153,7 +154,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
               transform={`translate(0,${sig.y})`}
               fontFamily={mono}
             >
-              <title>{sig.name + ' = ' + value}</title>
+              <title>{sig.name + ' = ' + (interactive ? describedOutput(n, sig) : value)}</title>
               <Lines
                 data-field="name"
                 rich={sig.rich?.name}
@@ -164,6 +165,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
                 fill={tones.text}
               />
               <rect
+                className="output-chip"
                 x={w - vw - 16}
                 y={-sig.chipHeight / 2}
                 width={vw}

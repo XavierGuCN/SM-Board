@@ -4,6 +4,7 @@ import { DisplayOptions } from './Sidebar'
 import { Formatted } from './TransitionTable'
 import { shapeNames } from './shapes'
 import { toggled } from './model'
+import { initialOutput, isCounter } from './outputBehavior.js'
 import { conditionSummary, editableLabel, isUnconfirmedClock, oneClockLabel } from './conditionText'
 import { includesSource, sourceLabel, sourceSet } from './conditionSources'
 import { orderedRules, rulesForState } from './priorities'
@@ -186,9 +187,16 @@ function Details({ doc, graph, panel, select, commit }) {
                   <Field
                     item={item}
                     field={'value:' + sig.id}
-                    fallback={item.values[sig.id] ?? sig.defaultValue}
+                    fallback={item.values[sig.id] ?? initialOutput(sig)}
                   />
                 </div>
+                {isCounter(sig) && (
+                  <small>
+                    FSM Counter · Reset to {sig.defaultValue}
+                    {sig.resetCondition && ' when ' + sig.resetCondition}
+                  </small>
+                )}
+                {item.outputNotes?.[sig.id] && <small>{item.outputNotes[sig.id]}</small>}
                 {sig.description && <small>{sig.description}</small>}
               </div>
             ))}

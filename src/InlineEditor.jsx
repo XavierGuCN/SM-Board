@@ -19,7 +19,7 @@ export function renderNote(item) {
 }
 
 function positionEditor(panel, canvas, info, view) {
-  const { scope, text } = inlineTarget(canvas, info)
+  const { scope, text, chip } = inlineTarget(canvas, info)
   const rect = canvas.getBoundingClientRect()
   const { width: w, height: h } = rect
   const { comment, point, advanced, baseSize } = info
@@ -38,7 +38,13 @@ function positionEditor(panel, canvas, info, view) {
   }
   const box = bounds(scope?.querySelector('.edge-label,.node-base,.note-base,.text-base') || scope)
   const field = bounds(text || scope?.querySelector('.edge-label') || scope)
-  if (comment) {
+  // An empty SVG text element has no glyph bounds. Anchor its caret to the
+  // value chip instead of the SVG origin, even when the user clicks its padding.
+  const emptyChip = chip && !field.width && bounds(chip)
+  if (emptyChip) {
+    width = Math.max(40, emptyChip.width / view.z)
+    y = emptyChip.y + emptyChip.height / 2 - (baseSize * 0.7 + 4) * z
+  } else if (comment) {
     width = Math.min(324, w - 16)
     const px = point?.x ?? box.x + box.width
     const py = point?.y ?? box.y
@@ -76,6 +82,7 @@ function positionEditor(panel, canvas, info, view) {
     width: comment || advanced || info.kind === 'text' ? size + 'px' : 'max-content',
     '--inline-max': Math.min(520, maxH - (comment ? 90 : advanced ? 24 : 12)) + 'px',
   })
+  if (emptyChip) x = emptyChip.x + (emptyChip.width - panel.offsetWidth * z) / 2
   panel.style.left = clamp(x, 8, w - panel.offsetWidth * z - 8) + 'px'
   panel.style.top = clamp(y, 8, h - panel.offsetHeight * z - 8) + 'px'
   return box
@@ -254,7 +261,10 @@ export default function InlineEditor({
           <div
             className="inline-body formatted-text"
             ref={body}
-            style={{ textAlign: item.align, lineHeight: isGlobal ? globalBox.leading + 'px' : undefined }}
+            style={{
+              textAlign: info.signal && !info.value ? 'center' : item.align,
+              lineHeight: isGlobal ? globalBox.leading + 'px' : undefined,
+            }}
           />
         )}
         {error && (

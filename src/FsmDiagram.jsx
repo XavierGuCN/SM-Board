@@ -23,6 +23,12 @@ const drawingStyles = `
     stroke-width: max(2.5px, var(--trace-width));
   }
   .edge.active .edge-bg { stroke-width: 1.5; fill: var(--trace-fill); }
+  .output.active > .output-chip {
+    stroke: var(--trace);
+    stroke-width: max(1.5px, var(--trace-width));
+    fill: var(--trace-fill);
+  }
+  .output.active > text, .output.active tspan { fill: var(--trace); }
   .edge.active text, .global-badge:hover text, #tip1 path, .junction.active .junction-dot {
     fill: var(--trace);
   }
@@ -33,7 +39,12 @@ function hit(target, graph) {
     '[data-global-edge],[data-state],[data-edge],[data-text],[data-junction]',
   )?.dataset
   if (!data) return null
-  if (data.state) return { kind: 'state', id: data.state }
+  if (data.state) {
+    const signalId = target.closest('[data-signal]')?.dataset.signal
+    if (!signalId) return { kind: 'state', id: data.state }
+    if (target.closest('[data-field="name"]')) return { kind: 'signal', id: signalId }
+    return { kind: 'state', id: data.state, signalId }
+  }
   if (data.text) return target.closest('.global-box') ? { kind: 'text', id: data.text } : null
   const id = data.globalEdge || data.edge || graph.junctions.find((j) => j.key === data.junction)?.edgeIds[0]
   return id ? { kind: 'edge', id } : null
@@ -48,9 +59,30 @@ function include(box, node) {
   return { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top }
 }
 
+function outputFrame(node, signalId, size) {
+  if (!node || centered(node, size, 1).z >= 0.7) return node
+  // Very tall states may contain hundreds of signals. Keep the output legible.
+  const row = node.outputs?.find((s) => s.id === signalId)
+  return row ? { x: node.x, y: node.top + row.y, w: node.w, h: row.chipHeight + 8 } : node
+}
+
 function frame(graph, selection, size) {
   if (!selection) return null
   const node = (id) => graph.nodes.find((n) => n.id === id)
+  if (selection.kind === 'signal') {
+    // Register declarations have no owner state. Locate a visible occurrence,
+    // leaving the diagram unchanged when the project hides this signal.
+    const first = graph.nodes.find((n) => n.outputs?.some((s) => s.id === selection.id))
+    return outputFrame(first, selection.id, size)
+  }
+  if (selection.signalId) {
+    const first = node(selection.id)
+    if (first && selection.stateIds) {
+      const group = selection.stateIds.reduce((box, id) => include(box, node(id)), first)
+      if (centered(group, size, 1).z >= 0.65) return group
+    }
+    return outputFrame(first, selection.signalId, size)
+  }
   if (selection.kind !== 'edge') return node(selection.id)
   const edge = graph.edges.find((e) => e.id === selection.id)
   if (!edge) return null
@@ -91,6 +123,10 @@ export default function FsmDiagram({ doc, selection, onSelect }) {
     [size, graph],
   )
   const { x, y, z } = manual || fit
+  const selectedNodes = useMemo(
+    () => (selection?.stateIds ? { kind: 'multi', ids: selection.stateIds } : selection),
+    [selection],
+  )
   const selectedEdge = selection?.kind === 'edge' && graph.edges.find((e) => e.id === selection.id)
   const source = selectedEdge?.global ? selectedEdge.from : undefined
   const grid = 22 * z * 2 ** Math.max(0, Math.ceil(Math.log2(0.65 / z)))
@@ -112,6 +148,24 @@ export default function FsmDiagram({ doc, selection, onSelect }) {
     const target = frame(graph, selection, size)
     if (target) setManual((prev) => centered(target, size, Math.max(1.1, prev?.z || fit.z)))
   }, [selection, graph, size, fit])
+
+  // Output highlights belong to the preview only, never the canvas or its exports.
+  useLayoutEffect(() => {
+    const signalId = selection?.kind === 'signal' ? selection.id : selection?.signalId
+    if (!signalId || !root) return
+    const row = '.output[data-signal="' + CSS.escape(signalId) + '"]'
+    const selector =
+      selection.kind === 'state'
+        ? (selection.stateIds ?? [selection.id])
+            .map((id) => '[data-state="' + CSS.escape(id) + '"] ' + row)
+            .join(',')
+        : row
+    const matches = root.querySelectorAll(selector)
+    for (const el of matches) el.classList.add('active')
+    return () => {
+      for (const el of matches) el.classList.remove('active')
+    }
+  }, [root, graph, selection])
 
   // Zoom around the cursor or pinch midpoint, preserving the world point there.
   const adjust = useCallback(
@@ -239,7 +293,7 @@ export default function FsmDiagram({ doc, selection, onSelect }) {
                 }}
               >
                 <style>{drawingStyles}</style>
-                <Diagram graph={graph} zoom={z} selection={selection} from={source} readOnly />
+                <Diagram graph={graph} zoom={z} selection={selectedNodes} from={source} readOnly />
               </svg>
             ) : (
               <span>No states yet</span>

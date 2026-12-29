@@ -190,3 +190,75 @@ for (const [encoding, width, unused] of [
     end`,
   )
 }
+
+// Part 3 samples the current state before the register advances. Check the
+// counter at wraparound and let a transition depend on its registered value.
+for (const beginEnd of [true, false]) {
+  const { code, error, diagnostics } = generateFsmCode(
+    {
+      ...blank(),
+      initial: 'IDLE',
+      signals: [
+        {
+          id: 'c',
+          name: 'watchdogtimer',
+          kind: 'counter',
+          width: 3,
+          defaultValue: '6',
+          resetCondition: 'reset_counter',
+        },
+        { id: 'e', name: 'o_ena', width: 1, defaultValue: '0' },
+      ],
+      states: ['IDLE', 'COUNT', 'FAULT', 'CLEAR'].map((name, i) => ({
+        id: name,
+        name,
+        code: 'S' + i,
+        values: {
+          c: ['Hold', 'Increment', 'Complex Behav', 'Reset'][i],
+          e: ['1', 'hold', 'Complex Behav', '0'][i],
+        },
+        ...(name === 'FAULT' && {
+          outputNotes: { c: 'Handle fault\nwatchdogtimer <= 0;', e: '用户处理\ro_ena <= 0;' },
+        }),
+      })),
+      transitions: [
+        { id: 'a', from: 'IDLE', to: 'COUNT', label: 'One Clock' },
+        { id: 'b', from: 'COUNT', to: 'FAULT', label: "watchdogtimer == 3'd0" },
+        { id: 'c', from: 'FAULT', to: 'CLEAR', label: 'One Clock' },
+        { id: 'd', from: 'CLEAR', to: 'IDLE', label: 'One Clock' },
+      ],
+    },
+    { beginEnd },
+  )
+  assert.equal(error, '')
+  assert.equal(diagnostics.length, 2)
+  await simulate(
+    code,
+    'reg reset_counter = 0;',
+    `
+    task tick(input [1:0] state_q, input [2:0] count_q, input enable_q);
+      begin
+        #1 i_clk_int = 1; #1;
+        if (cur_state !== state_q || watchdogtimer !== count_q || o_ena !== enable_q)
+          $fatal(1, "state %d count %d enable %d", cur_state, watchdogtimer, o_ena);
+        i_clk_int = 0;
+      end
+    endtask
+    initial begin
+      #1 i_rstn_sync = 0; #1;
+      if (cur_state !== IDLE || watchdogtimer !== 6 || o_ena !== 0) $fatal(1, "Output reset");
+      i_rstn_sync = 1;
+      tick(COUNT, 6, 1);
+      tick(COUNT, 7, 1);
+      reset_counter = 1;
+      tick(COUNT, 6, 1);
+      reset_counter = 0;
+      tick(COUNT, 7, 1);
+      tick(COUNT, 0, 1);
+      tick(FAULT, 1, 1);
+      tick(CLEAR, 1, 1);
+      tick(IDLE, 6, 0);
+      $display("PASS: counter priority, wrap, output hold, complex TODO, beginEnd=${beginEnd}");
+    end`,
+  )
+}

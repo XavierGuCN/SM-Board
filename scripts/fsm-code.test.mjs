@@ -454,3 +454,151 @@ test('ST03 is an error even when RTL can show a disambiguated parameter', () => 
   assert.match(diagnostics[0].message, /ST03.*IDLE_2/)
   assert.equal(diagnostics[0].target.id, 's1')
 })
+
+function withOutputs() {
+  const doc = project(['IDLE', 'STANDBY', 'WAIT_ACK', 'FAULT'])
+  doc.signals = [
+    {
+      id: 'w',
+      kind: 'counter',
+      name: 'watchdogtimer',
+      width: 16,
+      defaultValue: '7',
+      resetCondition: 'reset_counter &&\n ready',
+    },
+    { id: 'e', name: 'o_ena', width: 1, defaultValue: '0' },
+  ]
+  doc.states.forEach((state, i) => {
+    state.values = { w: ['Reset', 'Increment', 'Hold', 'Complex Behav'][i], e: ['0', '1', '', 'Hold'][i] }
+  })
+  doc.states[3].outputNotes = { w: '等待应答\r\nend // unfinished\u2028`include "test.sv"\n*/ output = 1;' }
+  return doc
+}
+
+test('Part 3 emits synchronous counters and registered outputs with reset priority and safe TODO branches', () => {
+  const doc = withOutputs()
+  const original = structuredClone(doc)
+  for (const beginEnd of [true, false]) {
+    const result = generateFsmCode(doc, {
+      current: 'state_q',
+      clock: 'clk_ref',
+      reset: 'por_n',
+      indentSize: 3,
+      beginEnd,
+    })
+    const { code, parts, lines, diagnostics } = result
+    const logic = parts[3]
+    assert.equal(result.error, '')
+    assert.equal(lines.map((line) => line.text).join('\n') + '\n', code)
+    assert.equal(logic.match(/always @\(posedge clk_ref or negedge por_n\) begin/g).length, 2)
+    assert.match(logic, /reg \[15:0\] watchdogtimer;\nreg o_ena;/)
+    const block = beginEnd ? ' begin' : ''
+    const reset = logic.indexOf("if (por_n == 1'b0)" + block + "\n      watchdogtimer <= 16'd7;")
+    const clear = logic.indexOf(
+      'else if (reset_counter && ready)' + block + "\n      watchdogtimer <= 16'd7;",
+    )
+    const count = logic.indexOf(
+      'else if (state_q == STANDBY)' + block + "\n      watchdogtimer <= watchdogtimer + 16'd1;",
+    )
+    assert.ok(reset > 0 && clear > reset && count > clear)
+    assert.ok(logic.includes('else if (state_q == IDLE)' + block + "\n      watchdogtimer <= 16'd7;"))
+    assert.ok(logic.includes('else if (state_q == STANDBY)' + block + "\n      o_ena <= 1'b1;"))
+    assert.ok(logic.includes('else if (state_q == IDLE)' + block + "\n      o_ena <= 1'b0;"))
+    assert.ok(logic.includes('else' + block + '\n      watchdogtimer <= watchdogtimer;'))
+    assert.ok(logic.includes('else' + block + '\n      o_ena <= o_ena;'))
+    assert.doesNotMatch(logic, /state_q == WAIT_ACK|\t|\r|\u2028/)
+    const placeholder = logic.slice(
+      logic.indexOf('else if (state_q == FAULT)'),
+      logic.indexOf('   else' + block + '\n      watchdogtimer <= watchdogtimer;'),
+    )
+    assert.match(placeholder, /^else if \(state_q == FAULT\) begin\n +\/\/ TODO:/)
+    assert.match(
+      placeholder,
+      /\/\/ 等待应答\n +\/\/ end \/\/ unfinished\n +\/\/ `include "test.sv"\n +\/\/ \*\/ output = 1;/,
+    )
+    assert.doesNotMatch(placeholder, /watchdogtimer <=/)
+    assert.equal(diagnostics.length, 1)
+    assert.deepEqual(diagnostics[0].target, { kind: 'state', id: 's3', signalId: 'w' })
+    assert.match(lines[diagnostics[0].line - 1].text, /TODO/)
+    assert.deepEqual(lines.find((l) => l.text.includes('watchdogtimer +')).target, {
+      kind: 'state',
+      id: 's1',
+      signalId: 'w',
+    })
+  }
+  assert.deepEqual(doc, original)
+})
+
+test('Legacy expressions and explicit literals are preserved, prose and unsafe statements are only comments', () => {
+  const doc = withOutputs()
+  doc.signals[0].resetCondition = 'reset counter now'
+  doc.signals[0].defaultValue = "16'h00CA"
+  doc.states[0].values = { w: "amount +\n16'd1 // note", e: 'X' }
+  doc.states[1].values = { w: 'count from zero', e: 'Z' }
+  doc.states[2].values = { w: '1; force watchdogtimer = 7', e: 'Complex Behav' }
+  doc.states[2].outputNotes = { e: "determine output\r\no_ena <= 1'b1;" }
+  doc.states[3].values = { w: "16'h0001", e: 'Hold' }
+  const { parts, diagnostics } = generateFsmCode(doc)
+  const logic = parts[3]
+  assert.ok(logic.includes("watchdogtimer <= amount + 16'd1 /* note */;"))
+  assert.ok(logic.includes("watchdogtimer <= 16'h00CA;"))
+  assert.ok(logic.includes("watchdogtimer <= 16'h0001;"))
+  assert.ok(logic.includes("o_ena <= 1'bx;"))
+  assert.ok(logic.includes("o_ena <= 1'bz;"))
+  const executable = logic
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('//'))
+    .join('\n')
+  assert.doesNotMatch(executable, /reset counter now|count from zero|force|determine output|o_ena <= 1'b1/)
+  assert.equal(diagnostics.length, 4)
+})
+
+test('Output names cannot shadow state, clock or sibling registers, even with custom settings', () => {
+  const doc = withOutputs()
+  for (const name of ['IDLE', 'o_ena', 'clk_sys', 'invalid name', 'always']) {
+    doc.signals.push({ id: name, name, width: 1, defaultValue: '0' })
+  }
+  const { parts, warnings } = generateFsmCode(doc, { clock: 'clk_sys' })
+  assert.equal(warnings.filter((w) => /signal name/.test(w)).length, 5)
+  assert.equal(parts[3].match(/reg o_ena;/g).length, 1)
+  assert.doesNotMatch(parts[3], /reg (?:IDLE|clk_sys|invalid name|always);/)
+})
+
+test('Large matrices keep compact consecutive values and never expose partial output logic', () => {
+  const doc = project(Array.from({ length: 400 }, (_, i) => 'STATE_' + i))
+  doc.states.forEach((s, i) => {
+    s.code = 'S' + i
+  })
+  doc.signals = Array.from({ length: 50 }, (_, i) => ({
+    id: 'o' + i,
+    name: 'o_' + i,
+    width: 1,
+    defaultValue: '0',
+  }))
+  const grouped = generateFsmCode(doc)
+  assert.ok(grouped.parts[3].includes('(cur_state == STATE_0) || (cur_state == STATE_1)'))
+  assert.ok(grouped.parts[3].includes('o_49 <= o_49;'))
+  const firstGroup = grouped.lines.find((line) => line.target?.stateIds)
+  assert.equal(firstGroup.target.signalId, 'o0')
+  assert.deepEqual(firstGroup.target.stateIds, doc.states.slice(0, 8).map((state) => state.id))
+  for (const s of doc.states)
+    s.values = Object.fromEntries(doc.signals.map(({ id }) => [id, 'Complex Behav']))
+  const huge = generateFsmCode(doc)
+  assert.deepEqual(huge.parts.slice(0, 3), grouped.parts.slice(0, 3))
+  assert.equal(huge.diagnostics.length, 1)
+  assert.match(huge.parts[3], /Output logic omitted/)
+  assert.doesNotMatch(huge.parts[3], /always|reg o_/)
+})
+
+test('Counter-only presets cannot leak identifiers into a converted output. Lowercase hold keeps the register.', () => {
+  const doc = withOutputs()
+  doc.signals[0].kind = 'output'
+  doc.states[3].values.w = 'hold'
+  const { lines, parts, diagnostics } = generateFsmCode(doc)
+  assert.doesNotMatch(parts[3], /<= (?:Increment|Reset|hold)|reset_counter/)
+  assert.equal(diagnostics.length, 2)
+  assert.equal(lines.find((l) => l.role === 'output-declaration').target.id, 'w')
+  const hold = lines.find((l) => l.role === 'output-hold' && l.target.id === 'w')
+  assert.equal(hold.target.kind, 'signal')
+  assert.equal(lines[hold.number].text.trim(), 'watchdogtimer <= watchdogtimer;')
+})

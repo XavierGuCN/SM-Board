@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react'
+import React, { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { FileCode2 } from 'lucide-react'
 import { highlightVerilog } from './verilogHighlight.js'
 
@@ -12,18 +12,29 @@ export function selectCode(node) {
   selection.addRange(range)
 }
 
-function matches(target, selection) {
+export function matches(target, selection) {
   if (!target || !selection) return false
-  return (
-    (selection.kind === target.kind && selection.id === target.id) ||
-    (selection.kind === 'text' && selection.id === target.boxId)
-  )
+  if (selection.kind === 'text' && target.boxId === selection.id) return true
+  if (selection.kind === 'signal' && target.signalId === selection.id) return true
+  if (target.kind !== selection.kind || target.signalId !== selection.signalId) return false
+  return target.id === selection.id || !!target.stateIds?.includes(selection.id)
 }
 
 function primaryLine(lines, focus) {
   if (!focus) return null
   const { target, line } = focus
   if (line) return lines[line - 1]
+  if (target.kind === 'state' && target.signalId) {
+    // Empty values and Hold share the register's fallback branch. Invalid
+    // register names have only a commented declaration to navigate to.
+    let fallback
+    for (const l of lines) {
+      if (l.role === 'branch' && matches(l.target, target)) return l
+      if (l.target?.kind !== 'signal' || l.target.id !== target.signalId) continue
+      if (l.role === 'output-hold' || l.role === 'output-declaration') fallback = l
+    }
+    return fallback
+  }
   if (target.kind === 'state') return lines.find((l) => l.role === 'case' && matches(l.target, target))
   return lines.find((l) => matches(l.target, target))
 }
@@ -68,16 +79,56 @@ function contents(line, tokens, selectedIssue) {
   return elements
 }
 
+// Output matrices can generate thousands of rows. Leave unaffected blocks
+// mounted and untouched when jumping between an output cell and its code.
+const blockSize = 128
+const CodeBlock = memo(function CodeBlock({ lines, highlighted, active, currentIssue, selection }) {
+  const tokens = useMemo(
+    () => lines.map((line) => contents(line, highlighted[line.number - 1])),
+    [lines, highlighted],
+  )
+  return lines.map((line, i) => {
+    const selected = active === line
+    const issue =
+      selected && currentIssue
+        ? currentIssue
+        : line.issues?.find((d) => d.severity === 'error') || line.issues?.[0]
+    return (
+      <React.Fragment key={line.number}>
+        <span
+          className={'fsm-line' + (selected ? ' active' : matches(line.target, selection) ? ' related' : '')}
+          data-line={line.number}
+          data-kind={line.target?.kind}
+          data-object={line.target?.id}
+          data-signal={line.target?.signalId}
+          data-role={line.role}
+          data-severity={issue?.severity}
+          data-message={issue?.message}
+          title={issue?.message}
+          aria-current={selected ? 'location' : undefined}
+        >
+          {selected && currentIssue ? contents(line, highlighted[line.number - 1], currentIssue) : tokens[i]}
+        </span>
+        {'\n'}
+      </React.Fragment>
+    )
+  })
+})
+
 export default function FsmSource({ result, source, filename, indentSize, focus, onFocus }) {
   const { lines, code, error, sections, diagnostics } = result
   const currentIssue = diagnostics[focus?.issue]
   const active = currentIssue?.line ? lines[currentIssue.line - 1] : primaryLine(lines, focus)
   const highlighted = useMemo(() => highlightVerilog(code), [code])
-  const tokens = useMemo(() => lines.map((line, i) => contents(line, highlighted[i])), [lines, highlighted])
+  const blocks = useMemo(() => {
+    const chunks = []
+    for (let i = 0; i < lines.length; i += blockSize) chunks.push(lines.slice(i, i + blockSize))
+    return chunks
+  }, [lines])
   const preview = useRef(null)
   function jump(number, issue, top = false) {
     const viewport = preview.current
-    const target = source.current?.querySelector('[data-line="' + number + '"]')
+    const target = source.current?.children[number - 1]
     if (!target || !viewport) return
     viewport.scrollTop = target.offsetTop - (top ? 6 : viewport.clientHeight * 0.35)
     const mark = issue && target.querySelector('[data-issue="' + issue.index + '"]')
@@ -148,32 +199,19 @@ export default function FsmSource({ result, source, filename, indentSize, focus,
           onClick={click}
         >
           <code ref={source}>
-            {lines.map((line, i) => {
-              const selected = active === line
-              const issue =
-                selected && currentIssue
-                  ? currentIssue
-                  : line.issues?.find((d) => d.severity === 'error') || line.issues?.[0]
+            {blocks.map((block) => {
+              const selected =
+                active && active.number >= block[0].number && active.number <= block.at(-1).number
+              const related = block.some((l) => matches(l.target, focus?.target))
               return (
-                <React.Fragment key={line.number}>
-                  <span
-                    className={
-                      'fsm-line' +
-                      (selected ? ' active' : matches(line.target, focus?.target) ? ' related' : '')
-                    }
-                    data-line={line.number}
-                    data-kind={line.target?.kind}
-                    data-object={line.target?.id}
-                    data-role={line.role}
-                    data-severity={issue?.severity}
-                    data-message={issue?.message}
-                    title={issue?.message}
-                    aria-current={selected ? 'location' : undefined}
-                  >
-                    {selected && currentIssue ? contents(line, highlighted[i], currentIssue) : tokens[i]}
-                  </span>
-                  {'\n'}
-                </React.Fragment>
+                <CodeBlock
+                  key={block[0].number}
+                  lines={block}
+                  highlighted={highlighted}
+                  active={selected ? active : null}
+                  currentIssue={selected ? currentIssue : null}
+                  selection={related ? focus.target : null}
+                />
               )
             })}
           </code>

@@ -1,5 +1,6 @@
 import React, { useId, useRef, useState } from 'react'
 import { Check, ListFilter, Search } from 'lucide-react'
+import { isCounter } from './outputBehavior.js'
 
 // This preference belongs to the local table view. The diagram, project data
 // and version history have their own visibility settings.
@@ -49,7 +50,9 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
   const matches = term
-    ? signals.filter((s) => s.name.toLowerCase().includes(term) || s.description?.toLowerCase().includes(term))
+    ? signals.filter(
+        (s) => s.name.toLowerCase().includes(term) || s.description?.toLowerCase().includes(term),
+      )
     : signals
 
   function setVisible(items, visible) {
@@ -62,8 +65,14 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
   }
 
   function only(items) {
+    // The active category owns just its own rows, even when selecting a single match.
     const keep = new Set(items.map((s) => s.id))
-    filter(new Set(signals.filter((s) => !keep.has(s.id)).map((s) => s.id)))
+    const next = new Set(hidden)
+    for (const s of signals) {
+      if (keep.has(s.id)) next.delete(s.id)
+      else next.add(s.id)
+    }
+    filter(next)
   }
 
   function position(e) {
@@ -138,6 +147,7 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
                 />
                 <span className="truncate">{s.name}</span>
                 <small>
+                  {isCounter(s) && 'Counter · '}
                   {s.width} {s.width === 1 ? 'bit' : 'bits'}
                 </small>
               </label>
@@ -152,7 +162,7 @@ export default function SignalFilter({ signals, hidden, filter, count }) {
           <button
             type="button"
             onClick={() => {
-              filter(new Set())
+              setVisible(signals, true)
               setQuery('')
             }}
           >

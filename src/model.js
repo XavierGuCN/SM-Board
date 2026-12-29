@@ -1,3 +1,4 @@
+import { initialOutput } from './outputBehavior.js'
 import { defaultName, followsNumber, nextStateCode } from './numbering.js'
 
 export const defaultShape = 'rect'
@@ -64,7 +65,7 @@ export function makeState(doc, point) {
     icon: 'circle',
     note: '',
     ...point,
-    values: Object.fromEntries(doc.signals.map((s) => [s.id, s.defaultValue])),
+    values: Object.fromEntries(doc.signals.map((s) => [s.id, initialOutput(s)])),
   }
 }
 

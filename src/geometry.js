@@ -1,4 +1,5 @@
 import { plainNoteLines } from './noteWrap.js'
+import { initialOutput } from './outputBehavior.js'
 import {
   sharedPorts,
   reserveJunctionSpace,
@@ -99,7 +100,7 @@ export function nodeRects(doc) {
   const signalWidth = Math.max(0, ...signals.map((s) => measure(s.name, 13.5)))
   const states = doc.states.map((s) => {
     const initial = doc.initial === s.id
-    const outputs = signals.map((sig) => ({ ...sig, value: s.values[sig.id] ?? sig.defaultValue }))
+    const outputs = signals.map((sig) => ({ ...sig, value: s.values[sig.id] ?? initialOutput(sig) }))
     const valueWidth = Math.max(28, ...outputs.map((o) => Math.min(196, Math.ceil(widest(o.value, 13)) + 18)))
     const w = Math.min(
       340,

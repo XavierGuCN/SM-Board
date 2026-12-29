@@ -14,7 +14,7 @@ import { download, fileName } from './files.js'
 import { fsmDefaults, generateFsmCode, indentSizes, normalizeIndentSize } from './fsmCode.js'
 import { formatCode, legacyEncoding, resolveEncoding } from './stateEncoding.js'
 import FsmDiagram from './FsmDiagram'
-import FsmSource, { selectCode } from './FsmSource'
+import FsmSource, { matches, selectCode } from './FsmSource'
 import './fsm-code.css'
 
 const fields = { current: 'Current state', next: 'Next state', clock: 'Clock', reset: 'Reset (active low)' }
@@ -117,8 +117,7 @@ export default function FsmCodeDialog({ doc, close, openEncoding }) {
   }
   function pickObject(target) {
     if (!target) return setFocus(null)
-    const related = (d) => d.target?.id === target.id || d.target?.boxId === target.id
-    const omitted = diagnostics.find((d) => !d.line && related(d))
+    const omitted = diagnostics.find((d) => !d.line && matches(d.target, target))
     if (omitted) setReview(true)
     setFocus({ target, reveal: true, issue: omitted?.index })
   }
@@ -291,7 +290,7 @@ export default function FsmCodeDialog({ doc, close, openEncoding }) {
                   ? 'Review the flagged RTL conditions before using this draft.'
                   : diagnostics.length
                     ? 'Checks cover common condition and diagram issues. Verify the RTL in your simulator.'
-                    : 'Select a state, transition or code line to locate its match.')}
+                    : 'Select a state, signal, transition or code line to locate its match.')}
           </p>
           <button className="outline-btn" onClick={copy} disabled={!code}>
             {feedback === 'copied' ? (

@@ -6,7 +6,7 @@ A finite-state machine editor for digital IC design. See transition conditions, 
 
 - **FSM Lint**  Open the summary in the upper-right corner of the canvas. Locate an issue, inspect the evidence for a shadowed branch, or ignore and restore individual findings.
 - **State Encoding**  Open `States → State Encoding` in the sidebar to compare Binary, One-hot, Gray, and Custom codes. Gray starts at zero and changes one bit between adjacent entries in the state list. For older projects, choose `Use old codes` to preview the original list-based values in Custom before applying them.
-- **FSM code**  Choose `Generate FSM code` to explore the diagram and Verilog side by side. Click a state, transition or code line to find its match. Select a diagnostic to locate the issue. To keep a description on the diagram, enter a separate `RTL condition` in the inspector for code generation. Set indentation and choose whether single-statement branches use `begin/end`, then copy or download the `.sv` file. The generator includes the state register and next-state logic, with Part 3 reserved for outputs.
+- **FSM code**  Choose `Generate FSM code` to explore the diagram and Verilog side by side. Click a state, transition or code line to find its match. Select a diagnostic to locate the issue. To keep a description on the diagram, enter a separate `RTL condition` in the inspector for code generation. Set indentation and choose whether single-statement branches use `begin/end`, then copy or download the `.sv` file. The generator emits the state register, combinational next-state logic and registered outputs.
 - **Project sharing**  Choose `Share → Create link` to share a read-only snapshot. Anyone with the link can see hidden signals and notes and use `Edit a copy` to work independently. Changes stay local until you update the link.
 - **Shared transitions**  Select the source states, press `G` to place a condition, then choose a destination. The box fits the longest line. Press Enter to break the expression across lines. Check `From all following states` to keep the sources in sync with the states after the target.
 - **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to add a source. Shift-drag a dot onto a state to anchor it in place, or onto an alignment guide to anchor it at the snapped position. Double-click to reset.
@@ -23,6 +23,10 @@ A finite-state machine editor for digital IC design. See transition conditions, 
 </a>
 
 ## Output matrix
+
+Use **FSM Counter** for a shared counter or watchdog timer. Set the width, reset value and optional synchronous reset condition, then choose Increment, Reset or Hold per state. **FSM Output** supports 0, 1, Hold and custom expressions. Double-click any value on the diagram to edit it. Empty cells hold the previous value.
+
+Select **Complex Behav** to describe an action. The generator adds a TODO and your notes to the corresponding state branch for you to complete in RTL.
 
 Signals appear in columns and states in rows by default. Swap the axes, filter signals by name or description, and export the current view as CSV. Filters leave the diagram unchanged.
 

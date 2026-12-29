@@ -1064,6 +1064,35 @@ textarea.field {
   flex: 1;
   font-size: 13px;
 }
+.counter-tag {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.output-entry {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.value-row .output-entry textarea.field {
+  width: 122px;
+  padding-right: 26px;
+}
+.value-row[data-expanded] .output-entry textarea.field,
+.value-row textarea.field.behavior-note {
+  width: 100%;
+}
+.value-row .output-entry .sm-preset {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 25px;
+}
+.value-row .sm-preset:is(:focus-within, :hover) {
+  color: var(--ink);
+}
+.output-entry:focus-within textarea.field {
+  border-color: var(--focus);
+}
 .value-row input {
   width: 84px;
   min-height: 32px;

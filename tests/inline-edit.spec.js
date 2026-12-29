@@ -175,6 +175,52 @@ test('Inline editing distinguishes a shared output name, a state-specific value 
   expect((await saved(page)).groups[0].name).toBe('Handshake')
 })
 
+test('Double-clicking an empty output chip anchors the editor to that chip, including its padding', async ({
+  page,
+}) => {
+  await open(page)
+  const chip = page.locator('[data-state=n2] .output rect')
+  const value = page.locator('[data-state=n2] .output [data-field=value]')
+  // Start outside the painted text, then clear the value and edit the same chip again.
+  await chip.dblclick({ position: { x: 3, y: 9 } })
+  await expect(editor(page)).toHaveAccessibleName('Output value')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Control+Enter')
+  await expect(value).toHaveText('')
+  await start(page, '[data-state=n2] .output rect', '')
+  await page.keyboard.insertText('Hold')
+  await page.keyboard.press('Control+Enter')
+  await expect(value).toHaveText('Hold')
+  await expect(page.locator('[data-state=n1] .output [data-field=value]')).toHaveText('0')
+  await button(page, 'Undo').click()
+  await expect(value).toHaveText('')
+  await chip.dblclick({ position: { x: 3, y: 9 } })
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.insertText('1')
+  await page.keyboard.press('Escape')
+  await expect(value).toHaveText('')
+})
+
+test('Editing a complex behavior on the canvas clears only its note and undo restores it', async ({
+  page,
+}) => {
+  await open(page)
+  const doc = await saved(page)
+  doc.states[1].values.en = 'Complex Behav'
+  doc.states[1].outputNotes = { en: '仅在 ready 时使能' }
+  await page.evaluate((doc) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(doc)), doc)
+  await page.reload()
+  const title = page.locator('[data-state=n2] .output title')
+  await expect(title).toContainText('仅在 ready 时使能')
+  await start(page, '[data-state=n2] .output [data-field=value]', 'Complex Behav')
+  await page.keyboard.insertText('1')
+  await page.keyboard.press('Control+Enter')
+  await expect(title).toHaveText('enable = 1')
+  expect((await saved(page)).states[1].outputNotes).toBeUndefined()
+  await button(page, 'Undo').click()
+  await expect(title).toContainText('仅在 ready 时使能')
+})
+
 for (const [kind, target, id, collection, noun] of [
   ['state', '[data-state=n1]', 'n1', 'states', 'state'],
   ['edge', '[data-edge=next] .edge-label', 'next', 'transitions', 'transition'],

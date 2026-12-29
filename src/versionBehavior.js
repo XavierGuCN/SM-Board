@@ -1,4 +1,5 @@
-import { effectiveOutput, normalizeCondition, semanticRules } from './fsmSemantics.js'
+import { describedOutput, isCounter } from './outputBehavior.js'
+import { normalizeCondition, semanticRules } from './fsmSemantics.js'
 import { formatCode, resolveEncoding } from './stateEncoding.js'
 
 // Keep identity independent of labels. Two objects with the same name (or
@@ -130,8 +131,8 @@ export function behaviorChanges(a, b) {
       signalIds = []
     for (const key of common) {
       const signal = b.signals.get(key)
-      const before = effectiveOutput(x, a.signals.get(key)),
-        after = effectiveOutput(y, signal)
+      const before = describedOutput(x, a.signals.get(key)),
+        after = describedOutput(y, signal)
       if (before !== after) {
         signalIds.push(key)
         fields.push(field(key, signal.name, before, after))
@@ -145,6 +146,14 @@ export function behaviorChanges(a, b) {
     const fields = []
     if (x?.name !== y?.name) fields.push(field('name', 'Signal name', x?.name ?? null, y?.name ?? null))
     if (x?.width !== y?.width) fields.push(field('width', 'Bit width', x?.width ?? null, y?.width ?? null))
+    if (x && y) {
+      const type = (s) => (isCounter(s) ? 'FSM Counter' : 'FSM Output')
+      if (type(x) !== type(y)) fields.push(field('kind', 'Signal type', type(x), type(y)))
+      if (x.defaultValue !== y.defaultValue)
+        fields.push(field('defaultValue', 'Reset value', x.defaultValue, y.defaultValue))
+      if (normalizeCondition(x.resetCondition || '') !== normalizeCondition(y.resetCondition || ''))
+        fields.push(field('resetCondition', 'Reset condition', x.resetCondition, y.resetCondition))
+    }
     add('signal', id, 'Output signal', (y ?? x).name, fields, {
       kind: !x ? 'added' : !y ? 'removed' : 'changed',
       signalIds: [id],
@@ -213,7 +222,9 @@ export function behaviorChanges(a, b) {
       }
     }
     if (x && y && x.active !== y.active)
-      fields.push(field('active', 'Rule', x.active ? 'Enabled' : 'Disabled', y.active ? 'Enabled' : 'Disabled'))
+      fields.push(
+        field('active', 'Rule', x.active ? 'Enabled' : 'Disabled', y.active ? 'Enabled' : 'Disabled'),
+      )
     if (x && y && x.reset !== y.reset)
       fields.push(
         field('reset', 'Reset branch', x.reset ? 'Merged' : 'Separate', y.reset ? 'Merged' : 'Separate'),
@@ -233,7 +244,12 @@ export function behaviorChanges(a, b) {
     else if (!row.box || operand(row, 'edge')) {
       const value = operand(row, 'edge') || 'One Clock'
       fields.push(
-        field('condition', row.box ? 'Additional condition' : 'Condition', x ? value : null, y ? value : null),
+        field(
+          'condition',
+          row.box ? 'Additional condition' : 'Condition',
+          x ? value : null,
+          y ? value : null,
+        ),
       )
     }
     add('edge', id, 'Transition', title, fields, meta)

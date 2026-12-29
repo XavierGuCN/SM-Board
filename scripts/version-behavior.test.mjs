@@ -201,7 +201,10 @@ test('hidden outputs and defaults compare by signal ID, descriptions and colors 
   }).behavior
   assert.deepEqual(
     rows.map((x) => [x.id, x.signalIds, x.fields[0].before, x.fields[0].after]),
-    [['n2', ['sig_2'], '0', '9']],
+    [
+      ['n2', ['sig_2'], '0', '9'],
+      ['sig_2', ['sig_2'], '0', '9'],
+    ],
   )
   const iface = compare(a, (b) => {
     b.signals[1].width = 7

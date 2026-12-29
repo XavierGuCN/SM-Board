@@ -1,15 +1,54 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, CircleAlert, Columns3, Download, Info, Plus, Rows3, Trash2, X } from 'lucide-react'
+import { CircleAlert, Columns3, Download, Info, Plus, Rows3, Trash2, X } from 'lucide-react'
 import { uid } from './model.js'
 import { moveState, moveWithKeys, useOrderDrag, moveVisibleSignal, useSignalOrder } from './order.js'
 import SignalFilter, { useSignalView } from './SignalFilter'
+import OutputPreset from './OutputPreset'
 import { exportCSV } from './files.js'
+import {
+  initialOutput,
+  isComplex,
+  isCounter,
+  presetOptions,
+  removeOutput,
+  setOutputNote,
+  setOutputValue,
+} from './outputBehavior.js'
 import './signal-manager.css'
 
-const PRESETS = ['0', '1', 'X', 'Z', 'Hold']
+const RESET_PRESETS = ['0', '1', 'X', 'Z'].map((value) => ({ value, label: value }))
+const types = { all: 'All', counter: 'FSM Counter', output: 'FSM Output' }
+const signalType = (signal) => (isCounter(signal) ? 'counter' : 'output')
 
-function blankSignal() {
-  return { name: '', width: 1, defaultValue: '0', color: '#888888', description: '' }
+function blankSignal(type = 'output') {
+  return {
+    name: '',
+    ...(type === 'counter' ? { kind: 'counter', width: 16 } : { width: 1 }),
+    defaultValue: '0',
+    color: '#888888',
+    description: '',
+  }
+}
+
+function SignalType({ value, change, counts }) {
+  return (
+    <div className={counts ? 'sm-type-tabs' : 'sm-axis sm-type-picker'} role="group" aria-label="Signal type">
+      {Object.entries(types).map(([kind, label]) =>
+        kind === 'all' && !counts ? null : (
+          <button
+            type="button"
+            key={kind}
+            aria-label={label}
+            aria-pressed={value === kind}
+            onClick={() => change(kind)}
+          >
+            {label}
+            {counts && <span>{counts[kind]}</span>}
+          </button>
+        ),
+      )}
+    </div>
+  )
 }
 
 function saveSignal(doc, signal) {
@@ -21,7 +60,7 @@ function saveSignal(doc, signal) {
     ...doc,
     signals: [...doc.signals, { ...signal, id }],
     visible: [...doc.visible, id],
-    states: doc.states.map((s) => ({ ...s, values: { ...s.values, [id]: signal.defaultValue } })),
+    states: doc.states.map((s) => setOutputValue(s, id, initialOutput(signal))),
   }
 }
 
@@ -30,21 +69,18 @@ function removeSignal(doc, id) {
     ...doc,
     signals: doc.signals.filter((s) => s.id !== id),
     visible: doc.visible.filter((key) => key !== id),
-    states: doc.states.map((s) => {
-      const values = { ...s.values }
-      delete values[id]
-      return { ...s, values }
-    }),
+    states: doc.states.map((s) => removeOutput(s, id)),
   }
 }
 
 // A free-form value is always editable, even when it's outside the common presets.
-function ValueInput({ label, value, fallback, onChange, fieldId }) {
+function ValueInput({ label, value, fallback, options, onChange, fieldId }) {
+  const selected = options.find((item) => item.value === value)
   return (
     <div
       className="sm-value"
       data-level={value === '1' ? 'high' : undefined}
-      data-expanded={value.length > 8 || value.includes('\n') || undefined}
+      data-expanded={value.length > 8 || value.includes('\n') ? (selected ? 'preset' : 'text') : undefined}
     >
       <textarea
         rows={Math.min(value.split('\n').length, 6)}
@@ -53,52 +89,46 @@ function ValueInput({ label, value, fallback, onChange, fieldId }) {
         autoComplete="off"
         spellCheck={false}
         maxLength={4096}
-        title={value}
+        title={selected?.label || value || fallback}
         value={value}
         placeholder={fallback}
         onFocus={(e) => {
           if (!value.includes('\n')) e.target.select()
         }}
         onChange={(e) => onChange(e.target.value)}
-        onBlur={() => {
-          if (value === '' && value !== fallback) onChange(fallback)
-        }}
       />
-      <div className="sm-preset" title="Choose a preset">
-        <ChevronDown size={14} aria-hidden="true" />
-        <select
-          aria-label={label + ' presets'}
-          value={PRESETS.includes(value) ? value : ''}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          <option value="" disabled>
-            Presets
-          </option>
-          {PRESETS.map((v) => (
-            <option key={v} value={v}>
-              {v}
-            </option>
-          ))}
-        </select>
-      </div>
+      <OutputPreset {...{ label, options, value, onChange }} />
     </div>
   )
 }
 
-const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, fallback, change }) {
+const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, note, options, change }) {
   return (
     <td data-state-id={stateId} data-signal-id={signalId} tabIndex={-1}>
       <ValueInput
         label={name}
         value={value}
-        fallback={fallback}
-        onChange={(text) => change(stateId, signalId, text)}
+        fallback="Hold"
+        options={options}
+        onChange={(text) => change(stateId, signalId, setOutputValue, text)}
       />
+      {isComplex(value) && (
+        <textarea
+          className="sm-behavior-note"
+          aria-label={name + ' behavior note'}
+          rows={Math.min(6, Math.max(2, note.split('\n').length))}
+          maxLength={4096}
+          placeholder="Describe behavior for the code comment"
+          title="Shown as a TODO comment in generated code"
+          value={note}
+          onChange={(e) => change(stateId, signalId, setOutputNote, e.target.value)}
+        />
+      )}
     </td>
   )
 })
 
-function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) {
+function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly, type, empty }) {
   const move = (id, index) => setDoc((prev) => moveState(prev, id, index))
   const drag = useOrderDrag(doc.states, move, !columns)
   const signalDrag = useSignalOrder(
@@ -108,23 +138,21 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) 
     signals,
   )
   const change = useCallback(
-    (stateId, signalId, value) => {
+    (stateId, signalId, update, value) => {
       setDoc((prev) => ({
         ...prev,
-        states: prev.states.map((s) =>
-          s.id === stateId ? { ...s, values: { ...s.values, [signalId]: value } } : s,
-        ),
+        states: prev.states.map((s) => (s.id === stateId ? update(s, signalId, value) : s)),
       }))
     },
     [setDoc],
   )
 
-  if (!doc.signals.length) {
+  if (empty) {
     return (
       <div className="sm-empty">
-        <strong>No output signals yet</strong>
+        <strong>{type === 'counter' ? 'No FSM counters yet' : 'No output signals yet'}</strong>
         {!readOnly && (
-          <button type="button" className="sm-btn" onClick={() => edit(blankSignal())}>
+          <button type="button" className="sm-btn" onClick={() => edit(blankSignal(type))}>
             <Plus size={16} /> Add signal
           </button>
         )}
@@ -176,6 +204,8 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) 
           })}
           title={[
             readOnly ? signal.name : 'Click to edit ' + signal.name,
+            types[signalType(signal)] + ' · Reset value: ' + signal.defaultValue,
+            signal.resetCondition && 'Reset condition: ' + signal.resetCondition,
             !readOnly && signalDrag.sortable && hint + ' to reorder signals',
             signal.description,
           ]
@@ -185,6 +215,7 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) 
           <span>
             <b>{signal.name}</b>
             <small>
+              {isCounter(signal) && 'Counter · '}
               {signal.width} {signal.width === 1 ? 'bit' : 'bits'}
               {signal.description && ' · ' + signal.description}
             </small>
@@ -222,10 +253,13 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) 
               {cols.map((col) => {
                 const state = columns ? row : col
                 const signal = columns ? col : row
+                const value = state.values[signal.id] ?? initialOutput(signal)
+                const note = state.outputNotes?.[signal.id] ?? ''
                 if (readOnly)
                   return (
                     <td key={col.id} className="sm-static-value">
-                      {state.values[signal.id] ?? signal.defaultValue}
+                      {value || 'Hold'}
+                      {isComplex(value) && note && <small className="sm-behavior-note">{note}</small>}
                     </td>
                   )
                 return (
@@ -234,8 +268,9 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) 
                     stateId={state.id}
                     signalId={signal.id}
                     name={state.name + ' · ' + signal.name}
-                    value={state.values[signal.id] ?? signal.defaultValue}
-                    fallback={signal.defaultValue || '0'}
+                    value={value}
+                    note={note}
+                    options={presetOptions(signal)}
                     change={change}
                   />
                 )
@@ -251,10 +286,19 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly }) 
 function SignalEditor({ signal, signals, form, setForm, direct, onSubmit, onRemove, onCancel }) {
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(false)
+  const customWidth = useRef(false)
+  const counter = isCounter(form)
+  const defaultLabel = counter ? 'Reset value' : 'Default value'
+  const changingType = signal.id && isCounter(signal) !== counter
   const set = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }))
     setError('')
     setDeleting(false)
+  }
+  const setType = (kind) => {
+    if (kind === signalType(form)) return
+    if (!signal.id && !customWidth.current) set('width', blankSignal(kind).width)
+    set('kind', kind === 'output' && !signal.kind ? undefined : kind)
   }
   const submit = (e) => {
     e.preventDefault()
@@ -266,7 +310,10 @@ function SignalEditor({ signal, signals, form, setForm, direct, onSubmit, onRemo
       return setError('A signal with this name already exists.')
     if (!Number.isInteger(width) || width < 1 || width > 64)
       return setError('Enter a whole number from 1 to 64 for the bit width.')
-    onSubmit({ ...form, name, width, defaultValue: form.defaultValue || '0' })
+    const next = { ...form, name, width, defaultValue: form.defaultValue.trim() ? form.defaultValue : '0' }
+    if (!counter || !next.resetCondition?.trim()) delete next.resetCondition
+    if (!next.kind) delete next.kind
+    onSubmit(next)
   }
 
   return (
@@ -283,6 +330,7 @@ function SignalEditor({ signal, signals, form, setForm, direct, onSubmit, onRemo
       }}
     >
       <div className="sm-fields">
+        <SignalType value={signalType(form)} change={setType} />
         <label className="sm-field">
           Signal name
           <input
@@ -303,25 +351,55 @@ function SignalEditor({ signal, signals, form, setForm, direct, onSubmit, onRemo
               max={64}
               step={1}
               value={form.width}
-              onChange={(e) => set('width', e.target.value)}
+              onChange={(e) => {
+                customWidth.current = true
+                set('width', e.target.value)
+              }}
             />
           </label>
           <div className="sm-field">
-            <label htmlFor="sm-default">Default value</label>
+            <label htmlFor="sm-default">{defaultLabel}</label>
             <ValueInput
               fieldId="sm-default"
-              label="Default value"
+              label={defaultLabel}
               value={form.defaultValue}
               fallback="0"
+              options={RESET_PRESETS}
               onChange={(v) => set('defaultValue', v)}
             />
           </div>
         </div>
         <p className="sm-explain">
-          {signal.id
-            ? 'The default applies only to new states. Existing outputs stay unchanged.'
-            : 'The signal will appear on the canvas with this default value in every state.'}
+          {counter
+            ? 'New states default to Hold. Set each action in the table.'
+            : 'Used on reset and as the initial value in new states.'}
         </p>
+        {counter && (
+          <div className="sm-field sm-condition">
+            <label htmlFor="sm-reset-condition">Reset condition</label>
+            <textarea
+              id="sm-reset-condition"
+              aria-describedby="sm-reset-hint"
+              rows={1}
+              spellCheck={false}
+              placeholder="Optional, e.g. reset_counter"
+              maxLength={4096}
+              value={form.resetCondition ?? ''}
+              onChange={(e) => set('resetCondition', e.target.value)}
+            />
+            <span className="sm-explain" id="sm-reset-hint">
+              A synchronous reset takes priority over state actions.
+            </span>
+          </div>
+        )}
+        {changingType && (
+          <p className="sm-type-warning">
+            <CircleAlert size={15} />
+            {counter
+              ? 'Existing values will stay unchanged. Review the actions for each state.'
+              : 'Existing values stay unchanged. Review Increment and Reset actions. Any counter reset condition will be removed.'}
+          </p>
+        )}
         <label className="sm-field">
           Description
           <textarea
@@ -416,9 +494,17 @@ export default function SignalManager({ doc, initial, cell, onClose, onSave, rea
   const dialog = useRef(null)
   const [draft, setDraft] = useState(doc)
   const { columns, orient, hidden, filter } = useSignalView(doc.projectId, readOnly, cell?.signalId)
-  const signals = hidden.size ? draft.signals.filter((s) => !hidden.has(s.id)) : draft.signals
-  const filtered = signals.length < draft.signals.length
-  const clearFilter = () => filter(new Set())
+  const [type, setType] = useState('all')
+  const total = draft.signals.length
+  const counters = draft.signals.filter(isCounter).length
+  const scoped = type === 'all' ? draft.signals : draft.signals.filter((s) => signalType(s) === type)
+  const signals = hidden.size ? scoped.filter((s) => !hidden.has(s.id)) : scoped
+  const filtered = signals.length < scoped.length
+  const clearFilter = () => {
+    const next = new Set(hidden)
+    for (const s of scoped) next.delete(s.id)
+    filter(next)
+  }
   const [editing, setEditing] = useState(() =>
     readOnly ? null : initial === 'new' ? blankSignal() : doc.signals.find((s) => s.id === initial),
   )
@@ -506,7 +592,7 @@ export default function SignalManager({ doc, initial, cell, onClose, onSave, rea
               <p>
                 {draft.states.length} {draft.states.length === 1 ? 'state' : 'states'} ·{' '}
                 {filtered ? signals.length + ' / ' : ''}
-                {draft.signals.length} {draft.signals.length === 1 ? 'signal' : 'signals'}
+                {scoped.length} {scoped.length === 1 ? 'signal' : 'signals'}
                 {filtered && (
                   <button type="button" className="sm-reset" onClick={clearFilter}>
                     Show all
@@ -515,7 +601,7 @@ export default function SignalManager({ doc, initial, cell, onClose, onSave, rea
               </p>
             )}
           </div>
-          {!editing && draft.signals.length > 0 && (
+          {!editing && scoped.length > 0 && (
             <div className="sm-tools">
               <div role="group" aria-label="Signal orientation" className="sm-axis">
                 <button
@@ -537,9 +623,9 @@ export default function SignalManager({ doc, initial, cell, onClose, onSave, rea
                   Signals in rows
                 </button>
               </div>
-              <SignalFilter signals={draft.signals} hidden={hidden} filter={filter} count={signals.length} />
+              <SignalFilter signals={scoped} hidden={hidden} filter={filter} count={signals.length} />
               {!readOnly && (
-                <button type="button" className="sm-btn sm-add" onClick={() => edit(blankSignal())}>
+                <button type="button" className="sm-btn sm-add" onClick={() => edit(blankSignal(type))}>
                   <Plus size={16} /> Add signal
                 </button>
               )}
@@ -557,13 +643,23 @@ export default function SignalManager({ doc, initial, cell, onClose, onSave, rea
             setForm={setForm}
             direct={!!initial}
             onCancel={close}
-            onSubmit={(s) => commit(saveSignal(draft, s))}
+            onSubmit={(s) => {
+              if (type !== 'all') setType(signalType(s))
+              commit(saveSignal(draft, s))
+            }}
             onRemove={() => commit(removeSignal(draft, editing.id))}
           />
         ) : (
           <>
+            <SignalType
+              value={type}
+              change={setType}
+              counts={{ all: total, counter: counters, output: total - counters }}
+            />
             <Matrix
               doc={draft}
+              type={type}
+              empty={!scoped.length}
               signals={signals}
               columns={columns}
               setDoc={setDraft}
@@ -614,7 +710,9 @@ export default function SignalManager({ doc, initial, cell, onClose, onSave, rea
           </>
         )}
       </div>
-      {confirming && <DiscardChanges editing={editing} cancel={() => setConfirming(false)} discard={discard} />}
+      {confirming && (
+        <DiscardChanges editing={editing} cancel={() => setConfirming(false)} discard={discard} />
+      )}
     </dialog>
   )
 }

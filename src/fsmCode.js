@@ -1,4 +1,5 @@
 import { checkCondition } from './fsmDiagnostics.js'
+import { outputLogic } from './fsmOutputs.js'
 import { transitionRows } from './transitionRows.js'
 import { identifier, symbols, mergedReset, singleLineCondition } from './fsmSemantics.js'
 import { formatCode, resolveEncoding } from './stateEncoding.js'
@@ -104,6 +105,24 @@ function emitter(unit, beginEnd, names) {
     if (beginEnd) write(indent + 'end', target)
     return line
   }
+  // The code viewer builds a highlighted DOM for every line. If a matrix
+  // expands beyond the preview budget, omit Part 3 as a whole and explicitly
+  // flag it. Never leave partial assignments or discard Parts 1 and 2.
+  function outputBudget() {
+    const start = lines.length
+    const before = diagnostics.length
+    let cursor = start
+    let remaining = 2 * 1024 * 1024
+    return () => {
+      while (cursor < lines.length) remaining -= lines[cursor++].text.length + 1
+      if (lines.length - start <= 40000 && remaining >= 0) return true
+      lines.length = start
+      diagnostics.length = before
+      const message = 'Output logic omitted. This project exceeds the Part 3 preview limit.'
+      report({ severity: 'error', message }, write('// ' + message))
+      return false
+    }
+  }
   function result() {
     const parts = sections.map((start, i) =>
       lines
@@ -121,7 +140,7 @@ function emitter(unit, beginEnd, names) {
       error: '',
     }
   }
-  return { write, report, startPart, assign, branch, result }
+  return { write, report, startPart, assign, branch, outputBudget, result }
 }
 
 function checkClock(out, row, label, line) {
@@ -282,6 +301,6 @@ export function generateFsmCode(doc, options = {}) {
   out.write(unit.repeat(2) + 'end', stateTarget(initial))
   out.write(unit + 'endcase')
   out.write('end')
-  out.startPart('FSM Part 3 - Output logic (reserved)')
+  outputLogic(out, doc, inputs, unit, names, used)
   return out.result()
 }

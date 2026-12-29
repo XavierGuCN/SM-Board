@@ -76,6 +76,30 @@ test('requires same-origin owner, uses a persistent secure cookie, enforces logo
   assert.equal((await api('projects', 'GET', b)).status, 200)
   assert.equal((await (await api('session', 'GET', a)).json()).authenticated, false)
 })
+test('Private storage retains counter resets and complex behavior notes across updates', async (t) => {
+  const { api, login } = await start(t)
+  const cookie = asCookie(await login())
+  const data = JSON.parse(bundle)
+  const doc = data.versions[0].doc
+  Object.assign(doc.signals[0], { kind: 'counter', width: 16, resetCondition: 'reload_count' })
+  doc.states[0].values.sig_0 = 'Increment'
+  doc.states[1].values.sig_0 = 'Complex Behav'
+  doc.states[1].outputNotes = { sig_0: '等待释放' }
+  const created = await api('projects', 'POST', cookie, JSON.stringify(data))
+  assert.equal(created.status, 200)
+  const row = await created.json()
+  const path = 'projects/' + row.id
+  doc.states[1].outputNotes.sig_0 += '\nwait for ack'
+  const saved = await api(path, 'PUT', cookie, JSON.stringify(data), match(row.revision))
+  assert.equal(saved.status, 200)
+  const loaded = await (await api(path, 'GET', cookie)).json()
+  assert.equal(loaded.project.signals[0].kind, undefined)
+  const version = loaded.versions[0].doc
+  assert.equal(version.signals[0].resetCondition, 'reload_count')
+  assert.equal(version.states[0].values.sig_0, 'Increment')
+  assert.deepEqual(version.states[1].outputNotes, doc.states[1].outputNotes)
+})
+
 test('full cloud project lifecycle is fenced by revision and isolated from public cleanup', async (t) => {
   const { api, login, worker } = await start(t)
   const cookie = asCookie(await login())

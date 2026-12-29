@@ -109,6 +109,24 @@ export function checkInterface(doc, add) {
         value,
       ])
   }
+  for (const signal of doc.signals) {
+    const { id, name, defaultValue, width, resetCondition } = signal
+    const target = { kind: 'signal', id }
+    const issue = widthIssue(defaultValue || '', width)
+    if (issue)
+      add('RT05', [target], 'Reset value is truncated · ' + name, defaultValue + ' · ' + issue, [
+        width,
+        defaultValue,
+      ])
+    if (signal.kind === 'counter' && resetCondition?.trim())
+      checkField(
+        { ...target, field: 'resetCondition', value: resetCondition },
+        widths,
+        add,
+        [target],
+        [name, width],
+      )
+  }
   return widths
 }
 
@@ -133,7 +151,9 @@ export function checkField(field, widths, add, targets, dependencies) {
       column: lines.at(-1).length + 1,
     }
     const detail = 'Line ' + position.line + ', column ' + position.column + ' · ' + value.slice(start, end)
-    add(rule, targets, message, detail, [field.field, value, start, end, dependencies], { location: position })
+    add(rule, targets, message, detail, [field.field, value, start, end, dependencies], {
+      location: position,
+    })
   }
   if (issues.some((i) => i.severity === 'error')) return 'invalid'
   if (issues.length) return 'unknown'

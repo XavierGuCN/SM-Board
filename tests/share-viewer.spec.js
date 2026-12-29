@@ -26,7 +26,10 @@ async function viewProject(page, request) {
   }
   data.transitions[3].label = 'ready &&\n数据 < 9'
   data.transitions[3].note = 'Check the counter'
-  const response = await request.post('/api/shares', { data, headers: { 'X-Turnstile-Token': 'local-token' } })
+  const response = await request.post('/api/shares', {
+    data,
+    headers: { 'X-Turnstile-Token': 'local-token' },
+  })
   expect(response.ok()).toBe(true)
   const { id } = await response.json()
   const calls = []
@@ -162,4 +165,35 @@ test.describe('Mobile shared canvas', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
     await verify()
   })
+})
+
+test('Shared counters keep reset settings and per-state notes without editable controls', async ({
+  page,
+  request,
+}) => {
+  const data = structuredClone(fixture)
+  Object.assign(data.signals[0], {
+    kind: 'counter',
+    width: 16,
+    name: 'watchdogtimer',
+    resetCondition: 'reset_count',
+  })
+  data.states[0].values.sig_0 = 'Increment'
+  data.states[1].values.sig_0 = 'Complex Behav'
+  data.states[1].outputNotes = { sig_0: '装载预设值\nwait for enable' }
+  const create = await request.post('/api/shares', { data, headers: { 'X-Turnstile-Token': 'local-token' } })
+  expect(create.ok()).toBe(true)
+  const { id } = await create.json()
+  await page.goto('/s/' + id)
+  await expect(page.getByText('View only', { exact: true })).toBeVisible()
+  await button(page, 'Output signals').click()
+  const table = page.getByRole('dialog')
+  await button(table, 'FSM Counter').click()
+  await expect(table.locator('.sm-name')).toHaveCount(1)
+  await expect(table.locator('.sm-name')).toHaveAttribute('title', /reset_count/)
+  await expect(table.locator('.sm-static-value').nth(0)).toHaveText('Increment')
+  await expect(table.locator('.sm-behavior-note')).toHaveText('装载预设值\nwait for enable')
+  await expect(table.locator('textarea, .sm-preset')).toHaveCount(0)
+  await button(table, 'FSM Output').click()
+  await expect(table.locator('.sm-name')).toHaveCount(data.signals.length - 1)
 })

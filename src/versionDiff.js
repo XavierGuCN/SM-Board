@@ -1,5 +1,5 @@
 import { behaviorChanges, difference } from './versionBehavior.js'
-import { effectiveOutput } from './fsmSemantics.js'
+import { describedOutput, isCounter } from './outputBehavior.js'
 import { encodingModes } from './stateEncoding.js'
 import { editableLabel } from './conditionText.js'
 import { defaultVerticalGap, neutralColor, priorityModes } from './model.js'
@@ -192,7 +192,7 @@ function stateFields(s, ctx, other, extra) {
   // emitting a second change record for every row of the output matrix.
   if (!other.states.has(s.id)) {
     for (const signal of ctx.signals.values()) {
-      const value = effectiveOutput(s, signal)
+      const value = describedOutput(s, signal)
       if (value !== signal.defaultValue) fields['Output · ' + signal.name] = value
       if (s.rich?.['value:' + signal.id])
         fields['Output formatting · ' + signal.name] = formatting(s.rich['value:' + signal.id])
@@ -208,7 +208,9 @@ function signalFields(signal, ctx, other, extra) {
     'Signal name formatting': formatting(signal.rich?.name),
     'Signal order': ctx.signalOrder.get(signal.id),
     'Bit width': signal.width,
+    'Signal type': extra(isCounter(signal) ? 'FSM Counter' : 'FSM Output', 'FSM Output'),
     'Default value': signal.defaultValue,
+    'Reset condition': signal.resetCondition || undefined,
     Description: extra(signal.description, ''),
     Color: extra(color(signal.color), neutralColor),
     'Canvas visibility': visible ? 'Visible' : 'Hidden',
@@ -216,7 +218,7 @@ function signalFields(signal, ctx, other, extra) {
   if (!other.signals.has(signal.id)) {
     for (const s of ctx.states.values()) {
       if (!other.states.has(s.id)) continue
-      const value = effectiveOutput(s, signal)
+      const value = describedOutput(s, signal)
       if (value !== signal.defaultValue) fields['Output · ' + stateName(s)] = value
       if (s.rich?.['value:' + signal.id])
         fields['Output formatting · ' + stateName(s)] = formatting(s.rich['value:' + signal.id])
@@ -368,8 +370,8 @@ export function compareVersions(before, after) {
     const fields = []
     const signalIds = []
     for (const signal of shared) {
-      const x = effectiveOutput(old, a.signals.get(signal.id))
-      const y = effectiveOutput(state, signal)
+      const x = describedOutput(old, a.signals.get(signal.id))
+      const y = describedOutput(state, signal)
       if (x !== y) fields.push({ label: signal.name, before: x, after: y })
       const key = 'value:' + signal.id
       const before = formatting(old.rich?.[key]) ?? null

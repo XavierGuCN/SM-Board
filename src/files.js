@@ -1,3 +1,4 @@
+import { describedOutput, initialOutput, isComplex } from './outputBehavior.js'
 import { validateEncoding } from './stateEncoding.js'
 import { validateIgnores } from './lintSettings.js'
 import { defaultVerticalGap, maxVerticalGap, neutralColor, priorityModes, stateCodeError } from './model.js'
@@ -277,6 +278,14 @@ export function parseProject(rawString) {
       description: text(s.description, field + ' description', 32768),
       defaultValue: text(s.defaultValue, field + ' default value'),
     }
+    if (s.kind !== undefined) {
+      check(s.kind === 'counter' || s.kind === 'output', field + ' has an invalid signal type.')
+      item.kind = s.kind
+    }
+    if (s.resetCondition !== undefined) {
+      check(s.kind === 'counter', field + ' reset condition requires an FSM counter.')
+      item.resetCondition = text(s.resetCondition, field + ' reset condition')
+    }
     return readRich(s, item, ['name'], field)
   })
   const signalIds = new Set(signals.map((s) => s.id))
@@ -305,7 +314,7 @@ export function parseProject(rawString) {
     for (const signal of signals) {
       values[signal.id] = Object.hasOwn(source, signal.id)
         ? text(source[signal.id], field + ' output values')
-        : signal.defaultValue
+        : initialOutput(signal)
     }
     const item = {
       code,
@@ -322,6 +331,14 @@ export function parseProject(rawString) {
       color: color(s.color, field),
       note: text(s.note, field + ' note', 32768),
       values,
+    }
+    if (s.outputNotes !== undefined) {
+      const notes = record(s.outputNotes, field + ' output behavior notes')
+      item.outputNotes = {}
+      for (const [key, note] of Object.entries(notes)) {
+        check(signalIds.has(key) && isComplex(values[key]), field + ' has an invalid output behavior note.')
+        item.outputNotes[key] = text(note, field + ' output behavior note')
+      }
     }
     return readRich(s, item, stateFields, field)
   })
@@ -516,7 +533,7 @@ export function exportCSV(doc, signalsInRows = false) {
           signal.width,
           signal.defaultValue,
           signal.description,
-          ...doc.states.map((state) => state.values[signal.id] ?? signal.defaultValue),
+          ...doc.states.map((state) => describedOutput(state, signal)),
         ]),
       ]
     : [
@@ -526,7 +543,7 @@ export function exportCSV(doc, signalsInRows = false) {
           state.name,
           state.id === doc.initial ? 'Yes' : 'No',
           state.note,
-          ...doc.signals.map((s) => state.values[s.id] ?? s.defaultValue),
+          ...doc.signals.map((s) => describedOutput(state, s)),
         ]),
       ]
   const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n')

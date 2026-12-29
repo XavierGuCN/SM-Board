@@ -10,7 +10,14 @@ function semanticInput(doc) {
     encoding: doc.encoding,
     groups: doc.groups?.map(({ id, ids }) => ({ id, ids })),
     states: doc.states.map(({ id, code, name, values }) => ({ id, code, name, values })),
-    signals: doc.signals.map(({ id, name, width, defaultValue }) => ({ id, name, width, defaultValue })),
+    signals: doc.signals.map(({ id, name, width, defaultValue, kind, resetCondition }) => ({
+      id,
+      name,
+      width,
+      defaultValue,
+      kind,
+      resetCondition,
+    })),
     transitions: doc.transitions.map(({ id, from, to, label, rtlCondition, oneClockConfirmed }) => ({
       id,
       from,
@@ -115,7 +122,8 @@ export function useFsmLint(doc, session, activeId, commit, notify) {
   }, [issues, doc.lintIgnores])
   function toggleIgnore(issue, restore) {
     const items = doc.lintIgnores ?? []
-    if (!restore && items.length >= ignoreLimit) return notify('Ignore list full. Restore another issue first.')
+    if (!restore && items.length >= ignoreLimit)
+      return notify('Ignore list full. Restore another issue first.')
     const next = {
       ...doc,
       lintIgnores: restore

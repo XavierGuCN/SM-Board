@@ -45,6 +45,15 @@ import { editRemark } from './annotations'
 import { moveState, moveWithKeys, useOrderDrag, moveSignal, useSignalOrder } from './order'
 import { PositionField } from './StateOrder'
 import EdgeForm from './EdgeForm'
+import OutputPreset from './OutputPreset'
+import {
+  initialOutput,
+  isComplex,
+  isCounter,
+  presetOptions,
+  setOutputNote,
+  setOutputValue,
+} from './outputBehavior.js'
 import { Arrange } from './Arrange.jsx'
 
 function Switch({ active, label, toggle, children }) {
@@ -215,6 +224,7 @@ export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, sign
                 >
                   <span className="checkbox">{checked && <Check size={13} strokeWidth="3" />}</span>
                   <span className="code truncate">{sig.name}</span>
+                  {isCounter(sig) && <small className="counter-tag">Counter</small>}
                 </button>
                 {manage && (
                   <button
@@ -291,7 +301,12 @@ function Settings({
             </button>
           )}
           {sortable && (
-            <button className="text-btn" onClick={openOrder} aria-label="Reorder states" title="Reorder states">
+            <button
+              className="text-btn"
+              onClick={openOrder}
+              aria-label="Reorder states"
+              title="Reorder states"
+            >
               Reorder
             </button>
           )}
@@ -473,7 +488,9 @@ function StateColor({ tint, patch }) {
 
 function Outgoing({ doc, item, choose }) {
   const rules = orderedRules(doc)
-  const outgoing = item.code ? rulesForState(rules, item.id) : rules.filter(({ edge }) => edge.from === item.id)
+  const outgoing = item.code
+    ? rulesForState(rules, item.id)
+    : rules.filter(({ edge }) => edge.from === item.id)
   if (!outgoing.length) return null
   const targets = new Map(doc.states.map((s) => [s.id, s]))
   return (
@@ -649,12 +666,20 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
           </button>
         </div>
         {doc.signals.map((sig) => {
-          const value = item.values[sig.id] ?? sig.defaultValue
+          const value = item.values[sig.id] ?? initialOutput(sig)
+          const note = item.outputNotes?.[sig.id] ?? ''
+          const label = sig.name + ' output'
+          const update = (edit, text) =>
+            commit(
+              { ...doc, states: doc.states.map((s) => (s.id === item.id ? edit(s, sig.id, text) : s)) },
+              item.id + (edit === setOutputNote ? '-behavior-' : '-value-') + sig.id,
+            )
+          const change = (text) => update(setOutputValue, text)
           return (
             <div
               key={sig.id}
               className="value-row"
-              data-expanded={value.length > 8 || value.includes('\n') || undefined}
+              data-expanded={value.length > 11 || value.includes('\n') || undefined}
             >
               <button
                 className="output-name"
@@ -662,29 +687,40 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
                 {...signalDrag.bind(sig.id)}
                 title={
                   sig.name +
-                  (signalDrag.sortable ? '\nDrag or press Alt + ↑ / ↓ to reorder signals for all states.' : '')
+                  (signalDrag.sortable
+                    ? '\nDrag or press Alt + ↑ / ↓ to reorder signals for all states.'
+                    : '')
                 }
-                onClick={(event) => event.currentTarget.nextElementSibling.focus()}
+                onClick={(event) => event.currentTarget.nextElementSibling.querySelector('textarea').focus()}
               >
                 <span className="code truncate">{sig.name}</span>
+                {isCounter(sig) && <small className="counter-tag">Counter</small>}
               </button>
-              <textarea
-                rows={Math.min(value.split('\n').length, 6)}
-                className="field code"
-                aria-label={sig.name + ' output'}
-                spellCheck={false}
-                value={value}
-                title={value}
-                placeholder={sig.defaultValue}
-                maxLength={4096}
-                onChange={(e) =>
-                  patch({ values: { ...item.values, [sig.id]: e.target.value } }, 'value-' + sig.id)
-                }
-                onBlur={(e) => {
-                  if (e.target.value === '')
-                    patch({ values: { ...item.values, [sig.id]: sig.defaultValue } }, 'value-' + sig.id)
-                }}
-              />
+              <div className="output-entry">
+                <textarea
+                  rows={Math.min(value.split('\n').length, 6)}
+                  className="field code"
+                  aria-label={label}
+                  spellCheck={false}
+                  value={value}
+                  title={value || 'Hold'}
+                  placeholder="Hold"
+                  maxLength={4096}
+                  onChange={(e) => change(e.target.value)}
+                />
+                <OutputPreset label={label} options={presetOptions(sig)} value={value} onChange={change} />
+              </div>
+              {isComplex(value) && (
+                <textarea
+                  className="field behavior-note"
+                  aria-label={sig.name + ' behavior note'}
+                  rows={Math.min(6, Math.max(2, note.split('\n').length))}
+                  maxLength={4096}
+                  placeholder="Describe behavior for the code comment"
+                  value={note}
+                  onChange={(e) => update(setOutputNote, e.target.value)}
+                />
+              )}
             </div>
           )
         })}

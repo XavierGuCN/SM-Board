@@ -329,7 +329,13 @@ function Shortcuts({ close }) {
           appear on all states. Hiding a signal keeps its values.
         </p>
         <p>
-          Press Enter to add line breaks in default values and state outputs. Long values wrap on the canvas.
+          Choose FSM Counter for a shared counter or timer. Set the width and reset value, then choose
+          Increment, Reset or Hold in each state. An optional synchronous reset takes priority over these
+          actions. FSM Output supports 0, 1, Hold and custom expressions. Empty cells hold their value.
+        </p>
+        <p>
+          Select Complex Behav to describe an action. Part 3 includes your note as a comment in an empty
+          branch. Complete the branch in your RTL. Double-click any output value on the diagram to edit it.
         </p>
         <h3>Layout and spacing</h3>
         <p>

@@ -1,3 +1,4 @@
+import { initialOutput } from './outputBehavior.js'
 import { highlightVerilog, isVerilogKeyword } from './verilogHighlight.js'
 import { conditionFields, isUnconfirmedClock } from './conditionText.js'
 import { orderedRules } from './priorities.js'
@@ -72,7 +73,7 @@ export function normalizeCondition(value) {
   return parts.join(' ')
 }
 
-export const effectiveOutput = (state, signal) => state.values?.[signal.id] ?? signal.defaultValue
+export const effectiveOutput = (state, signal) => state.values?.[signal.id] ?? initialOutput(signal)
 
 // Only the leading global in the reset state, for all sources, can be
 // represented by the very same active-low reset branch in the register.
