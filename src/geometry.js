@@ -408,17 +408,22 @@ function parallelGroups(doc, nodes) {
   return (edge) => plan.get(edge.id) ?? [0, 1]
 }
 
-function portGroups(doc, nodes) {
+export function portGroups(doc, nodes) {
   // This pass plans state rows before pinned conditions have positions.
   // Include global arrivals only in the final routing pass in graphOf.
   const states = nodes.filter((n) => n.kind !== 'text')
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const lanes = { left: [], right: [] }
   let parallel
-  return sharedPorts(doc, states, (edge, a, b) => {
+  const ports = sharedPorts(doc, states, (edge, a, b) => {
     parallel ??= parallelGroups(doc, obstacles)
     return routeEdge(edge, a, b, obstacles, ...parallel(edge), lanes, 0)
   })
+  if (ports.length && doc.groups?.length) {
+    const lookup = new Map(states.map((n) => [n.id, n]))
+    markFramePorts(ports, groupFrames(doc.groups, lookup), lookup)
+  }
+  return ports
 }
 
 export function edgeDetails(doc, edgeId) {
@@ -467,7 +472,6 @@ export function placedNodes(doc, drag = null, labels, measured) {
   const nodes = positioned(nodeRects(doc), doc.verticalGap)
   const ports = portGroups(doc, nodes)
   const lookup = new Map(nodes.map((n) => [n.id, n]))
-  if (ports.length && doc.groups?.length) markFramePorts(ports, groupFrames(doc.groups, lookup), lookup)
   reserveJunctionSpace(nodes, ports, doc.verticalGap)
   if (doc.groups?.length || doc.showLabels !== false) {
     labels ??= canvasPriorities(doc).labels

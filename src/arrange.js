@@ -1,4 +1,5 @@
-import { placedNodes } from './geometry'
+import { placedNodes, portGroups } from './geometry'
+import { junctionGaps, setJunction } from './junctions.js'
 import { defaultVerticalGap, uid } from './model'
 import { recordPositions } from './reflow'
 
@@ -24,9 +25,19 @@ export function groupSelection(doc, ids, ungroup = false) {
     }
   }
   if (ungroup) {
-    // Removing a frame keeps the layout the user sees, including any
-    // extra clearance that its conditions needed after the last move.
-    return changed ? { ...recordPositions(doc, placedNodes(doc)), groups: remaining } : doc
+    if (!changed) return doc
+    // Keep the painted positions. Only subtract temporary label clearance
+    // that the remaining diagram will actually put back after ungrouping.
+    const next = { ...doc, groups: remaining }
+    const visible = placedNodes(doc)
+    if (visible.some((n) => n.conditionShift)) {
+      const after = placedNodes(next)
+      for (const [i, n] of visible.entries()) {
+        n.conditionShift = after[i].conditionShift
+        n.displayY = n.y
+      }
+    }
+    return recordPositions(next, visible)
   }
   const names = new Set(groups.map((g) => g.name))
   let i = 1
@@ -100,9 +111,8 @@ function avoidObstacles(node, fixed, axis, cross) {
   node[cross.at] = point - start < end - point ? start : end
 }
 
-// Pack just the selected cards around the reference. Store the ordinary
-// gap, letting the same renderer that measures edited conditions reserve
-// temporary space for long labels, group frames and shared stems.
+// Pack selected cards with their shared stems already accounted for. Otherwise
+// the row pass would push unselected neighbours down to make room a second time.
 function layoutColumn(doc, selected, referenceId) {
   const gap = doc.verticalGap ?? defaultVerticalGap
   const nodes = placedNodes({ ...doc, showLabels: false })
@@ -119,6 +129,16 @@ function layoutColumn(doc, selected, referenceId) {
   )
   const reference = moving[pivot]
   const original = placedNodes(doc).find((n) => n.id === reference.id)
+  const rows = new Map(moving.map((n, i) => [n.id, i]))
+  const column = nodes.map((n) =>
+    ids.has(n.id) ? { ...n, x: reference.x, left: reference.x - n.w / 2, right: reference.x + n.w / 2 } : n,
+  )
+  let layout = doc
+  const gaps = junctionGaps(portGroups(doc, column), rows, gap, (port) => {
+    // An explicit Auto layout can shorten a hand-stretched straight stem.
+    // Leave pinned dots and deliberate side offsets alone.
+    if (port.preference && !port.preference.anchor && !port.preference.dx) layout = setJunction(layout, port)
+  })
 
   for (const sign of [-1, 1]) {
     // Sweep away from the pivot. If an unselected card blocks a slot,
@@ -128,7 +148,8 @@ function layoutColumn(doc, selected, referenceId) {
     for (let i = pivot + sign; moving[i]; i += sign) {
       const n = moving[i]
       n.x = reference.x
-      n.y = edge + sign * (gap + n.h / 2)
+      const space = gaps.get(sign === 1 ? i : i + 1) ?? gap
+      n.y = edge + sign * (space + n.h / 2)
       for (const other of fixed) {
         if (Math.abs(other.x - n.x) >= (n.w + other.w) / 2) continue
         const extent = (n.h + other.h) / 2
@@ -137,7 +158,25 @@ function layoutColumn(doc, selected, referenceId) {
       edge = n.y + (sign * n.h) / 2
     }
   }
-  const save = () => recordPositions(doc, [...moving, ...attached], ids)
+  // Match the stored coordinate system of fixed neighbours. Some diagrams
+  // already have part of this gap supplied by the automatic row pass.
+  const fixedRows = new Map()
+  for (const n of fixed) {
+    if (!n.junctionShift || n.kind === 'text') continue
+    if (!fixedRows.has(n.block)) fixedRows.set(n.block, new Set())
+    fixedRows.get(n.block).add(n.y - n.junctionShift)
+  }
+  const save = () => {
+    let absorbed = 0
+    const stored = moving.map((n) => {
+      const shift = n.junctionShift ?? 0
+      // A prior compact layout can be the sole cause of a row shift.
+      // If this slot meets the original row, consume that shift here.
+      if (shift && fixedRows.get(n.block)?.has(n.y)) absorbed = shift
+      return { ...n, y: n.y - (shift - absorbed) }
+    })
+    return recordPositions(layout, [...stored, ...attached], ids)
+  }
   let next = save()
   // A newly aligned multiline transition above the pivot can expand the
   // column. Compensate in the stored coordinates without freezing the gap.
@@ -154,7 +193,7 @@ function layoutColumn(doc, selected, referenceId) {
       (s.x !== old.x || s.y !== old.y || s.frame.w !== old.frame?.w || s.frame.h !== old.frame?.h)
     )
   })
-  return changed ? next : doc
+  return changed ? next : layout
 }
 
 export function arrangeSelection(doc, ids, action, referenceId) {

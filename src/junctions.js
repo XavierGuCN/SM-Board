@@ -158,36 +158,42 @@ export function sharedPorts(doc, nodes, autoPort) {
 const stemLength = (gap) => Math.max(12, gap / 2)
 export const maxSideStem = 70
 
-// Reserve space only where a branch crosses an adjacent row boundary. Apply
-// a minimum to the current gap, not an increment to stored positions. Wider
-// manual spacing survives edits and toggling signals cannot accumulate shifts.
-export function reserveJunctionSpace(nodes, groups, gap = defaultVerticalGap) {
-  if (!groups.length) return
-  const blocks = stateBlocks(nodes)
-  const byId = new Map(nodes.map((n) => [n.id, n]))
-  const extra = new Map()
+// Measure the same port-to-row clearance for a projected selection and
+// the full diagram. Only adjacent rows can share this vertical space.
+export function junctionGaps(groups, rows, gap = defaultVerticalGap, onStem) {
+  const minimum = new Map()
   const reserved = new Map()
   for (const group of groups) {
+    if (group.disabled || !vertical(group.side)) continue
+    const current = rows.get(owner(group))
+    if (current === undefined) continue
+    const next = current + sign(group.side)
+    if (![...group.peers].some((id) => rows.get(id) === next)) continue
+    onStem?.(group)
     // Cross-group branches reserve their whole corridor in the reversible
     // condition pass, including their actual manual or automatic stem.
-    if (group.disabled || !vertical(group.side) || group.frameEdge !== undefined) continue
-    const a = byId.get(owner(group))
-    const d = sign(group.side)
-    const next = a.block + d
-    if (!blocks[next] || ![...group.peers].some((id) => byId.get(id)?.block === next)) continue
-    const row = Math.max(a.block, next)
-    const space = blocks[row].top - blocks[row - 1].bottom
+    if (group.frameEdge !== undefined) continue
+    const row = Math.max(current, next)
     // A wire between a fork and a merge needs clearance for both stems.
     const both = group.edgeIds.some((id) => reserved.get(id) === row)
     for (const id of group.edgeIds) reserved.set(id, row)
     const required = gap + stemLength(gap) * (both || group.returnPeers ? 2 : 1)
-    extra.set(row, Math.max(extra.get(row) ?? 0, required - space))
+    minimum.set(row, Math.max(minimum.get(row) ?? 0, required))
   }
+  return minimum
+}
+
+// Apply a minimum to the current gap. Wider manual spacing survives edits.
+export function reserveJunctionSpace(nodes, groups, gap = defaultVerticalGap) {
+  if (!groups.length) return
+  const blocks = stateBlocks(nodes)
+  const minimum = junctionGaps(groups, new Map(nodes.map((n) => [n.id, n.block])), gap)
   let dy = 0
   for (const [index, block] of blocks.entries()) {
-    dy += extra.get(index) ?? 0
+    if (minimum.has(index)) dy += Math.max(0, minimum.get(index) - (block.top - blocks[index - 1].bottom))
     if (dy)
       for (const n of block.members) {
+        n.junctionShift = dy
         n.y += dy
         n.top += dy
         n.bottom += dy

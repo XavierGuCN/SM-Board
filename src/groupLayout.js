@@ -22,6 +22,7 @@ export function groupFrames(groups, lookup) {
       left,
       right,
       top,
+      headerBottom: top + inset.top,
       bottom,
       x: (left + right) / 2,
       y: (top + bottom) / 2,
@@ -90,6 +91,9 @@ export function markFramePorts(ports, frames, lookup) {
     const frame = byState.get(owner)
     const state = lookup.get(owner)
     const box = frame ?? state
+    // A same-row return can reach a top junction from another group's
+    // title area, even when the junction itself belongs to a bare state.
+    if (side === 'top') port.frames = byState
     // An internal branch must turn before the next member, not after
     // the far edge of its own group.
     if (

@@ -352,9 +352,10 @@ function Shortcuts({ close }) {
         <h3>Layout and spacing</h3>
         <p>
           Select two or more states and choose Auto layout above Align in the sidebar or right-click menu. This
-          centers the selected states in one column using the current vertical gap. Multiline conditions
-          can increase that gap. The first Ctrl-clicked state stays in place. For a group or box selection,
-          the top state stays in place.
+          centers the selected states in one column using the current vertical gap. Shared stems and multiline
+          conditions can increase that gap. Auto layout resets straight vertical junctions between adjacent
+          selected states and preserves anchors and horizontal offsets. The first Ctrl-clicked state stays in
+          place. For a group or box selection, the top state stays in place.
         </p>
         <p>
           Drag a state or global condition alongside one box and above or below another. Both guides stay

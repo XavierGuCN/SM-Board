@@ -146,6 +146,26 @@ function route(start, side, { end, endPort, to, lane, toDot, crossesDiagonal }, 
   return avoidText(points, obstacles, side, endPort, null, target)
 }
 
+// A top-to-top return should leave the group above the title. When the
+// shared line is lower, step down just outside the frame, keeping the
+// dot and the rest of the horizontal run at their original height.
+function clearGroupTitle(points, junction, landing, obstacles) {
+  if (points.length !== 3 || junction.side !== 'top' || landing.endPort !== 'top') return points
+  const frame = junction.frames?.get(landing.to)
+  if (!frame || frame === junction.frames.get(junction.to ?? junction.from)) return points
+  const [dot, turn, end] = points
+  if (turn.y !== dot.y || dot.y <= frame.top - 10 || dot.y > frame.headerBottom) return points
+  const x = dot.x > frame.right ? frame.right + 18 : frame.left - 18
+  if ((dot.x - x) * (x - end.x) <= 0 || Math.abs(dot.x - x) < 18) return points
+  const y = frame.top - 18
+  const detour = [dot, { x, y: dot.y }, { x, y }, { x: end.x, y }, end]
+  for (const box of obstacles) {
+    if (box.id === landing.to) continue
+    if (detour.some((p, i) => i && crosses(detour[i - 1], p, box))) return points
+  }
+  return detour
+}
+
 export function branchPath(junction, edge, obstacles = []) {
   const dot = { x: junction.x, y: junction.y }
   const incoming = junction.incoming
@@ -157,7 +177,7 @@ export function branchPath(junction, edge, obstacles = []) {
   // the painted path so selection and flow always run from source to target.
   const lane = junction.returnPeers?.has(edge.from) ? junction.lane : 0
   const landing = incoming ? { end: start, endPort: edge.startPort, to: edge.from, lane } : edge
-  const points = route(dot, junction.side, landing, obstacles)
+  const points = clearGroupTitle(route(dot, junction.side, landing, obstacles), junction, landing, obstacles)
   return describeBranch(incoming ? points.reverse() : points, edge)
 }
 
