@@ -18,6 +18,17 @@ function conditionChanges(a, b) {
     .flatMap((row) => row.fields)
 }
 
+function activation(enabled) {
+  const condition = fixture.texts[0].text
+  return {
+    key: 'active',
+    label: 'Global condition',
+    before: enabled ? null : condition,
+    after: enabled ? condition : null,
+    detail: enabled ? 'Enabled' : 'Disabled',
+  }
+}
+
 function following() {
   const doc = structuredClone(fixture)
   doc.texts[0].sourceMode = 'following'
@@ -58,14 +69,16 @@ test('Version diff compares following rules by mode independently of state order
   const dynamic = following()
   const reordered = following()
   reordered.states.reverse()
-  expect(conditionChanges(dynamic, reordered)).toEqual([])
-  for (const [before, label] of [
-    [fixture, 'All states'],
-    [withSources([]), 'No sources'],
-    [withSources(['n2']), 'S2 STATE_2'],
+  // The target moves from last to first. The rule stays unchanged but now has sources.
+  expect(conditionChanges(dynamic, reordered)).toEqual([activation(true)])
+  for (const [before, label, effects] of [
+    [fixture, 'All states', [activation(false)]],
+    [withSources([]), 'No sources', []],
+    [withSources(['n2']), 'S2 STATE_2', [activation(false)]],
   ]) {
     expect(conditionChanges(before, dynamic)).toEqual([
       { label: 'Sources', before: label, after: 'From all following states' },
+      ...effects,
     ])
   }
 })
@@ -107,6 +120,7 @@ test('版本对比列出来源编号与名称，改名和顺序变更不影响�
   ])
   expect(conditionChanges(before, withSources([]))).toEqual([
     { label: 'Sources', before: 'S1 STATE_1\nS3 STATE_3', after: 'No sources' },
+    activation(false),
   ])
 })
 

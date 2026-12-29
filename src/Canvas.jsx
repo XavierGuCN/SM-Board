@@ -34,7 +34,7 @@ import { setJunction } from './junctions.js'
 import { junctionDrag, junctionPorts } from './junctionDrag.js'
 import { recordPositions } from './reflow'
 import { moveText } from './annotations'
-import { followingLabel, includesSource, sourceSet, updateSources } from './conditionSources.js'
+import { includesSource, sourceRule, sourceRules, sourceSet, updateSources } from './conditionSources.js'
 import { addSuccessor } from './quickAdd.js'
 import { appendState } from './tableCreation.js'
 import { arrowPositions, nearArrow, QuickArrows } from './QuickArrows'
@@ -981,8 +981,9 @@ const Canvas = forwardRef(function Canvas(
           ? graph.nodes.filter((n) => n.kind !== 'text' && inRect(g.p, p, n)).map((n) => n.id)
           : g.chosen
         if (!ids.length) return
-        if (condition.sourceMode === 'following') {
-          notify('Uncheck “' + followingLabel + '” to edit individual sources.')
+        const rule = sourceRule(condition)
+        if (rule) {
+          notify('Uncheck “' + sourceRules[rule] + '” to edit individual sources.')
           return
         }
         const sources = sourceSet(doc, condition)

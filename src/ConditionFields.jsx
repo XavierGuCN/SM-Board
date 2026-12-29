@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
-import { followingLabel, setFollowing, setSources, sourceSet, updateSources } from './conditionSources.js'
+import { sourceRule, sourceRules, sourceSet, toggleSourceRule, updateSources } from './conditionSources.js'
 import { setTextAnchor } from './annotations.js'
 import { uid } from './model.js'
 import { changedEdge } from './editing.js'
@@ -107,7 +107,7 @@ export function SourceFields({
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState(false)
   const { states } = doc
-  const following = item.sourceMode === 'following'
+  const activeRule = sourceRule(item)
   const selected = sourceSet(doc, item)
   const count = selected?.size ?? states.length
   const viewingSources = expanded && count > 0
@@ -126,6 +126,14 @@ export function SourceFields({
       ),
     )
   }
+  function ruleHint() {
+    if (activeRule === 'all') return 'Includes all current and future states.'
+    if (!outgoing.length) return 'Choose a target to activate this rule.'
+    if (!count) return 'No states follow the target yet.'
+    if (outgoing.length > 1)
+      return 'Each target uses the states listed after it. Uncheck to use the combined list for every target.'
+    return 'Automatically includes all states listed after the target.'
+  }
 
   return (
     <div className="condition-scope" role="group" aria-label="Source states">
@@ -143,39 +151,40 @@ export function SourceFields({
           {count}/{states.length}
           <ChevronDown size={12} />
         </button>
-        {!following && !viewingSources && (
+        {!activeRule && !viewingSources && (
           <div className="source-actions">
-            <button
-              className="text-btn"
-              type="button"
-              disabled={matchedCount === matches.length}
-              onClick={() => bulk(true)}
-            >
-              {term ? 'Select matches' : 'Select all'}
-            </button>
+            {term && (
+              <button
+                className="text-btn"
+                type="button"
+                disabled={matchedCount === matches.length}
+                onClick={() => bulk(true)}
+              >
+                Select matches
+              </button>
+            )}
             <button className="text-btn" type="button" disabled={!matchedCount} onClick={() => bulk(false)}>
               {term ? 'Clear matches' : 'Clear'}
             </button>
           </div>
         )}
       </div>
-      <label className="scope-following">
-        <input
-          type="checkbox"
-          checked={following}
-          onChange={(e) => commit(setFollowing(doc, item, e.target.checked))}
-        />
-        {followingLabel}
-      </label>
-      {following && (
-        <p className="helper following-help" aria-live="polite">
-          {!outgoing.length
-            ? 'Choose a target to activate this rule.'
-            : !count
-              ? 'No states follow the target yet.'
-              : outgoing.length > 1
-                ? 'Each target uses the states listed after it. Uncheck to use the combined list for every target.'
-                : 'Automatically includes all states listed after the target.'}
+      <div className="source-rules">
+        {Object.entries(sourceRules).map(([rule, label]) => (
+          <label key={rule} className="source-rule">
+            <input
+              type="checkbox"
+              checked={activeRule === rule}
+              disabled={!!activeRule && activeRule !== rule}
+              onChange={() => commit(toggleSourceRule(doc, item, rule))}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {activeRule && (
+        <p className="helper source-rule-help" aria-live="polite">
+          {ruleHint()}
         </p>
       )}
       {states.length > 0 && (
@@ -197,7 +206,7 @@ export function SourceFields({
               <label key={s.id} title={s.code + ' · ' + s.name} className="source-choice">
                 <input
                   type="checkbox"
-                  disabled={following}
+                  disabled={!!activeRule}
                   checked={!selected || selected.has(s.id)}
                   aria-label={s.code + ' ' + s.name}
                   onChange={(e) => commit(updateSources(doc, item, [s.id], e.target.checked))}
@@ -210,19 +219,7 @@ export function SourceFields({
           </div>
         </div>
       )}
-      {!following && count === states.length && (
-        <label className="scope-future">
-          <input
-            type="checkbox"
-            checked={!selected}
-            onChange={(e) =>
-              commit(setSources(doc, item, e.target.checked ? undefined : states.map((s) => s.id)))
-            }
-          />
-          Include new states automatically
-        </label>
-      )}
-      {!following && (
+      {!activeRule && (
         <p className="helper" aria-live="polite">
           {!states.length
             ? 'Add a state to choose sources and a target.'

@@ -81,9 +81,8 @@
   overflow: hidden;
 }
 .source-search,
-.scope-following,
-.source-choice,
-.scope-future {
+.source-rule,
+.source-choice {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -125,18 +124,13 @@
   flex-shrink: 0;
   color: var(--soft);
 }
-.scope-following input,
-.source-choice input,
-.scope-future input {
+.source-rule input,
+.source-choice input {
   width: 15px;
   height: 15px;
   flex: none;
   margin: 0;
   accent-color: var(--accent);
-  cursor: pointer;
-}
-.scope-future {
-  margin-top: 9px;
   cursor: pointer;
 }
 .condition-scope p.helper {
@@ -154,24 +148,29 @@
   color: var(--soft);
 }
 
-.scope-following {
+.source-rules {
+  display: grid;
+  gap: 6px;
   margin-bottom: 12px;
-  min-height: 22px;
+}
+.source-rule {
+  min-height: 24px;
   cursor: pointer;
 }
-.condition-scope p.following-help {
-  margin: -7px 0 12px 24px;
+.condition-scope p.source-rule-help {
+  margin: -6px 0 12px;
   line-height: 1.5;
 }
-.source-choice:has(:disabled),
-.source-choice input:disabled {
+:is(.source-rule, .source-choice):has(:disabled),
+.condition-scope input:disabled {
   cursor: default;
 }
-.source-choice:has(:disabled:not(:checked)) {
-  color: var(--soft);
+:is(.source-rule, .source-choice):has(:disabled),
+.source-choice:has(:disabled) .code {
+  color: var(--muted);
 }
 
-.source-choice input:disabled {
+.condition-scope input[type='checkbox']:disabled {
   appearance: none;
   display: grid;
   place-items: center;

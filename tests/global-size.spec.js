@@ -71,6 +71,7 @@ test('A global condition grows for long expressions and shrinks to the widest ex
 test('The globe and source caption share a compact footer on the canvas and in SVG', async ({ page }) => {
   const expression = "i_fault_latched == 1'b1 || !i_power_good"
   await page.getByLabel('Global condition', { exact: true }).fill(expression)
+  await page.getByLabel('From all states', { exact: true }).uncheck()
   await page.getByLabel('From all following states', { exact: true }).check()
   const check = async () => {
     const box = rule(page)

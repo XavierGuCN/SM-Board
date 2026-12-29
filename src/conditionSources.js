@@ -1,13 +1,19 @@
-export const followingLabel = 'From all following states'
+export const sourceRules = { all: 'From all states', following: 'From all following states' }
+
+// An explicit list stays manual even when it happens to include every state.
+// Older projects already use an absent list for all current and future states.
+export function sourceRule(box) {
+  if (box.sourceMode === 'following') return 'following'
+  return box.sourceIds === undefined ? 'all' : null
+}
 
 // A condition can have several targets. Each edge uses the states after its
 // own target. The inspector and canvas highlight their union, which starts
 // immediately after the earliest target. Only the rule is persisted.
 export function sourceSet(doc, box, targetId) {
-  if (box.sourceMode !== 'following') {
-    // null is the legacy scope that includes all current and future states.
-    return box.sourceIds === undefined ? null : new Set(box.sourceIds)
-  }
+  const rule = sourceRule(box)
+  if (rule === 'all') return null
+  if (!rule) return new Set(box.sourceIds)
   const targets =
     targetId === undefined
       ? new Set(doc.transitions.filter((edge) => edge.from === box.id).map((edge) => edge.to))
@@ -27,33 +33,35 @@ function changeScope(doc, box, scope) {
   return { ...doc, texts: doc.texts.map((t) => (t.id === box.id ? { ...updated, ...scope } : t)) }
 }
 
-export function setFollowing(doc, box, enabled) {
-  return changeScope(doc, box, enabled ? { sourceMode: 'following' } : { sourceIds: [...sourceSet(doc, box)] })
-}
-
-export function setSources(doc, box, ids) {
-  if (ids === undefined) return changeScope(doc, box, {})
-  const selected = new Set(ids)
-  return changeScope(doc, box, { sourceIds: doc.states.filter((s) => selected.has(s.id)).map((s) => s.id) })
+export function toggleSourceRule(doc, box, rule) {
+  const active = sourceRule(box)
+  if (active) {
+    if (active !== rule) return doc
+    // Unchecking freezes the current membership, including any newly added states.
+    const selected = sourceSet(doc, box)
+    return changeScope(doc, box, { sourceIds: selected ? [...selected] : doc.states.map((s) => s.id) })
+  }
+  return changeScope(doc, box, rule === 'following' ? { sourceMode: 'following' } : {})
 }
 
 export function updateSources(doc, box, ids, include) {
-  const selected = sourceSet(doc, box) ?? new Set(doc.states.map((s) => s.id))
+  if (sourceRule(box)) return doc
+  const selected = new Set(box.sourceIds)
   for (const id of ids) {
     if (include) selected.add(id)
     else selected.delete(id)
   }
-  return setSources(doc, box, selected)
+  return changeScope(doc, box, { sourceIds: doc.states.filter((s) => selected.has(s.id)).map((s) => s.id) })
 }
 
 // A manually selected suffix can use the same short caption, but it stays
 // fixed by ID unless the user explicitly enables the dynamic rule.
 export function sourceLabel(states, box, transitions) {
-  if (box.sourceMode === 'following') return followingLabel
-  if (box.sourceIds === undefined) return 'From all states'
+  const rule = sourceRule(box)
+  if (rule) return sourceRules[rule]
   if (!box.sourceIds.length) return 'From no states'
   const ids = new Set(box.sourceIds)
-  if (ids.size === states.length) return 'From all states'
+  if (ids.size === states.length) return sourceRules.all
 
   const targets = new Set(transitions.filter((t) => t.from === box.id).map((t) => t.to))
   if (targets.size === 1) {
@@ -63,7 +71,7 @@ export function sourceLabel(states, box, transitions) {
       states.length - target - 1 === ids.size &&
       states.slice(target + 1).every((s) => ids.has(s.id))
     )
-      return followingLabel
+      return sourceRules.following
   }
 
   // Legacy numeric IDs and S-numbers each have their own number line.

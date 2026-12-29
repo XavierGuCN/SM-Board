@@ -116,11 +116,7 @@ export default function TableCondition({ doc, from, save, cancel }) {
               doc={scopeDoc}
               item={scope}
               commit={(next) => setScope(next.texts[0])}
-              hint={
-                scope.sourceIds
-                  ? 'Only the selected states use this condition.'
-                  : 'Includes all current and future states.'
-              }
+              hint="Only the selected states use this condition."
             />
           )}
           {!doc.states.length && (

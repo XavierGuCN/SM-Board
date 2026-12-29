@@ -3,6 +3,47 @@ import { blank } from '../src/model.js'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+test('The initial G1 includes future states until From all states is unchecked', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('.project-start').getByRole('button', { name: 'Add state', exact: true }).click()
+  const drawing = page.locator('svg.drawing')
+  const reset = drawing.locator('.global-box .text-base')
+  const scope = page.getByRole('group', { name: 'Source states' })
+  const choice = (name) => scope.getByRole('checkbox', { name, exact: true })
+  const all = choice('From all states')
+  const following = choice('From all following states')
+  async function addBelow() {
+    await drawing.locator('[data-state] .node-base').last().hover()
+    await drawing.locator('[data-quick-add=bottom]').click()
+    await reset.click()
+  }
+
+  await reset.click()
+  await expect(all).toBeChecked()
+  await expect(following).toBeDisabled()
+  await expect(choice('S0 STATE_0')).toBeChecked()
+  await expect(choice('S0 STATE_0')).toBeDisabled()
+  await addBelow()
+  await expect(choice('S1 STATE_1')).toBeChecked()
+  await expect(choice('S1 STATE_1')).toBeDisabled()
+  await all.uncheck()
+  await expect(following).toBeEnabled()
+  await expect(choice('S1 STATE_1')).toBeEnabled()
+  await addBelow()
+  await page.reload()
+  await reset.click()
+  await expect(all).not.toBeChecked()
+  await expect(choice('S0 STATE_0')).toBeChecked()
+  await expect(choice('S1 STATE_1')).toBeChecked()
+  await expect(choice('S2 STATE_2')).not.toBeChecked()
+  await all.check()
+  await page.reload()
+  await reset.click()
+  await expect(all).toBeChecked()
+  await expect(choice('S2 STATE_2')).toBeChecked()
+  await expect(choice('S2 STATE_2')).toBeDisabled()
+})
+
 test('From all following states tracks list order and new states until the selection is frozen', async ({
   page,
 }) => {
@@ -47,7 +88,9 @@ test('From all following states tracks list order and new states until the selec
   }
 
   await rule.click()
+  await expect(page.getByLabel('From all states', { exact: true })).toBeEnabled()
   await following.check()
+  await expect(page.getByLabel('From all states', { exact: true })).toBeDisabled()
   await expect(rule.locator('.condition-sources')).toHaveText('From all following states')
   await expectSources(['c'])
   await moveTarget('down')
