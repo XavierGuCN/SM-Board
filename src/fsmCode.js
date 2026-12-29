@@ -24,16 +24,20 @@ export const normalizeIndentSize = (value) => (indentSizes.includes(value) ? val
 const separator = '// ' + '='.repeat(76)
 const header = (text) => [separator, '// ' + text, separator].join('\n')
 
-// List neighbors need not have consecutive codes. Only omit a source
-// guard when every register value is a legal, selected state. Otherwise
-// unused codes must reach the case default even under a global condition.
-function scopeExpression(row, names, current, bits) {
+// Binary and One-hot use the designer's encoded threshold even with manual IDs.
+// Gray, Custom and fixed selections use the exact list of source states.
+function scopeExpression(row, names, current, mode) {
+  if (row.sourceIds === null) return ''
+  if (!row.sourceIds.size) return null
+  if (row.box.sourceMode === 'following' && (mode === 'binary' || mode === 'one-hot')) {
+    const start = row.box.anchor?.id ?? row.edge.to
+    return current + ' >= ' + names.get(start)
+  }
   const tests = []
   for (const [id, name] of names) {
-    if (row.sourceIds === null || row.sourceIds.has(id)) tests.push(current + ' == ' + name)
+    if (row.sourceIds.has(id)) tests.push(current + ' == ' + name)
   }
   if (!tests.length) return null
-  if (BigInt(tests.length) === 1n << BigInt(bits)) return ''
   return tests.length === 1 ? tests[0] : tests.map((test) => '(' + test + ')').join(' || ')
 }
 
@@ -295,7 +299,7 @@ export function generateFsmCode(doc, options = {}) {
       })
       continue
     }
-    const scope = scopeExpression(row, names, current, bits)
+    const scope = scopeExpression(row, names, current, mode)
     const target = edgeTarget(row)
     if (scope === null) {
       out.report({ message: row.priority + ' has no source states and was omitted.' }, null, target)

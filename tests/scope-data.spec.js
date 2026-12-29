@@ -69,12 +69,12 @@ test('Version diff compares following rules by mode independently of state order
   const dynamic = following()
   const reordered = following()
   reordered.states.reverse()
-  // The target moves from last to first. The rule stays unchanged but now has sources.
-  expect(conditionChanges(dynamic, reordered)).toEqual([activation(true)])
+  // The target itself is a source even at the end of the list, so the rule stays active.
+  expect(conditionChanges(dynamic, reordered)).toEqual([])
   for (const [before, label, effects] of [
-    [fixture, 'All states', [activation(false)]],
-    [withSources([]), 'No sources', []],
-    [withSources(['n2']), 'S2 STATE_2', [activation(false)]],
+    [fixture, 'All states', []],
+    [withSources([]), 'No sources', [activation(true)]],
+    [withSources(['n2']), 'S2 STATE_2', []],
   ]) {
     expect(conditionChanges(before, dynamic)).toEqual([
       { label: 'Sources', before: label, after: 'From all following states' },

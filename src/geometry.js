@@ -308,11 +308,18 @@ export function prepareFrames(doc) {
   const states = nodes.slice(0, doc.states.length)
   const reference = doc.states.map((s, i) => ({ ...s, ...(s.frame ?? states[i]) }))
   const targets = new Map()
-  for (const edge of doc.transitions) if (!targets.has(edge.from)) targets.set(edge.from, edge.to)
+  const multiple = new Set()
+  for (const { from, to } of doc.transitions) {
+    if (!targets.has(from)) targets.set(from, to)
+    else if (targets.get(from) !== to) multiple.add(from)
+  }
   const boxes = texts.map((t, i) => {
     const n = nodes[states.length + i]
     const item = t.frame ? t : { ...t, frame: { w: n.w, h: n.h } }
     if (item.anchor !== undefined || !states.length) return item
+    // Do not turn the first destination into a shared boundary when opening
+    // an older following rule with separate destinations and no saved anchor.
+    if (item.sourceMode === 'following' && multiple.has(item.id)) return { ...item, anchor: null }
     const candidates = t.frame ? reference : states
     const preferred = t.noteFor || targets.get(t.id)
     const target = candidates.find((s) => s.id === preferred) || nearestState(candidates, n)

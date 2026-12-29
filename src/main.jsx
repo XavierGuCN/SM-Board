@@ -296,8 +296,9 @@ function Shortcuts({ close }) {
         </p>
         <p>
           “From S2~S5、S8” means S2 through S5 plus S8. “From all states” includes current and future states.
-          “From all following states” tracks the states after the target in State order. Uncheck the active
-          rule to keep the current sources and edit them individually or switch rules.
+          “From all following states” includes the anchor and every state after it in State order. In Free
+          mode, each target is its own starting state. Uncheck the active rule to keep the current sources
+          and edit them individually or switch rules.
         </p>
         <p>
           Global conditions share one priority order, starting at G1. The G numbers above a state show which

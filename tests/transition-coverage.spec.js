@@ -238,7 +238,9 @@ test('同一目标的全局条件按来源独立生效，空范围不生效，�
 
 test('A shared dynamic condition resolves each target against its own position', async ({ page }) => {
   const doc = project(5)
-  doc.texts = [{ id: 'g', role: 'global', x: 340, y: 0, text: 'fault', sourceMode: 'following' }]
+  doc.texts = [
+    { id: 'g', role: 'global', x: 340, y: 0, text: 'fault', sourceMode: 'following', anchor: null },
+  ]
   doc.transitions = [
     { id: 'a', from: 'g', to: 's2', label: '' },
     { id: 'b', from: 'g', to: 's4', label: '' },
@@ -250,6 +252,8 @@ test('A shared dynamic condition resolves each target against its own position',
   await expect(dialog(page).locator('td[data-to=s2]')).toHaveText(['', '—', '✓', '✓', '✓'])
   await expect(dialog(page).locator('td[data-to=s4]')).toHaveText(['', '', '', '—', '✓'])
   await expect(dialog(page).locator('td[data-to=s5]')).toHaveText(['', '', '', '', '—'])
+  await cell(page, 5, 5).hover()
+  await expect(conditions(page)).toHaveText([/G3.*Global hold.*fault/])
   await checkbox(page).uncheck()
   await expect(dialog(page)).toContainText('0 covered pairs')
 })

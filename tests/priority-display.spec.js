@@ -65,12 +65,15 @@ test('Priorities switch between Auto, Always and Off without changing transition
   page,
 }) => {
   await open(page)
-  await expect(rank(page, 'a')).toHaveCount(0)
+  await expect(rank(page, 'a')).toHaveText('P1')
   await expect(rank(page, 'b')).toHaveText('P1')
   await expect(rank(page, 'c')).toHaveText('P1')
   await expect(rank(page, 'r')).toHaveText('G1')
   await expect(rank(page, 'f')).toHaveText('G2')
-  await expect(badges(page, 's1')).toHaveCount(0)
+  await expect(badges(page, 's1')).toHaveText(['G1'])
+  await expect(page.locator('[data-global-state=s1] [data-global-edge=r]')).toHaveAccessibleName(
+    /G1.*Global hold.*reset/,
+  )
   await expect(badges(page, 's2')).toHaveText(['G1', 'G2'])
   await expect(badges(page, 's3')).toHaveText(['G1'])
   await expect(badges(page, 's4')).toHaveText(['G1', 'G2'])
@@ -107,6 +110,7 @@ test('Changing global order, source scope and state order updates badges and loc
   await click(page, 'Move S1 down')
   await click(page, 'Apply order')
   await page.reload()
+  await expect(badges(page, 's1')).toHaveText(['G2'])
   await expect(badges(page, 's2')).toHaveCount(0)
   await expect(rank(page, 'b')).toHaveCount(0)
   await expect(rank(page, 'c')).toHaveText('P1')

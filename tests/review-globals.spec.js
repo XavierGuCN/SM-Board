@@ -83,6 +83,50 @@ test('The target hover hint identifies a separate manual anchor, and Follow targ
   expect(await position()).toEqual(before)
 })
 
+test('The diagram, inspector and RTL agree on inclusive anchors, fixed sources and all states', async ({
+  page,
+}) => {
+  await open(page)
+  const scope = page.getByRole('group', { name: 'Source states' })
+  const following = scope.getByLabel('From all following states')
+  const badge = (id) => page.locator(`svg.drawing [data-global-state=s${id}] [data-global-edge=back]`)
+  async function previewRule() {
+    await button(page, 'Generate FSM code').click()
+    const dialog = page.getByRole('dialog', { name: 'Generate FSM code' })
+    await dialog.getByLabel('Current state').fill('state_q')
+    const line = dialog.locator('[data-role=branch][data-object=back]')
+    await expect(line).toContainText('rst')
+    const text = await line.textContent()
+    await button(dialog, 'Close').click()
+    return text
+  }
+
+  await following.check()
+  await expect(scope.getByLabel('S0 STATE_0')).not.toBeChecked()
+  await expect(scope.getByLabel('S1 STATE_1')).toBeChecked()
+  await expect(badge(0)).toHaveCount(0)
+  await expect(badge(1).locator('text')).toHaveText('G1')
+  await expect(badge(5).locator('text')).toHaveText('G1')
+  expect(await previewRule()).toContain('state_q >= STATE_1')
+
+  await target(page).selectOption('s3')
+  await expect(badge(1).locator('text')).toHaveText('G1')
+  await button(page, 'Follow target').click()
+  await expect(badge(1)).toHaveCount(0)
+  await expect(badge(3)).toHaveAccessibleName(/G1.*Global hold.*rst/)
+  await expect(scope.getByLabel('S3 STATE_3')).toBeChecked()
+  expect(await previewRule()).toContain('state_q >= STATE_3')
+
+  await following.uncheck()
+  await scope.getByLabel('S4 STATE_4').uncheck()
+  const fixed = await previewRule()
+  expect(fixed).toContain('state_q == STATE_3')
+  expect(fixed).toContain('state_q == STATE_5')
+  expect(fixed).not.toContain('STATE_4')
+  await scope.getByLabel('From all states', { exact: true }).check()
+  expect(await previewRule()).toContain('else if (rst)')
+})
+
 test('Legacy numeric captions compress on the canvas and table, and the source count expands all selected IDs', async ({
   page,
 }) => {

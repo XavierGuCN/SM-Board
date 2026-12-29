@@ -128,11 +128,12 @@ export function SourceFields({
   }
   function ruleHint() {
     if (activeRule === 'all') return 'Includes all current and future states.'
-    if (!outgoing.length) return 'Choose a target to activate this rule.'
-    if (!count) return 'No states follow the target yet.'
+    const anchor = states.find((s) => s.id === item.anchor?.id)
+    if (anchor) return 'Includes the anchor (' + anchor.code + ') and all states after it in State order.'
+    if (!outgoing.length) return 'Choose an anchor or target to set the starting state.'
     if (outgoing.length > 1)
-      return 'Each target uses the states listed after it. Uncheck to use the combined list for every target.'
-    return 'Automatically includes all states listed after the target.'
+      return 'Each target includes itself and all states after it. Uncheck to use the combined list.'
+    return 'Includes the target and all states after it in State order.'
   }
 
   return (

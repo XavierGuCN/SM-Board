@@ -11,7 +11,7 @@ import { readProjectFile, HISTORY_FORMAT } from '../src/versionStore.js'
 import { validateProject } from '../cloudflare/validate-project.mjs'
 import { validatePrivateBundle } from '../cloudflare/privateValidation.mjs'
 
-test('Effective operands retain their actual fields. Following uses each target independently', () => {
+test('Effective operands retain their actual fields. Unpinned following starts at each target', () => {
   const doc = structuredClone(fixture)
   const box = doc.texts[0]
   box.sourceMode = 'following'
@@ -30,12 +30,33 @@ test('Effective operands retain their actual fields. Following uses each target 
       ['edge', 'rtlCondition', 'ready'],
     ],
   )
-  assert.equal(g1.sourceIds.size, 7)
-  assert.deepEqual([...g2.sourceIds], ['n7'])
+  assert.deepEqual(
+    [...g1.sourceIds],
+    doc.states.map((state) => state.id),
+  )
+  assert.deepEqual([...g2.sourceIds], ['n6', 'n7'])
   assert.deepEqual(g2.terms, [' fault '])
   assert.deepEqual([p1.oneClock, p1.unconfirmed, p2.oneClock, p2.unconfirmed], [true, false, true, true])
   doc.transitions[3].label = 'One Clock && active'
   assert.equal(semanticRules(doc)[3].oneClock, false)
+})
+
+test('A following rule includes the anchor itself, even when its destinations differ', () => {
+  const doc = structuredClone(fixture)
+  const box = doc.texts[0]
+  box.sourceMode = 'following'
+  box.anchor = { id: 'n5', ax: -1, ay: 0, dx: -120, dy: 0 }
+  doc.transitions = [
+    { id: 'a', from: box.id, to: 'n1', label: 'early' },
+    { id: 'b', from: box.id, to: 'n7', label: 'late' },
+  ]
+  const scopes = () => semanticRules(doc).map((row) => [...row.sourceIds])
+  assert.deepEqual(scopes(), [
+    ['n5', 'n6', 'n7'],
+    ['n5', 'n6', 'n7'],
+  ])
+  box.anchor = null
+  assert.deepEqual(scopes(), [doc.states.slice(1).map((state) => state.id), ['n7']])
 })
 
 test('Only an equivalent G1 can be merged with hardware reset', () => {

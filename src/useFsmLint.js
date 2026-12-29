@@ -26,9 +26,12 @@ function semanticInput(doc) {
       rtlCondition,
       oneClockConfirmed,
     })),
-    texts: doc.texts.map(({ id, role, text, rtlCondition, sourceMode, sourceIds, noteFor }) =>
-      role === 'note' ? { id, role, noteFor } : { id, role, text, rtlCondition, sourceMode, sourceIds },
-    ),
+    texts: doc.texts.map(({ id, role, text, rtlCondition, sourceMode, sourceIds, noteFor, anchor }) => {
+      if (role === 'note') return { id, role, noteFor }
+      const box = { id, role, text, rtlCondition, sourceMode, sourceIds }
+      if (sourceMode === 'following' && anchor) box.anchor = { id: anchor.id }
+      return box
+    }),
   })
 }
 const empty = []

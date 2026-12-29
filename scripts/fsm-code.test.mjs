@@ -71,28 +71,38 @@ test('hidden G and P ranks update independently when transitions are reordered',
   const shift = (doc, id) => movePriority(doc, transitionPriorities(doc).get(id), 1)
   const reordered = shift(shift(doc, 'a-s0'), 's0-s2')
   const [, seq, comb] = generateFsmCode(reordered).parts
-  assert.match(seq, /else if \(\(fault\).* begin\s+cur_state <= IDLE;\s+end\s+else if \(\(pause\)/)
+  assert.match(seq, /else if \(fault\) begin\s+cur_state <= IDLE;\s+end\s+else if \(pause\)/)
   assert.match(comb, /if \(skip\) begin\s+nxt_state = DONE;\s+end\s+else if \(start\)/)
   assert.doesNotMatch(comb, /\b(fault|pause)\b/)
   assert.doesNotMatch(seq, /start|skip/)
 })
 
-test('global sources follow state-list order per target and retain the edge condition', () => {
+test('a fixed list of every state stays explicit while From all states needs no register test', () => {
+  const doc = project(['IDLE', 'WORK'])
+  doc.states.forEach((state, i) => (state.code = 'S' + i))
+  doc.texts = [
+    { id: 'g', text: 'fault || timeout' },
+    { id: 'm', text: 'retry', sourceIds: ['s1', 's0'] },
+  ]
+  doc.transitions = [edge('g', 's0', 'enabled'), edge('m', 's1')]
+  const seq = generateFsmCode(doc, { current: 'state_q' }).parts[1]
+  assert.ok(seq.includes('else if ((fault || timeout) && (enabled)) begin'))
+  assert.ok(seq.includes('else if ((retry) && ((state_q == IDLE) || (state_q == WORK))) begin'))
+})
+
+test('following includes each destination for a free box, or its own anchor when pinned', () => {
   const doc = project(['IDLE', 'WORK', 'DONE', 'STOP'])
+  doc.states.forEach((state, i) => (state.code = 'S' + i))
   doc.texts = [{ id: 'g', text: 'error || timeout', sourceMode: 'following' }]
-  doc.transitions = [edge('g', 's0', 'enabled'), edge('g', 's2')]
-  const seq = generateFsmCode(doc).parts[1]
-  assert.ok(
-    seq.includes(
-      'else if ((error || timeout) && (enabled) && ((cur_state == WORK) || (cur_state == DONE) || (cur_state == STOP)))',
-    ),
-  )
-  assert.ok(seq.includes('else if ((error || timeout) && (cur_state == STOP))'))
-  doc.states.reverse()
-  const { parts, warnings } = generateFsmCode(doc)
-  assert.match(warnings.join(' '), /G1 has no source states/)
-  assert.doesNotMatch(parts[1], /enabled/)
-  assert.ok(parts[1].includes('((error || timeout) && ((cur_state == WORK) || (cur_state == IDLE)))'))
+  doc.transitions = [edge('g', 's3', 'enabled'), edge('g', 's2')]
+  const register = () => generateFsmCode(doc, { current: 'state_q' }).parts[1]
+  const free = register()
+  assert.ok(free.includes('else if ((error || timeout) && (enabled) && (state_q >= STOP))'))
+  assert.ok(free.includes('else if ((error || timeout) && (state_q >= DONE))'))
+  doc.texts[0].anchor = { id: 's1', ax: -1, ay: 0, dx: 0, dy: 0 }
+  const pinned = register()
+  assert.match(pinned, /\(enabled\) && \(state_q >= WORK\)\) begin\s+state_q <= STOP;/)
+  assert.match(pinned, /\(error \|\| timeout\) && \(state_q >= WORK\)\) begin\s+state_q <= DONE;/)
 })
 
 test('only actual source symbols are tested and unconnected boxes are omitted', () => {
@@ -274,7 +284,7 @@ test('compact branches retain assignment indentation and always and case blocks'
     `always @(posedge i_clk_int or negedge i_rstn_sync) begin
    if (i_rstn_sync == 1'b0)
       cur_state <= IDLE;
-   else if ((fault) && ((cur_state == IDLE) || (cur_state == WORK) || (cur_state == DONE)))
+   else if (fault)
       cur_state <= IDLE;
    else
       cur_state <= nxt_state;

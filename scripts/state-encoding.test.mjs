@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateFsmCode } from '../src/fsmCode.js'
+import { moveState } from '../src/order.js'
 import {
   formatCode,
   legacyEncoding,
@@ -162,13 +163,36 @@ test('Encoding validation accepts exact JSON and incomplete maps but rejects uns
     assert.throws(() => validateEncoding({ ...custom, customByStateId }, ids))
 })
 
-test('A09: source membership uses exact symbols for every target, including sparse all-state scope', () => {
+test('Reordering updates automatic S numbers and retains the binary comparison at the same anchor', () => {
+  const doc = project(['S0', 'S1', 'S2'], { mode: 'binary' })
+  doc.states[1].name = 'RUN'
+  doc.texts = [{ id: 'g', text: 'fault', sourceMode: 'following', anchor: { id: 'id1' } }]
+  doc.transitions = [{ id: 'e', from: 'g', to: 'id0', label: '' }]
+  const reordered = moveState(doc, 'id1', 2)
+  assert.deepEqual(
+    reordered.states.map((s) => s.code),
+    ['S0', 'S1', 'S2'],
+  )
+  for (const [board, number] of [
+    [doc, 1n],
+    [reordered, 2n],
+  ]) {
+    const encoding = resolveEncoding(board)
+    assert.equal(encoding.mode, 'binary')
+    assert.equal(encoding.values.get('id1'), number)
+    const { parts } = generateFsmCode(board)
+    assert.ok(parts[1].includes('else if ((fault) && (cur_state >= RUN))'))
+  }
+})
+
+test('A09: Binary and One-hot always use >= for following, even for out-of-order manual IDs', () => {
   for (const encoding of [
     { mode: 'binary' },
     { mode: 'one-hot' },
     { mode: 'custom', width: 3, customByStateId: { id0: '6', id1: '1', id2: '5' } },
   ]) {
     const doc = project(['S0', 'S7', 'S2'], encoding)
+    doc.states.forEach((s) => (s.manualCode = true))
     doc.initial = 'id1'
     doc.texts = [
       { id: 'g1', text: 'retry', sourceIds: ['id0', 'id1'] },
@@ -193,16 +217,44 @@ test('A09: source membership uses exact symbols for every target, including spar
     }
     assert.ok(decl.includes('reg [' + (width - 1) + ':0] cur_state;'))
     assert.ok(seq.includes('(retry) && (enabled) && ((cur_state == STATE_0) || (cur_state == STATE_1))'))
-    assert.ok(seq.includes('(fault) && (skip) && (cur_state == STATE_2)'))
-    assert.ok(seq.includes('(fault) && ((cur_state == STATE_1) || (cur_state == STATE_2))'))
-    assert.ok(
-      seq.includes(
-        '(restart) && ((cur_state == STATE_0) || (cur_state == STATE_1) || (cur_state == STATE_2))',
-      ),
-    )
+    const fromSecond =
+      encoding.mode !== 'custom' ? 'cur_state >= STATE_1' : '(cur_state == STATE_1) || (cur_state == STATE_2)'
+    assert.ok(seq.includes('else if ((fault) && (skip) && (' + fromSecond + '))'))
+    const fromFirst =
+      encoding.mode !== 'custom'
+        ? 'cur_state >= STATE_0'
+        : '(cur_state == STATE_0) || (cur_state == STATE_1) || (cur_state == STATE_2)'
+    assert.ok(seq.includes('else if ((fault) && (' + fromFirst + '))'))
+    assert.ok(seq.includes('else if (restart) begin'))
     assert.doesNotMatch(seq, /One Clock|masked/)
     assert.match(warnings.join(' '), /G5 has no source/)
     assert.match(comb, /default *: begin\s+nxt_state = STATE_1;/)
+  }
+})
+
+test('Gray and Custom enumerate following states even when their codes happen to be increasing', () => {
+  for (const encoding of [
+    { mode: 'binary' },
+    { mode: 'one-hot' },
+    { mode: 'gray' },
+    { mode: 'custom', width: 3, customByStateId: { id0: '1', id1: '3', id2: '7' } },
+  ]) {
+    const doc = project(['S0', 'S3', 'S7'], encoding)
+    doc.texts = [
+      { id: 'g', text: 'retry', sourceMode: 'following' },
+      { id: 'all', text: 'restart' },
+    ]
+    doc.transitions = [
+      { id: 'e', from: 'g', to: 'id1', label: '' },
+      { id: 'r', from: 'all', to: 'id0', label: '' },
+    ]
+    const seq = generateFsmCode(doc).parts[1]
+    const guard =
+      encoding.mode === 'binary' || encoding.mode === 'one-hot'
+        ? 'cur_state >= STATE_1'
+        : '(cur_state == STATE_1) || (cur_state == STATE_2)'
+    assert.ok(seq.includes('else if ((retry) && (' + guard + '))'), encoding.mode)
+    assert.ok(seq.includes('else if (restart) begin'), encoding.mode)
   }
 })
 

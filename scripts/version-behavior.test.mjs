@@ -67,11 +67,28 @@ test('dynamic G5 tracks each target independently, even with identical following
   assert.deepEqual(row.fields[0], {
     key: 'sources',
     label: 'Effective sources',
-    before: '11',
-    after: '10',
+    before: '12',
+    after: '11',
     detail: 'Removed S5',
   })
   assert.ok(all.some((x) => x.id === 'g5'))
+})
+
+test('Rebinding a following rule changes its effective sources while adjusting its offset does not', () => {
+  const doc = copy()
+  doc.texts[0].sourceMode = 'following'
+  doc.texts[0].anchor = { id: 'n5', ax: -1, ay: 0, dx: -120, dy: 0 }
+  const { behavior } = compare(doc, (b) => {
+    b.texts[0].anchor.id = 'n7'
+  })
+  assert.equal(behavior.length, 1)
+  assert.equal(behavior[0].id, 'e10')
+  assert.deepEqual(behavior[0].removedSources, ['n5', 'n6'])
+  assert.equal(behavior[0].fields[0].after, '1')
+  const moved = compare(doc, (b) => {
+    b.texts[0].anchor.dx += 25
+  })
+  assert.deepEqual(moved.behavior, [])
 })
 
 test('inactive global and guard edits are silent, activation and extra guards are detected', () => {

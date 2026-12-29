@@ -7,19 +7,21 @@ export function sourceRule(box) {
   return box.sourceIds === undefined ? 'all' : null
 }
 
-// A condition can have several targets. Each edge uses the states after its
-// own target. The inspector and canvas highlight their union, which starts
-// immediately after the earliest target. Only the rule is persisted.
+// An anchor is the inclusive start of the rule. In free mode each edge
+// starts at its own destination. The inspector shows the union of the edges.
+function boundaries(box, transitions, targetId) {
+  const start = box.anchor?.id ?? targetId
+  if (start !== undefined) return new Set([start])
+  return new Set(transitions.filter((edge) => edge.from === box.id).map((edge) => edge.to))
+}
+
 export function sourceSet(doc, box, targetId) {
   const rule = sourceRule(box)
   if (rule === 'all') return null
   if (!rule) return new Set(box.sourceIds)
-  const targets =
-    targetId === undefined
-      ? new Set(doc.transitions.filter((edge) => edge.from === box.id).map((edge) => edge.to))
-      : new Set([targetId])
-  const index = doc.states.findIndex((state) => targets.has(state.id))
-  return new Set(index < 0 ? [] : doc.states.slice(index + 1).map((state) => state.id))
+  const starts = boundaries(box, doc.transitions, targetId)
+  const index = doc.states.findIndex((state) => starts.has(state.id))
+  return new Set(index < 0 ? [] : doc.states.slice(index).map((state) => state.id))
 }
 
 export function includesSource(sources, id) {
@@ -63,14 +65,10 @@ export function sourceLabel(states, box, transitions) {
   const ids = new Set(box.sourceIds)
   if (ids.size === states.length) return sourceRules.all
 
-  const targets = new Set(transitions.filter((t) => t.from === box.id).map((t) => t.to))
-  if (targets.size === 1) {
-    const target = states.findIndex((s) => targets.has(s.id))
-    if (
-      target >= 0 &&
-      states.length - target - 1 === ids.size &&
-      states.slice(target + 1).every((s) => ids.has(s.id))
-    )
+  const starts = boundaries(box, transitions)
+  if (starts.size === 1) {
+    const start = states.findIndex((s) => starts.has(s.id))
+    if (start >= 0 && states.length - start === ids.size && states.slice(start).every((s) => ids.has(s.id)))
       return sourceRules.following
   }
 

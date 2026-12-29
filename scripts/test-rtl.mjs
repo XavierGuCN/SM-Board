@@ -136,9 +136,52 @@ for (const beginEnd of [true, false]) {
   )
 }
 
-// A09. The first two rows are selected by ID. A second box has a different
-// following source set per target. Deliberately give it a higher-priority
-// conditional branch, so both memberships can be exercised independently.
+// Pin the fault condition to RUN, send it to IDLE. It must not block a
+// transition out of IDLE, and must preempt the local transition out of RUN.
+for (const mode of ['binary', 'one-hot']) {
+  const { code, error } = generateFsmCode({
+    ...doc,
+    encoding: { mode },
+    texts: [
+      {
+        id: 'g',
+        role: 'global',
+        text: 'fault',
+        sourceMode: 'following',
+        anchor: { id: 'RUN', ax: -1, ay: 0, dx: 0, dy: 0 },
+      },
+    ],
+    transitions: [
+      { id: 'g0', from: 'g', to: 'IDLE', label: '' },
+      { id: 'p0', from: 'IDLE', to: 'RUN', label: 'One Clock' },
+      { id: 'p1', from: 'RUN', to: 'DONE', label: 'One Clock' },
+    ],
+  })
+  assert.equal(error, '')
+  assert.match(code, /\(fault\) && \(cur_state >= RUN\)/)
+  await simulate(
+    code,
+    'reg fault = 1;',
+    `
+    initial begin
+      #1 i_rstn_sync = 0; #1 i_rstn_sync = 1;
+      #1 i_clk_int = 1; #1 i_clk_int = 0;
+      if (cur_state !== RUN) $fatal(1, "Before anchor");
+      #1 i_clk_int = 1; #1 i_clk_int = 0;
+      if (cur_state !== IDLE) $fatal(1, "At anchor");
+      fault = 0;
+      repeat (2) begin #1 i_clk_int = 1; #1 i_clk_int = 0; end
+      if (cur_state !== DONE) $fatal(1, "Inactive condition");
+      fault = 1;
+      #1 i_clk_int = 1; #1;
+      if (cur_state !== IDLE) $fatal(1, "After anchor");
+      $display("PASS: ${mode} inclusive anchor independent of destination");
+    end`,
+  )
+}
+
+// A09. C follows B in the list but has a lower manual ID. Binary and One-hot
+// compare against B's code, Gray and Custom enumerate B and C explicitly.
 for (const [encoding, width, unused] of [
   [{ mode: 'binary' }, 3, [1, 3, 4, 5, 6]],
   [{ mode: 'gray' }, 2, [2]],
@@ -183,11 +226,14 @@ for (const [encoding, width, unused] of [
       step(B, 5'b11000, A);
       step(C, 5'b11000, C);
       step(B, 5'b10000, B);
-      step(C, 5'b00110, B);
-      step(B, 5'b00110, A);
+      step(C, 5'b00110, ${encoding.mode === 'binary' || encoding.mode === 'one-hot' ? 'A' : 'B'});
+      step(B, 5'b00110, B);
+      step(B, 5'b00100, A);
       step(C, 5'b00100, A);
-      step(A, 5'b00111, C);
-      ${unused.map((n) => 'step(' + n + ", 5'b11111, B);").join('\n      ')}
+      step(A, 5'b00111, A);
+      step(A, 5'b00001, C);
+      ${unused.map((n) => 'step(' + n + ", 5'b11000, B);").join('\n      ')}
+      ${unused.map((n) => 'step(' + n + ", 5'b11001, C);").join('\n      ')}
       i_rstn_sync = 0; #1;
       step(A, 5'b11111, B);
       $display("PASS: ${encoding.mode} sparse sources, per-target following, nonzero reset and unused codes");

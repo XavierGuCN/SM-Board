@@ -91,7 +91,7 @@ test('possible paths include unknown exits and global exits. ST06 isolated state
   doc.texts[0].text = 'fault'
   doc.texts[0].sourceIds = []
   assert.equal(select(doc, 'ST09').length, 1)
-  assert.equal(select(doc, 'GL01').length, 1)
+  assert.deepEqual(select(doc, 'GL01').map((item) => item.message), ['No source states · inactive'])
 })
 
 test('ST08 lexical duplicates are redundant, not a second PR02. Whole-machine loops are not traps', () => {
@@ -123,7 +123,7 @@ test('hardware reset is separate. A hold can block a later exit without shadowin
     edge('a', 's0', 's4'),
     edge('b', 's4', 's5'),
   ]
-  assert.equal(select(doc, 'GL01')[0].message, 'No source states · inactive')
+  assert.equal(select(doc, 'GL01').length, 0)
   assert.deepEqual(select(doc, 'GL03').map(ids), [['g3', 'g', 'b', 's4']])
   for (const rule of ['GL04', 'PR02', 'RT06']) assert.equal(select(doc, rule).length, 0)
   doc.transitions[5].label = '!test_mode'
@@ -162,6 +162,19 @@ test('GL05 is transient and target-specific when following scopes change', () =>
   assert.equal(changes[0].targets[0].id, 'a')
   assert.match(changes[0].detail, /Removed S2/)
   assert.match(select(before, 'GL05', doc)[0].detail, /Added S2/)
+})
+
+test('GL05 includes the new anchor and GL03 recognizes a global hold on the last state', () => {
+  const before = design()
+  before.texts = [{ id: 'g', text: 'fault', sourceMode: 'following', anchor: { id: 's2' } }]
+  before.transitions = [edge('g1', 'g', 's2', ''), edge('exit', 's2', 's0', 'done')]
+  assert.deepEqual(select(before, 'GL03').map(ids), [['g1', 'g', 'exit', 's2']])
+  const doc = structuredClone(before)
+  doc.texts[0].anchor.id = 's1'
+  const changes = select(doc, 'GL05', before)
+  assert.deepEqual(changes.map(ids), [['g1', 'g', 's1']])
+  assert.equal(changes[0].detail, 'Added S1')
+  assert.equal(select(before, 'GL05', doc)[0].detail, 'Removed S1')
 })
 
 test('PR02 detects G/G, G/P, P/P containment, exact sources, extra guards and RTL overrides', () => {

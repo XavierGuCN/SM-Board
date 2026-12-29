@@ -373,7 +373,7 @@ test('Following evidence is scoped to the live edit. A fresh import closes the p
   await expect(issue(page, 'GL05')).toBeVisible()
   await issue(page, 'GL05').locator('.lint-disclose').click()
   await expect(issue(page, 'GL05')).toContainText('Removed S7')
-  await expect(issue(page, 'GL01')).toBeVisible()
+  await expect(issue(page, 'GL01')).toHaveCount(0)
   await button(page, 'Undo').click()
   await expect(issue(page, 'GL05')).toContainText('following sources changed')
   await expect(issue(page, 'GL01')).toHaveCount(0)

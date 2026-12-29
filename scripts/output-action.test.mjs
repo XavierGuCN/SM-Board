@@ -57,6 +57,17 @@ test('A shared condition contributes only its actual sources, including the dyna
   assert.equal(actions(moved)[2], 'keep')
 })
 
+test('An anchored following source can change a destination output from keep to set', () => {
+  const doc = sequence(['0', '0', '1', '0'])
+  doc.transitions.push(edge('g', 's1'))
+  const at = (id) => ({
+    ...doc,
+    texts: [{ id: 'g', role: 'global', text: 'fault', sourceMode: 'following', anchor: { id } }],
+  })
+  assert.equal(actions(at('s3'))[1], 'keep')
+  assert.equal(actions(at('s2'))[1], 'set')
+})
+
 test('Counter actions, expressions and user branches cannot justify removing assignments', () => {
   for (const value of ['X', 'Z', 'Complex Behav', 'enable && ready', '2', 'invalid value']) {
     const doc = sequence([value, '0', '0'])
