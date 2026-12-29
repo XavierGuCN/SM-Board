@@ -10,9 +10,11 @@ const names = [
   'package-lock.json',
   'playwright.config.js',
   'vite.config.js',
+  'AGENTS.md',
   'README.md',
   'README.en.md',
   'docs/development.md',
+  'docs/requirements.md',
   'docs/private-projects.md',
   'docs/sharing.md',
   'docs/sharing-ops.md',
@@ -21,9 +23,15 @@ const names = [
   'cloudflare.config.ts',
   'vite.edge.config.js',
   '.gitignore',
-  ...['board', 'signals', 'transitions', 'coverage', 'versions'].flatMap((view) =>
-    ['light', 'dark'].map((theme) => `docs/images/${view}-${theme}.png`),
-  ),
+  ...[
+    'diagram',
+    'transition-table',
+    'transition-coverage',
+    'output-signals',
+    'fsm-lint',
+    'generate-fsm',
+    'behavior-diff',
+  ].map((name) => `docs/images/${name}.png`),
   ...folders.flatMap((dir) =>
     readdirSync(dir)
       .filter((name) => /\.(jsx?|mjs|css)$/.test(name))

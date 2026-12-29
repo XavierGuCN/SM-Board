@@ -28,6 +28,7 @@ import {
   Moon,
 } from 'lucide-react'
 import Canvas from './Canvas'
+import Help from './Help'
 import StateEncoding from './StateEncoding'
 import { LintPanel } from './FsmLint'
 import { useFsmLint } from './useFsmLint'
@@ -200,247 +201,6 @@ function Dialog({ title, children, close }) {
         {children}
       </div>
     </dialog>
-  )
-}
-function Shortcuts({ close }) {
-  return (
-    <Dialog title="Help" close={close}>
-      <div className="help-text">
-        <h3>States</h3>
-        <p>
-          Double-click the canvas to add a state. Edit the number after S to change its ID. The default name
-          follows that number until you give it a custom name. Click an arrow on any free side to insert the
-          next state and connect it. Ctrl Z undoes both changes at once.
-        </p>
-        <p>
-          Ctrl-click states or global conditions (⌘-click on Mac). The first box has a double outline and stays
-          in place when you align the others. Ctrl-click it again to use the next box as the reference. Drag on
-          empty space to select an area.
-        </p>
-        <p>
-          Right-click a state to switch between square and rounded corners or delete it. With multiple states
-          selected, right-click any of them to align, group or ungroup them. Select at least three to distribute
-          them evenly. Click or drag a state to work with it individually. Use the title, border or empty space
-          inside a group to select or move the whole group.
-        </p>
-        <p>
-          Select a group to change its border and fill in Group frame. Conditions crossing a frame sit in the
-          space between the boxes. The gap grows to fit the label and shrinks again when the text is shorter.
-          Between stacked groups, automatic junctions sit half the vertical gap from the frame. Dragging a
-          junction adjusts the spacing to keep at least 20 px above and below the condition. When a wire
-          runs too close to a group border, the frame expands to give the wire and title room.
-        </p>
-        <h3>Transitions</h3>
-        <p>
-          Drag a handle from one state to another, or choose Add transition and click the source and target.
-          Click the same state twice for a self-loop. Select the line to bring its handles above the label.
-        </p>
-        <p>
-          Drag a condition along its line. It snaps halfway between the facing edges of the boxes. If a whole
-          segment runs through the middle of the gap, only its midpoint attracts the label. On shared routes
-          each condition stays on its own branch.
-        </p>
-        <p>
-          Release at Center to keep the condition centered as states move. Hold Alt to bypass snapping. Use
-          Reset beside Label position to restore automatic placement. Double-click the condition to edit it.
-        </p>
-        <p>
-          In Display settings, choose Background and Border independently. Auto shows priorities when a source
-          has multiple outgoing transitions, including applicable global conditions. Always shows every rank.
-          Off hides ranks and global badges. Each state has its own local priority order, starting at P1.
-        </p>
-        <p>
-          As you drag a state, straight lines bend at right angles when their endpoints move out of alignment.
-          They straighten again when the endpoints line up and the path is clear. Curves and manually routed
-          lines keep their settings. Drag an endpoint to reconnect, a line segment to move it, or a control
-          point to bend a curve. When a segment snaps into line with a connection point, a ring marks that
-          point. Hold Alt to move the segment freely.
-        </p>
-        <p>
-          Right-click a line or its condition to change the line style, restore automatic routing or delete the
-          transition. On a shared line, choose the transition at the top of the menu. Select Polyline or Curve
-          again to reset manual edits. A clear polyline with aligned endpoints becomes straight. Drag the
-          midpoint of a straight line to pull out a new bend without moving either endpoint.
-        </p>
-        <p>
-          Auto and Polyline transitions from the same port share a line until their paths separate. A dot marks
-          each split. Drag any dot onto a state to add a transition from the original source at the next
-          priority. You can also press T, click the dot and then click the target. Press Esc to cancel.
-        </p>
-        <p>
-          Transitions into the same port merge into one arrow. Each condition stays near its source. Global
-          conditions with automatic endpoints share an entry on the same side. Their shared lines are dashed.
-          Drag a merge dot to a state or global condition to add a source, or draw from the source to the dot.
-        </p>
-        <p>
-          Drag the main dot to move it, or another dot to shift the shared line. Hold Alt to bypass alignment.
-          Shift-drag onto a state to anchor the junction without moving it, or release Shift-drag on a guide to
-          anchor at the new position. Use Anchor to in the transition panel to change the reference.
-          Double-click the dot to restore automatic routing.
-        </p>
-        <p>
-          Multiline conditions expand the gap to leave 20 px above and below the text. Shortening or hiding the
-          condition releases the extra space.
-        </p>
-        <p>
-          Select one or more states to see red dots follow their outgoing transitions. Click empty space to
-          clear the selection or turn off Flow animation in the sidebar.
-        </p>
-        <h3>Global conditions</h3>
-        <p>
-          The globe marks a global condition. The box fits the longest line of the expression. Press Enter to
-          start a new line.
-        </p>
-        <p>
-          Select the source states, press G and click the canvas to place the condition. Enter the condition and
-          choose a target state. To change the sources, select the condition and check states in the sidebar or
-          Shift-click them on the canvas. The table counts a condition without sources as a record. It
-          contributes no pairs to coverage.
-        </p>
-        <p>
-          “From S2~S5、S8” means S2 through S5 plus S8. “From all states” includes current and future states.
-          “From all following states” includes the anchor and every state after it in State order. In Free
-          mode, each target is its own starting state. Uncheck the active rule to keep the current sources
-          and edit them individually or switch rules.
-        </p>
-        <p>
-          Global conditions share one priority order, starting at G1. The G numbers above a state show which
-          conditions apply to it. Hover over a number to read the condition or click it to jump to its box. To
-          draw an incoming transition to the initial state, use a global condition.
-        </p>
-        <h3>Transition table</h3>
-        <p>
-          Add states and global conditions here. Under each state, add an outgoing condition and choose a target
-          or create a new state. Click a name, ID, condition or note to edit it. Changes apply to the diagram
-          when you leave the field or choose Done. Click a target ID to find that state. Print the complete
-          table to paper or PDF.
-        </p>
-        <p>
-          Drag a state by its handle to change its order. Drag a condition to change its priority, or focus a
-          handle and use Alt + ↑ or ↓. Global priorities are shared. Each state has its own outgoing priorities.
-          A gray One Clock is an unconfirmed unconditional transition. Double-click the exclamation mark to
-          confirm it. Set an optional RTL condition in the inspector to keep a description on the diagram.
-          Deleting a state also removes its incoming and outgoing transitions. Use Undo to restore them.
-        </p>
-        <h3>Transition coverage</h3>
-        <p>
-          Read across each source row to find its targets. A green check marks a transition. A blank cell means
-          there is none. Gray dashes exclude self-loops. Coverage includes global conditions by default, only
-          for their selected sources.
-        </p>
-        <h3>Output signals</h3>
-        <p>
-          Signals appear in columns by default. Switch to rows or filter signals to change the table view. Drag
-          signal or state headers to reorder them, then save your changes. The sidebar controls which signals
-          appear on all states. Hiding a signal keeps its values.
-        </p>
-        <p>
-          Choose FSM Counter for a shared counter or timer. Set the width and reset value, then choose
-          Increment, Reset, Hold or Unused in each state. Unused marks a state that does not use the counter.
-          It leaves the value unchanged unless a reset applies. FSM Output supports 0, 1, Hold and custom
-          expressions. Empty cells hold their value.
-        </p>
-        <p>
-          For a 0 or 1, (keep) means every incoming path already supplies that value. Otherwise, (set)
-          means the register needs a write. Part 3 groups states that set the same value and skips redundant
-          writes. The initial state also considers the reset value. Turn on Mark Changes under Output signals
-          to emphasize (set), counter resets and Complex Behav on the diagram and in the output table.
-        </p>
-        <p>
-          Select Complex Behav to describe an action. Part 3 includes your note as a comment in an empty
-          branch. Complete the branch in your RTL. Double-click any output value on the diagram to edit it.
-        </p>
-        <h3>Layout and spacing</h3>
-        <p>
-          Select two or more states and choose Auto layout above Align in the sidebar or right-click menu. This
-          centers the selected states in one column using the current vertical gap. Shared stems and multiline
-          conditions can increase that gap. Auto layout resets straight vertical junctions between adjacent
-          selected states and preserves anchors and horizontal offsets. The first Ctrl-clicked state stays in
-          place. For a group or box selection, the top state stays in place.
-        </p>
-        <p>
-          Drag a state or global condition alongside one box and above or below another. Both guides stay
-          visible as you move away. Snap to the row and column together to see both gaps in pixels. Hold Alt to
-          temporarily disable snapping.
-        </p>
-        <p>
-          Horizontal gaps divide the canvas into blocks. When you show or hide signals, the lowest edge of each
-          block moves all columns below it together. Block guides are off by default. Choose Auto to see them
-          while dragging states or Always to keep them visible. Set
-          Vertical gap in the sidebar and press Enter to apply it to all blocks. New canvases start at S0
-          with a {defaultVerticalGap} px gap. Vertical layout and the up and down arrows use this setting.
-        </p>
-        <p>
-          Type a state number or drag a row to move a state. S0 is the first position. Other states shift
-          to make room. Use State Encoding → Custom for hardware codes. Renumber updates numbers without
-          moving rows. Vertical layout arranges states from top to bottom. Press F to fit the diagram in view.
-        </p>
-        <h3>Text and notes</h3>
-        <p>
-          Double-click a state name, output, condition, group title or text box to select its text. Format a
-          selection in the Text panel. Click outside to save or press Escape to cancel. Enter saves a single
-          line. In multiline fields, use Ctrl Enter or ⌘ Enter to finish.
-        </p>
-        <p>
-          Hover over a state or condition and click + to add a note. A small page icon marks saved notes. Hover
-          to read or click the icon to edit. Show notes controls both state and transition notes.
-        </p>
-        <p>
-          Use the Text panel to format a note with headings, lists or code. For text you want to keep visible,
-          use a text box or anchor a state note outside its state. Text boxes and global conditions follow the
-          nearest state by default. Drag to adjust the offset, change the anchor in the sidebar or switch to
-          free placement.
-        </p>
-        <h3>Saving projects</h3>
-        <p>
-          Autosave keeps a draft in this browser only. Save writes the current canvas to the project JSON you
-          opened, or asks where to save a new one. Use Save as… in the project menu to switch files. Browsers
-          without direct file access download a copy instead.
-        </p>
-        <p>
-          A red dot on Save means the current changes haven’t been saved to the JSON file. When the browser can
-          only download a copy, the dot stays visible because the app cannot confirm the download.
-        </p>
-        <h3>Versions and backups</h3>
-        <p>
-          Click + on the bottom bar to add a blank canvas. Drag tabs to reorder them.
-          Right-click a tab and choose Duplicate to copy it, or rename, compare, star or delete it.
-          Deleting the last canvas returns you to the project start page.
-        </p>
-        <p>
-          A project JSON file contains only the current canvas. To move all versions, back up the history from
-          Version history, then import that backup from the project menu.
-        </p>
-      </div>
-      <div className="key-list">
-        <h3>Keyboard and mouse</h3>
-        {[
-          ['Select / Pan', 'V / H'],
-          ['Add state / transition', 'S / T'],
-          ['Text box / global condition', 'B / G'],
-          ['Select with a reference', 'Ctrl + click'],
-          ['Select an area', 'Drag on empty space'],
-          ['Select all states', 'Ctrl A'],
-          ['Group / Ungroup', 'Ctrl G / Ctrl Shift G'],
-          ['Disable snapping', 'Alt + drag'],
-          ['Pan temporarily', 'Space + drag / middle drag'],
-          ['Scroll vertically', 'Wheel'],
-          ['Scroll horizontally', 'Shift + wheel'],
-          ['Fit to view', 'F'],
-          ['Zoom', 'Ctrl + wheel or + / −'],
-          ['Delete selection', 'Delete'],
-          ['Cancel', 'Esc'],
-          ['Undo / Redo', 'Ctrl Z / Ctrl Shift Z'],
-          ['Save project JSON', 'Ctrl S'],
-          ['Save as…', 'Ctrl Shift S'],
-        ].map(([a, b]) => (
-          <div key={a}>
-            {a}
-            <kbd>{b}</kbd>
-          </div>
-        ))}
-      </div>
-    </Dialog>
   )
 }
 function ProjectForm({ name, create, close, save }) {
@@ -986,9 +746,13 @@ function App({ initial }) {
         history(true)
         return
       }
+      if (k === '?' && !mod && !e.altKey) {
+        e.preventDefault()
+        popup('help')
+        return
+      }
       if (emptyProject) {
         if (k === 'escape') setMenu('')
-        if (k === '?') popup('help')
         return
       }
       if (mod && k === 'a') {
@@ -1032,7 +796,6 @@ function App({ initial }) {
         )
       if (k === '=' || k === '+') canvas.current?.zoomBy(0.1)
       if (k === '-') canvas.current?.zoomBy(-0.1)
-      if (k === '?') popup('help')
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -1454,7 +1217,7 @@ function App({ initial }) {
           />
         </Dialog>
       )}
-      {modal?.type === 'help' && <Shortcuts close={close} />}
+      {modal?.type === 'help' && <Help close={close} />}
       {['new', 'rename'].includes(modal?.type) && (
         <ProjectForm
           name={projectTitle}

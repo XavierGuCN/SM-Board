@@ -1,71 +1,53 @@
 # SM Board
 
-**[Open SM Board · sm-board.xaviergu-cn.workers.dev](https://sm-board.xaviergu-cn.workers.dev/)**  ·　[简体中文](README.md) / English
+**[Open SM Board](https://sm-board.xaviergu-cn.workers.dev/)** · [简体中文](README.md) / English
 
-A finite-state machine editor for digital IC design. See transition conditions, priorities, and per-state outputs on one diagram.
+**Write the specification first. Generate RTL from the same design.** SM Board is a state machine editor for digital IC designers. Start with a transition table describing what each state does, when it exits and which outputs change. The diagram, coverage matrix, output table and RTL preview all follow that specification.
 
-- **FSM Lint**  Open the summary in the upper-right corner of the canvas. Locate an issue, inspect the evidence for a shadowed branch, or ignore and restore individual findings.
-- **State Encoding**  Open `States → State Encoding` in the sidebar to compare Binary, One-hot, Gray, and Custom codes. Gray starts at zero and changes one bit between adjacent entries in the state list. For older projects, choose `Use old codes` to preview the original list-based values in Custom before applying them.
-- **FSM code**  Choose `Generate FSM code` to explore the diagram and Verilog side by side. Click a state, transition or code line to find its match. Select a diagnostic to locate the issue. To keep a description on the diagram, enter a separate `RTL condition` in the inspector for code generation. Set indentation and choose whether single-statement branches use `begin/end`, then copy or download the `.sv` file. The generator emits the state register, combinational next-state logic and registered outputs.
-- **Project sharing**  Choose `Share → Create link` to share a read-only snapshot. Anyone with the link can see hidden signals and notes and use `Edit a copy` to work independently. Changes stay local until you update the link.
-- **Shared transitions**  Select the source states, press `G` to place a condition, then choose a destination. The box fits the longest line. Press Enter to break the expression across lines. `From all states` includes current and future states and is the default for the first state's automatic G1. `From all following states` includes the anchor and every state after it in State order. In Free mode, the range starts at each target. Uncheck the active rule to edit the current sources or switch rules.
-- **Shared junctions**  Auto and Polyline transitions can split from one port or merge into a single arrow. Global conditions share a dashed line and keep their priorities near each box. Drag a merge dot to add a source. Shift-drag a dot onto a state to anchor it in place, or onto an alignment guide to anchor it at the snapped position. Double-click to reset.
-- **Local and global priorities**  `P1`, `P2`, … rank outgoing transitions from each state. `G1`, `G2`, … rank global conditions across the diagram. Drag a condition along its line to reposition it. Release at `Center` to keep it centered between the boxes as they move. Hold `Alt` to bypass snapping.
-- **Adaptive layout**  One set of visible signals applies to all states. Choose `Auto layout` to center selected states in a column. When a state changes height, the rows below move together across columns. Multiline conditions expand the gap to leave about 20 px above and below the text. The gap shrinks as the text gets shorter.
-- **State groups**  Select states and press `Ctrl+G`. Edit objects individually or click the title, border, or empty space to select and style the whole group. The gap between frames adjusts to fit the condition centered between them.
-- **Alignment**  Align a state or global condition with the row of one box and the column of another. Snap to their intersection to see both gaps. Ctrl-click boxes in order, then right-click to align them to the first one.
+**Let the canvas handle spacing and routing.** Select a column of states and choose **Auto layout**. Multiline conditions get more room, and wires sharing a port branch or merge automatically. Below, three paths leave S0 and rejoin at S7. The shared abort condition appears just once, in G1.
 
-<a href="https://sm-board.xaviergu-cn.workers.dev/">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
-    <img src="docs/images/board-light.png" alt="Local and global priorities alongside state outputs on the canvas" width="100%">
-  </picture>
-</a>
+![Three paths with shared junctions, grouped states, a global condition and per-state outputs](docs/images/diagram.png)
 
-## Output matrix
+## Write the design in the transition table
 
-Use **FSM Counter** for a shared counter or watchdog timer. Set the width, reset value and optional synchronous reset condition, then choose Increment, Reset or Hold per state. Choose `Unused` when a state does not use the counter. It retains its value until the next action or reset. **FSM Output** supports 0, 1, Hold and custom expressions. Double-click any value on the diagram to edit it. Empty cells hold the previous value.
+Add states, choose destinations, drag branches into priority order and record the reasoning below each condition. Edits on the diagram flow back into the **Transition table**. Print the table for a design review.
 
-For an ordinary output, `(keep) 0` means every path into the state already supplies 0. If any path may supply a different value, the cell shows `(set) 0`. The same rule applies to 1. Under **Output signals**, turn on **Mark Changes** to highlight only `(set)`, counter `Reset` and `Complex Behav`. The Part 3 generator (Beta) skips redundant writes and combines states that set the same value into one branch.
+![Global conditions, state descriptions and outgoing branches in priority order](docs/images/transition-table.png)
 
-Select **Complex Behav** to describe an action. The generator adds a TODO and your notes to the corresponding state branch for you to complete in RTL.
+## Review the design from two angles
 
-Signals appear in columns and states in rows by default. Swap the axes, filter signals by name or description, and export the current view as CSV. Filters leave the diagram unchanged.
+**Which transitions exist?** Read a row of **Transition coverage** to see where a state can go, or a column to see how it can be reached. Hover over S7 → S0 to see both the global `i_abort` and local `i_accept` conditions. A check mark means the design defines a transition. Simulation coverage is a separate question.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/signals-dark.png">
-  <img src="docs/images/signals-light.png" alt="The output matrix shows one row per state and one column per signal" width="100%">
-</picture>
+![The S7 to S0 cell shows both conditions that trigger the transition](docs/images/transition-coverage.png)
 
-## Transition table
+**Which outputs need a write?** Manage outputs and counters in **Output signals**. Filter the signals or swap rows and columns. Follow `o_busy` from S1 to S4. Both states specify 1, but `(set)` identifies the write in S1 and `(keep)` shows that S4 can retain the value.
 
-Global conditions appear first. Each outgoing transition is indented under its state and shows the priority, destination, and condition, with the note below. A blank condition shows a gray `One Clock` placeholder in the table and an exclamation mark on the diagram. Double-click the mark to confirm the transition on the next clock. Confirmation leaves the generated code unchanged.
+![Per-state output values and counter reset, increment and hold actions](docs/images/output-signals.png)
 
-Add or delete states, global conditions, and outgoing transitions in the table. Choose an existing destination or create one as you add a transition. Drag the handles on the left to reorder states or change priorities within one state (`P`) or across the diagram (`G`). Click a destination ID or a label such as `G1` to jump to its entry.
+## Catch problems before writing RTL
 
-Editing a state number moves the row. Enter `S5` to move a state to the sixth position. Other rows shift automatically. Use `State Encoding → Custom` to keep hardware codes attached to states when you reorder them. Edit names, conditions, and rich-text notes in place. Changes sync both ways with the diagram. Search the table, print it, or save it as a PDF.
+**FSM Lint** checks for unreachable states, incomplete conditions and priority conflicts. Select a finding to locate the affected branch. Here P1 matches every input that would trigger P2, so P2 can never win.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/transitions-dark.png">
-  <img src="docs/images/transitions-light.png" alt="Global conditions followed by state notes and descriptions of outgoing transitions" width="100%">
-</picture>
+![FSM Lint explains why P1 shadows P2 and marks the affected branches on the diagram](docs/images/fsm-lint.png)
 
-## Transition coverage
+## Trace each branch to its RTL
 
-Rows show sources and columns show destinations. Hover over a green check or a blank cell to see both full state names and either the conditions in priority order or “No transition”. Click to dismiss. Gray dashes exclude self-loops. The matrix includes global conditions by default for their selected sources.
+Choose Binary, One-hot, Gray or Custom encoding and open **Generate FSM code**. Click a branch to find its RTL, or click the code to locate the branch. Use **RTL condition** to supply an exact expression while keeping a readable description on the diagram.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.png">
-  <img src="docs/images/coverage-light.png" alt="Coverage matrix with source IDs and names on the left and destination IDs across the top" width="100%">
-</picture>
+Copy or download a `.sv` snippet with the state register, combinational next-state logic and registered outputs. **Output generation is in beta.** Complex behaviors leave a placeholder with your notes for manual implementation.
 
-## Version comparison
+![Split preview highlighting the S0 to S2 branch and its matching condition in the RTL](docs/images/generate-fsm.png)
 
-Click **+** in the bottom bar to add a blank canvas. Default names start at `V01 YYYY-MM-DD`. Double-click a tab to rename it in place. Press **Enter** or click elsewhere to save, or press **Esc** to cancel. Drag tabs to reorder them, or right-click a tab and select **Duplicate** to copy it. Deleting the last canvas returns you to the start page without deleting the project.
+## Review behavior across versions
 
-Compare any two diagrams side by side or review individual changes to states, transition conditions, and output values. In `Version history → Diagrams`, switch to `Behavior only` to inspect effective sources, priorities, state codes and outputs without losing your zoom or pan.
+Duplicate a canvas to preserve a baseline and star milestones. **Version history** shows individual changes and side-by-side diagrams. Choose **Behavior only** to focus on transitions, priorities, encodings and outputs while filtering out layout, color and ordinary note edits.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/versions-dark.png">
-  <img src="docs/images/versions-light.png" alt="A version diff highlights a change to an output in S4" width="100%">
-</picture>
+Below, S4 changes from writing 0 to retaining 1 on `o_busy`. The condition for S5 → S7 changes from `i_ready` to `i_valid_b`. Both changes are marked on the diagrams.
+
+![Behavior diff highlighting the output and condition changes between V01 and V02](docs/images/behavior-diff.png)
+
+---
+
+No account is required to draw. **Save** writes the current canvas. **Back up history** keeps every version. **Share** publishes a read-only snapshot of the current canvas, including hidden signals and notes. Readers can edit an independent copy. You decide when to publish updates.
+
+Press `?` in the editor for English and Chinese help · [Product requirements and acceptance criteria (Chinese)](docs/requirements.md)
