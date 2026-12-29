@@ -1,7 +1,7 @@
 import { describedOutput, initialOutput, isComplex } from './outputBehavior.js'
 import { validateEncoding } from './stateEncoding.js'
 import { validateIgnores } from './lintSettings.js'
-import { legacyVerticalGap, maxVerticalGap, neutralColor, priorityModes, stateCodeError } from './model.js'
+import { legacyVerticalGap, maxVerticalGap, neutralColor, priorityModes } from './model.js'
 import { priorityMode } from './priorities.js'
 import { readShape } from './shapes.js'
 import { readRich } from './richData.js'
@@ -297,9 +297,10 @@ export function parseProject(rawString) {
   const states = items(input.states, 'State', (s, field) => {
     let code
     if (s.code !== undefined) {
-      const error = stateCodeError([], s.id, s.code, true)
-      check(!error, field + '. ' + error)
+      check(typeof s.code === 'string' && s.code.trim(), field + '. Enter a state ID.')
       code = s.code.trim()
+      check(code.length <= 64, field + '. State IDs can have up to 64 characters.')
+      check(!/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(code), field + '. Enter the state ID on one line.')
       check(!codes.has(code), field + ' has a duplicate state ID.')
       codes.add(code)
     }

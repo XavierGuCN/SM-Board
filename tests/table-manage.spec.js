@@ -84,7 +84,7 @@ test('Indented conditions show priority, destination and expression above the ed
   expect((await saved(page)).transitions[0].label).toBe('')
 })
 
-test('Dragging a state renumbers automatic IDs and updates following sources without moving boxes', async ({
+test('Dragging a state renumbers the list from S0 and updates following sources without moving boxes', async ({
   page,
 }) => {
   const table = await open(page)
@@ -95,20 +95,20 @@ test('Dragging a state renumbers automatic IDs and updates following sources wit
   await expect(names).toHaveText(['B', 'A', 'C'])
   await expect(table.getByRole('status')).toHaveText('Moved B to position 0')
   await expect(state(table, 'b').locator('.td-applicable button')).toHaveText(['G2'])
-  await expect(edge(table, 'start').locator('.td-destination')).toHaveText('S1')
+  await expect(edge(table, 'start').locator('.td-destination')).toHaveText('S0')
   expect(await saved(page)).toMatchObject({
     initial: 'a',
     states: [
-      { id: 'b', code: 'S1', y: 160 },
-      { id: 'a', code: 'S2', y: 0 },
-      { id: 'c', code: 'S3', y: 320 },
+      { id: 'b', code: 'S0', y: 160 },
+      { id: 'a', code: 'S1', y: 0 },
+      { id: 'c', code: 'S2', y: 320 },
     ],
   })
   await page.keyboard.press('Control+z')
   await expect(names).toHaveText(['A', 'B', 'C'])
   await grip(header('b')).press('Alt+ArrowUp')
   await button(table, 'Close').click()
-  await expect(page.locator('[data-state=b] .state-code')).toHaveText('S1')
+  await expect(page.locator('[data-state=b] .state-code')).toHaveText('S0')
   await button(page, 'Transition coverage').click()
   await page.locator('tr[data-from=b] [data-to=a]').hover()
   await expect(page.getByRole('tooltip')).toContainText('done')

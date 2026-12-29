@@ -366,9 +366,9 @@ function Shortcuts({ close }) {
           with a {defaultVerticalGap} px gap. Vertical layout and the up and down arrows use this setting.
         </p>
         <p>
-          Drag states in the sidebar or the output table to change their order. Automatic S numbers follow the
-          new order. Custom IDs stay unchanged. Use Renumber to update existing numbers or Vertical layout to
-          arrange states from top to bottom. Press F to fit the diagram in view.
+          Type a state number or drag a row to move a state. S0 is the first position. Other states shift
+          to make room. Use State Encoding → Custom for hardware codes. Renumber updates numbers without
+          moving rows. Vertical layout arranges states from top to bottom. Press F to fit the diagram in view.
         </p>
         <h3>Text and notes</h3>
         <p>
@@ -1059,6 +1059,7 @@ function App({ initial }) {
   }
   const sidebarProps = {
     openEncoding,
+    saveProject,
     ...flow,
     editNote: editText,
     doc,

@@ -43,7 +43,7 @@ Global conditions appear first. Each outgoing transition is indented under its s
 
 Add or delete states, global conditions, and outgoing transitions in the table. Choose an existing destination or create one as you add a transition. Drag the handles on the left to reorder states or change priorities within one state (`P`) or across the diagram (`G`). Click a destination ID or a label such as `G1` to jump to its entry.
 
-Edit state IDs, names, conditions, and rich-text notes in place. Changes sync both ways with the diagram. Search the table, print it, or save it as a PDF.
+Editing a state number moves the row. Enter `S5` to move a state to the sixth position. Other rows shift automatically. Use `State Encoding → Custom` to keep hardware codes attached to states when you reorder them. Edit names, conditions, and rich-text notes in place. Changes sync both ways with the diagram. Search the table, print it, or save it as a PDF.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/transitions-dark.png">

@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, FileText, Trash2, X } from 'lucide-react'
 import { clamp, editStateNumber } from './model.js'
-import { StateNumber } from './StateNumber'
+import { enteredNumber, StateNumber } from './StateNumber'
 import { applyInlineEdit, describeField, inlineTarget } from './inlineText.js'
 import { createEditor, renderFormattedNote } from './richEditor.js'
 import { globalBox } from './globalBox.js'
@@ -181,7 +181,7 @@ export default function InlineEditor({
   function done(writeFile = false, clear = false, saveAs = false) {
     try {
       const next = isNumber
-        ? editStateNumber(doc, item, body.current.value)
+        ? editStateNumber(doc, item, enteredNumber(body.current))
         : applyInlineEdit(
             doc,
             info,
@@ -210,7 +210,9 @@ export default function InlineEditor({
       if (e.isComposing || editor?.view.composing) return
       const mod = e.ctrlKey || e.metaKey
       const save = mod && e.key.toLowerCase() === 's'
-      const enter = e.key === 'Enter' && (mod || (info.single && panel.current.contains(e.target)))
+      const enter =
+        (e.key === 'Enter' && (mod || (info.single && panel.current.contains(e.target)))) ||
+        (isNumber && e.key === 'Tab')
       if (e.key !== 'Escape' && !save && !enter) return
       e.preventDefault()
       e.stopPropagation()

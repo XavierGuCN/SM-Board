@@ -13,10 +13,10 @@ import './state-encoding.css'
 const count = (n, label) => n + ' ' + label + (n === 1 ? '' : 's')
 const rawCodes = (result) => Object.fromEntries([...result.values].map(([id, n]) => [id, n.toString()]))
 const help = {
-  binary: 'Each code follows the decimal number in its State ID.',
+  binary: 'Each code follows its state number. Reordering states updates their numbers and codes.',
   'one-hot': 'Only bit n is set for Sn. Unused bit positions stay empty.',
   gray: 'Starts at zero. Adjacent states in list order differ by one bit. Reordering states changes their codes.',
-  custom: "Enter unsigned codes in decimal, hex (0xF), binary (0b11) or Verilog (4'hA).",
+  custom: "Codes stay with each state when reordered. Enter decimal, hex (0xF), binary (0b11) or Verilog (4'hA).",
 }
 
 function makeCustom(width, codes) {

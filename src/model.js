@@ -1,5 +1,6 @@
 import { initialOutput } from './outputBehavior.js'
-import { defaultName, followsNumber, nextStateCode } from './numbering.js'
+import { availableName, defaultName, nextStateCode, numberByPosition } from './numbering.js'
+import { moveState } from './listOrder.js'
 
 export const defaultShape = 'rect'
 export const defaultVerticalGap = 80
@@ -31,36 +32,33 @@ export const uid = () => 'sf' + Date.now().toString(36) + Math.random().toString
 export const toggled = (arr, key) => (arr.includes(key) ? arr.filter((it) => it !== key) : [...arr, key])
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi))
 
-export function stateCodeError(states, id, rawCode, legacy = false) {
-  if (typeof rawCode !== 'string' || !rawCode.trim()) return 'Enter a state ID.'
-  const code = rawCode.trim()
-  if (code.length > 64) return 'State IDs can have up to 64 characters.'
-  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(code)) return 'Enter the state ID on one line.'
-  if (!legacy && !/^S\d+$/.test(code)) return 'Enter digits after S.'
-  if (states.some((s) => s.id !== id && s.code === code)) return 'This state ID is already in use.'
-  const state = states.find((s) => s.id === id)
-  if (state && followsNumber(state) && states.some((s) => s.id !== id && s.name === defaultName(code)))
-    return 'The corresponding default name is already in use.'
-  return ''
-}
-
+// Imported IDs may predate positional numbering. Only an explicit edit
+// changes their ordering. Coordinates and references remain keyed by ID.
 export function editStateNumber(doc, item, digits) {
-  const code = 'S' + digits
-  if (code === item.code || (!digits && !/^S\d+$/.test(item.code))) return doc
-  const error = stateCodeError(doc.states, item.id, code)
-  if (error) throw Error(error)
-  const name = followsNumber(item) ? { name: defaultName(code), autoName: true } : {}
-  const updated = { ...item, code, manualCode: true, ...name }
-  return { ...doc, states: doc.states.map((s) => (s.id === item.id ? updated : s)) }
+  if (digits == null) return doc
+  const index = Number(digits)
+  if (!/^\d+$/.test(digits) || !Number.isSafeInteger(index) || index >= doc.states.length)
+    throw Error('Enter a state position from 0 to ' + (doc.states.length - 1) + '.')
+  const from = doc.states.findIndex((s) => s.id === item.id)
+  if (from < 0 || (from === index && item.code === 'S' + index)) return doc
+  // A legacy text ID can also be converted by typing a position.
+  if (!/^S?\d+$/.test(item.code)) {
+    const states = doc.states.slice()
+    states[from] = { ...states[from], code: 'S' + index }
+    doc = { ...doc, states }
+  }
+  if (from === index) return { ...doc, states: numberByPosition(doc.states), useStateOrder: true }
+  return moveState(doc, item.id, index)
 }
 
 export function makeState(doc, point) {
   const code = nextStateCode(doc.states)
+  const name = availableName(code, new Set(doc.states.map((s) => s.name)))
   return {
     id: uid(),
     code,
-    name: defaultName(code),
-    autoName: true,
+    name,
+    autoName: name === defaultName(code),
     shape: defaultShape,
     color: neutralColor,
     icon: 'circle',

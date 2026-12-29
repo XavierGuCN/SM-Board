@@ -20,7 +20,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { conditionSummary, isUnconfirmedClock } from './conditionText.js'
-import { followsNumber, isAutoCode, numberByPosition } from './numbering'
+import { numberByPosition } from './numbering'
 import { StateNumber } from './StateNumber'
 import { orderedRules, priorityMode, rulesForState } from './priorities.js'
 import { applyVerticalGap } from './geometry'
@@ -298,7 +298,7 @@ function Settings({
           {numbered !== doc.states && (
             <button
               className="text-btn"
-              title="Renumber states in list order, keeping custom IDs"
+              title="Update all state numbers to match list order"
               onClick={() => {
                 commit({ ...doc, states: numbered, useStateOrder: true })
                 notify('States renumbered in list order. You can undo this.')
@@ -366,7 +366,7 @@ function Settings({
                   s.code +
                   ' · ' +
                   s.name +
-                  (sortable ? '. Drag or press Alt + ↑ / ↓ to reorder and update automatic IDs.' : '')
+                  (sortable ? '. Drag or press Alt + ↑ / ↓ to reorder and renumber states.' : '')
                 }
               >
                 <span className="code truncate">{s.code}</span>
@@ -537,7 +537,7 @@ function Outgoing({ doc, item, choose }) {
   )
 }
 
-function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote }) {
+function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote, saveProject }) {
   const getMark = useOutputMark()
   const signalDrag = useSignalOrder(doc, (id, index) => commit(moveSignal(doc, id, index)))
   const [typed, setTyped] = useState(null)
@@ -554,13 +554,16 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
         : ''
   const hidden = doc.hiddenNotes.includes(item.id)
   const [codeError, setCodeError] = useState('')
-  function updateCode(value) {
+  function updateCode(value, save = false, saveAs = false) {
     try {
       const next = editStateNumber(doc, item, value)
       setCodeError('')
-      if (next !== doc) commit(next, item.id + '-code')
+      const snapshot = next === doc ? doc : commit(next)
+      if (save) saveProject(snapshot, saveAs)
+      return true
     } catch (error) {
       setCodeError(error.message)
+      return false
     }
   }
   function updateName(v) {
@@ -572,28 +575,15 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
       <section className="form-group">
         <div className="label-row code-heading">
           <label htmlFor="state-code">State ID</label>
-          {!isAutoCode(item) && (
-            <button
-              className="text-btn"
-              onClick={() => {
-                setCodeError('')
-                const states = doc.states.map((s, i) =>
-                  s.id === item.id
-                    ? { ...s, manualCode: undefined, code: 'S' + i, autoName: followsNumber(s) }
-                    : s,
-                )
-                commit({ ...doc, states: numberByPosition(states) })
-              }}
-            >
-              Restore auto numbering
-            </button>
-          )}
+          <span title="For hardware codes, use State Encoding → Custom.">
+            Move to 0–{doc.states.length - 1}
+          </span>
         </div>
         <StateNumber
           sidebar
           item={item}
-          onEdit={updateCode}
-          onBlur={() => setCodeError('')}
+          onEdit={() => setCodeError('')}
+          onCommit={updateCode}
           error={codeError}
         />
         {codeError && (

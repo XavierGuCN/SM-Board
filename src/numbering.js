@@ -3,8 +3,16 @@ export const defaultName = (code) => 'STATE_' + code.slice(1)
 export const followsNumber = (s) =>
   s.autoName !== false && /^S?\d+$/.test(s.code) && s.name === 'STATE_' + s.code.replace(/^S/, '')
 
+// A user-supplied name must not force a gap in the state IDs.
+export function availableName(code, names) {
+  const base = defaultName(code)
+  let name = base
+  for (let n = 2; names.has(name); n++) name = base + '_' + n
+  return name
+}
+
 export function nextStateCode(states) {
-  if (!states.length) return 'S0'
+  if (states.every((s, i) => s.code === 'S' + i)) return 'S' + states.length
   // Continue the sequence, including files with old numeric IDs, without
   // losing precision on long custom numbers.
   let next = 1n
@@ -21,28 +29,33 @@ export function nextStateCode(states) {
   return 'S' + next
 }
 
-// Padded, custom and explicitly edited numbers stay fixed when sorting.
+// Earlier files may have pinned IDs. Keep them intact on open and on cancel.
 export const isAutoCode = (state) => !state.manualCode && /^S(?:0|[1-9]\d*)$/.test(state.code)
 
 function firstNumber(states) {
-  return states.some((s) => s.code === 'S1') && !states.some((s) => s.code === 'S0') && states.every(isAutoCode)
+  return states.some((s) => s.code === 'S1') &&
+    !states.some((s) => s.code === 'S0') &&
+    states.every(isAutoCode)
     ? 1
     : 0
 }
 
-export function numberByPosition(states, previous = states) {
-  const reserved = new Set(states.filter((s) => !isAutoCode(s)).map((s) => s.code))
-  const names = new Set(states.filter((s) => !isAutoCode(s) || !s.autoName).map((s) => s.name))
-  let number = firstNumber(previous)
+// A deliberate reorder assigns numeric IDs by slot, including numbers typed
+// by the user. Preserve legacy text IDs and keep each state's internal ID.
+export function numberByPosition(states, start = 0) {
+  const names = new Set(states.filter((s) => !s.autoName).map((s) => s.name))
   let changed = false
   const numbered = states.map((state, index) => {
-    if (!isAutoCode(state)) return state
-    number = Math.max(index, number)
-    while (reserved.has('S' + number) || (state.autoName && names.has('STATE_' + number))) number++
-    const code = 'S' + number++
-    if (code === state.code && (!state.autoName || state.name === defaultName(code))) return state
+    if (!/^S?\d+$/.test(state.code)) return state
+    const code = 'S' + (start + index)
+    const name = state.autoName ? availableName(code, names) : state.name
+    if (state.autoName) names.add(name)
+    if (code === state.code && name === state.name && !state.manualCode) return state
     changed = true
-    return { ...state, code, ...(state.autoName ? { name: defaultName(code) } : {}) }
+    const next = { ...state, code, name }
+    delete next.manualCode
+    if (state.autoName && name !== defaultName(code)) next.autoName = false
+    return next
   })
   return changed ? numbered : states
 }
@@ -51,7 +64,7 @@ export function numberByPosition(states, previous = states) {
 // into a consecutive sequence, move matching defaults out of the new slot.
 export function maintainSequence(before, after) {
   const start = firstNumber(before)
-  if (!before.every((s, i) => isAutoCode(s) && s.code === 'S' + (start + i))) return after
+  if (!before.every((s, i) => s.code === 'S' + (start + i))) return after
   const inserted = after.length > before.length
   const states = inserted
     ? after.map((s, i) =>
@@ -60,5 +73,5 @@ export function maintainSequence(before, after) {
           : s,
       )
     : after
-  return numberByPosition(states, before)
+  return numberByPosition(states, start)
 }

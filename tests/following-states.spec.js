@@ -81,9 +81,9 @@ test('From all following states tracks list order and new states until the selec
     expect(await rows.evaluateAll((list) => list.map((row) => row.dataset.from))).toEqual(ids)
     await page.keyboard.press('Escape')
   }
-  async function moveTarget(direction) {
+  async function moveTarget(code, direction) {
     await click('State order')
-    await click('Move S20 ' + direction)
+    await click('Move ' + code + ' ' + direction)
     await click('Apply order')
   }
 
@@ -95,12 +95,14 @@ test('From all following states tracks list order and new states until the selec
   await expect(page.getByRole('checkbox', { name: 'S20 B' })).toBeChecked()
   await expect(page.locator('[data-global-state=b] text')).toHaveText('G1')
   await expectSources(['c'])
-  await moveTarget('down')
+  await moveTarget('S20', 'down')
+  await expect(page.locator('[data-state=b] .state-code')).toHaveText('S2')
+  await expect(page.locator('[data-state=c] .state-code')).toHaveText('S1')
   await expectSources([])
   await expect(page.locator('[data-global-state=b] text')).toHaveText('G1')
   await click('Generate FSM code')
   const code = page.getByRole('dialog', { name: 'Generate FSM code' }).locator('pre')
-  await expect(code).toContainText(/parameter B\s+= 7'h14;/)
+  await expect(code).toContainText(/parameter B\s+= 2'h2;/)
   await expect(code).toContainText('else if ((fault) && (cur_state >= B))')
   await page.keyboard.press('Escape')
 
@@ -108,14 +110,14 @@ test('From all following states tracks list order and new states until the selec
   await page.locator('svg.drawing').click({ position: { x: 125, y: 550 } })
   const added = await page.locator('svg.drawing .node.active').getAttribute('data-state')
   await expectSources([added])
-  await moveTarget('up')
+  await moveTarget('S2', 'up')
   await page.reload()
   await rule.click()
   await expect(following).toBeChecked()
   await expectSources(['c', added])
 
   await following.uncheck()
-  await moveTarget('down')
+  await moveTarget('S1', 'down')
   await page.reload()
   await rule.click()
   await expect(following).not.toBeChecked()

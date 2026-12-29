@@ -1,8 +1,9 @@
 .label-row.code-heading {
   margin-top: 0;
 }
-.code-heading .text-btn {
-  min-height: 0;
+.code-heading span {
+  font-size: 12px;
+  color: var(--muted);
 }
 .order-form .helper {
   font-size: 13px;

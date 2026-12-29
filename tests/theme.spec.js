@@ -33,30 +33,37 @@ test('切换主题后保留选择，图和信号表同时显示编号和名称',
   await expect(page.locator('.workspace')).toHaveCSS('background-color', 'rgb(248, 248, 248)')
 })
 
-test('旧项目自动补上编号并保留名称，编号可编辑且不可重复', async ({ page }) => {
+test('旧项目自动补上编号，编辑编号按位置移动状态并保留名称', async ({ page }) => {
   const legacy = structuredClone(fixture)
   for (const s of legacy.states) {
     delete s.code
     s.color = '#a78bfa'
     s.icon = 'power'
   }
+  legacy.states[0].name = 'WAIT'
   for (const sig of legacy.signals) sig.color = '#3ad2ba'
   await page.goto('/')
-  await page.evaluate((doc) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(doc)), legacy)
+  await page.evaluate(
+    (doc) => localStorage.setItem('stateflow.editor.project.v1', JSON.stringify(doc)),
+    legacy,
+  )
   await page.reload()
   const state = page.locator('[data-state=n0]')
   await expect(state.locator('.state-code')).toHaveText('S0')
-  await expect(state.locator('.state-name')).toHaveText('STATE_0')
+  await expect(state.locator('.state-name')).toHaveText('WAIT')
   await state.click()
-  const code = page.getByLabel('State ID')
-  await expect(page.getByLabel('State name')).toHaveValue('STATE_0')
+  const code = page.getByLabel('State ID', { exact: true })
+  await expect(page.getByLabel('State name')).toHaveValue('WAIT')
   await code.fill('1')
-  await expect(page.getByRole('alert')).toHaveText('This state ID is already in use.')
-  await code.fill('007')
-  await code.blur()
+  await code.press('Escape')
+  await expect(code).toHaveValue('0')
+  await code.fill('S7')
+  await code.press('Enter')
+  await expect(state.locator('.state-code')).toHaveText('S7')
   await page.reload()
-  await expect(state.locator('.state-code')).toHaveText('S007')
-  await expect(state.locator('.state-name')).toHaveText('STATE_007')
+  await expect(page.locator('.nav-state .state-list-name').last()).toHaveText('WAIT')
+  await expect(state.locator('.state-code')).toHaveText('S7')
+  await expect(state.locator('.state-name')).toHaveText('WAIT')
   await page.getByRole('button', { name: 'Dark theme' }).click()
   await page.getByRole('button', { name: 'Export' }).click()
   const [file] = await Promise.all([
@@ -64,11 +71,13 @@ test('旧项目自动补上编号并保留名称，编号可编辑且不可重�
     page.getByRole('menuitem', { name: /SVG/ }).click(),
   ])
   const svg = await fs.readFile(await file.path(), 'utf8')
-  expect(svg).toContain('>S007</text>')
-  expect(svg).toContain('>STATE_007</text>')
+  expect(svg).toContain('>S7</text>')
+  expect(svg).toContain('>WAIT</text>')
   expect(svg).toContain('#242424')
   expect(svg).not.toMatch(/var\(--|#a78bfa|#3ad2ba/)
   await page.setContent(svg)
+  await expect(state.locator('.state-code')).toHaveText('S7')
+  await expect(state.locator('.state-name')).toHaveText('WAIT')
   await expect(page.locator('.lucide')).toHaveCount(1)
   await expect(page.locator('.global-box .lucide-globe')).toHaveCount(1)
 })

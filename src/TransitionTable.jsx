@@ -8,7 +8,7 @@ import { useTableOrder } from './useTableOrder'
 import { matchRows, transitionRows } from './transitionRows'
 import { appendTableState } from './tableCreation'
 import { editStateNumber } from './model.js'
-import { StateNumber } from './StateNumber'
+import { enteredNumber, StateNumber } from './StateNumber'
 import TableCondition from './TableCondition'
 import TextInspector from './TextInspector'
 import './transition-table.css'
@@ -438,7 +438,7 @@ export default function TransitionTable({
     if (!edit) return doc
     try {
       const next = isNumber
-        ? editStateNumber(doc, edit.info.item, host.current.value)
+        ? editStateNumber(doc, edit.info.item, enteredNumber(host.current))
         : applyInlineEdit(doc, edit.info, editor.getJSON())
       if (next !== doc) commit(next)
       discard()
@@ -606,7 +606,7 @@ export default function TransitionTable({
           discard()
         } else if (
           edit &&
-          e.key === 'Enter' &&
+          (e.key === 'Enter' || (isNumber && e.key === 'Tab')) &&
           (mod || (edit.info.single && host.current.contains(e.target)))
         ) {
           e.preventDefault()

@@ -1,11 +1,13 @@
 import React, { useState } from 'react'
 import { Check, ChevronUp, ChevronDown } from 'lucide-react'
-import { numberByPosition } from './numbering'
+import { isAutoCode, numberByPosition } from './numbering'
 import { moveState, moveWithKeys, useOrderDrag } from './order'
 import './state-order.css'
 
 export function StateOrder({ doc, close, save }) {
   const [draft, setDraft] = useState(() => {
+    // Keep the original labels visible until the first move in a legacy list.
+    if (!doc.states.every(isAutoCode) || !doc.states.some((s) => s.code === 'S0')) return doc
     const states = numberByPosition(doc.states)
     return states === doc.states ? doc : { ...doc, states, useStateOrder: true }
   })
@@ -21,7 +23,7 @@ export function StateOrder({ doc, close, save }) {
   return (
     <div className="order-form">
       <p className="helper">
-        Drag rows or use the arrows to reorder states. S numbers update automatically. Custom IDs stay the same.
+        Drag rows or use the arrows to reorder states. State numbers follow the new order, starting at S0.
       </p>
       <div className="order-list" ref={drag.container} role="list" aria-label="State order list">
         {draft.states.map((s, i) => (
