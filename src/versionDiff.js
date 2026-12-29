@@ -67,15 +67,15 @@ function context(doc) {
 
 // Compare the relative order of surviving items only. An insertion above a
 // state does not mean that every state below it was manually reordered.
-function order(items, other) {
+function order(items, other, start) {
   const common = [...other.keys()].filter((id) => items.has(id))
   const result = new Map()
-  let pos = 0,
+  let pos = start,
     rank = 0
   for (const id of items.keys()) {
-    pos++
     const retained = other.has(id)
     if (!retained || common[rank] !== id) result.set(id, pos)
+    pos++
     if (retained) rank++
   }
   return result
@@ -350,10 +350,10 @@ export function compareVersions(before, after) {
     }
   }
 
-  a.stateOrder = order(a.states, b.states)
-  b.stateOrder = order(b.states, a.states)
-  a.signalOrder = order(a.signals, b.signals)
-  b.signalOrder = order(b.signals, a.signals)
+  a.stateOrder = order(a.states, b.states, 0)
+  b.stateOrder = order(b.states, a.states, 0)
+  a.signalOrder = order(a.signals, b.signals, 1)
+  b.signalOrder = order(b.signals, a.signals, 1)
   visit('states', 'State', stateName, stateFields)
   visit(
     'transitions',

@@ -91,7 +91,7 @@ export function useTableOrder(doc, commit) {
       next = moveState(doc, id, to, visible)
       if (next === doc) return
       const position = next.states.findIndex((s) => s.id === id)
-      setAnnouncement('Moved ' + next.states[position].name + ' to position ' + (position + 1))
+      setAnnouncement('Moved ' + next.states[position].name + ' to position ' + position)
     } else {
       // Resolve siblings at drop time, so an edit committed while taking
       // the handle stays attached to its edge and hidden slots stay put.

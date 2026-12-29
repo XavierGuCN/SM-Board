@@ -33,7 +33,7 @@ export function StateOrder({ doc, close, save }) {
               title={s.code + ' · ' + s.name + ' · Drag or press Alt + ↑ / ↓ to reorder'}
               aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
             >
-              <span className="order-index">{i + 1}</span>
+              <span className="order-index">{i}</span>
               <span className="code truncate order-code">{s.code}</span>
               <span className="code truncate order-name">{s.name}</span>
               {s.id === doc.initial && <span className="order-start">Initial</span>}
@@ -91,13 +91,13 @@ export function PositionField({ doc, item, commit }) {
         value={index}
         onChange={(e) => commit(moveState(doc, item.id, Number(e.target.value)))}
       >
-        {doc.states.map((s, i) => (
+        {doc.states.map((_, i) => (
           <option key={i} value={i}>
-            {i + 1}
+            {i}
           </option>
         ))}
       </select>
-      <span>of {doc.states.length}</span>
+      <span>0–{doc.states.length - 1}</span>
     </label>
   )
 }

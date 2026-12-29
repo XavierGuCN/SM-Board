@@ -93,6 +93,7 @@ test('Dragging a state renumbers automatic IDs and updates following sources wit
   await expect(state(table, 'b').locator('.td-applicable button')).toHaveText(['G1', 'G2'])
   await grip(header('b')).dragTo(grip(header('a')))
   await expect(names).toHaveText(['B', 'A', 'C'])
+  await expect(table.getByRole('status')).toHaveText('Moved B to position 0')
   await expect(state(table, 'b').locator('.td-applicable button')).toHaveText(['G2'])
   await expect(edge(table, 'start').locator('.td-destination')).toHaveText('S1')
   expect(await saved(page)).toMatchObject({
