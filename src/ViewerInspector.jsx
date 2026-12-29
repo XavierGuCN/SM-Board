@@ -5,6 +5,8 @@ import { Formatted } from './TransitionTable'
 import { shapeNames } from './shapes'
 import { toggled } from './model'
 import { initialOutput, isCounter } from './outputBehavior.js'
+import { outputAction } from './outputAction.js'
+import { OutputAction } from './OutputPreset'
 import { conditionSummary, editableLabel, isUnconfirmedClock, oneClockLabel } from './conditionText'
 import { includesSource, sourceLabel, sourceSet } from './conditionSources'
 import { orderedRules, rulesForState } from './priorities'
@@ -184,6 +186,7 @@ function Details({ doc, graph, panel, select, commit }) {
                   {sig.width > 1 && ' [' + (sig.width - 1) + ':0]'}
                 </div>
                 <div className="code">
+                  <OutputAction action={outputAction(doc, item, sig)} />
                   <Field
                     item={item}
                     field={'value:' + sig.id}

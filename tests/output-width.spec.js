@@ -43,13 +43,14 @@ for (const shared of [false, true]) {
     const value = table.locator('td').first()
     for (const axis of ['Signals in columns', 'Signals in rows']) {
       await button(dialog, axis).click()
+      await expect(value.locator('.output-action')).toHaveText('(set)')
       expect(await width(value)).toBeLessThan(180)
       expect(await width(table)).toBeLessThan(400)
       expect(await width(dialog)).toBeLessThan(650)
       expect(await overflows(dialog.locator('.sm-scroll'))).toBe(false)
     }
     if (shared) {
-      await expect(value).toHaveText('1')
+      await expect(value).toHaveText('(set) 1')
       await expect(table.locator('textarea')).toHaveCount(0)
     } else {
       const oldWidth = await width(value)
@@ -57,6 +58,11 @@ for (const shared of [false, true]) {
       expect(await width(value)).toBeGreaterThan(oldWidth)
       await value.locator('textarea').fill('1')
       expect(await width(value)).toBe(oldWidth)
+    }
+    if (shared) {
+      await button(dialog, 'Close').click()
+      await page.locator('[data-state=n0] .node-base').click()
+      await expect(page.locator('.viewer-value .output-action')).toHaveText('(set)')
     }
   })
 

@@ -262,3 +262,89 @@ for (const beginEnd of [true, false]) {
     end`,
   )
 }
+
+// Follow real transitions, including a Hold path and the two different values
+// on entry to MERGE. The G rule introduces the only high entry to BYPASS.
+for (const beginEnd of [true, false]) {
+  const names = [
+    'IDLE',
+    'ONE_A',
+    'BYPASS',
+    'HOLD_WAIT',
+    'MERGE',
+    'ON_AGAIN',
+    'DISABLE_STAGE_A',
+    'ONE_B',
+    'DISABLE_STAGE_B',
+  ]
+  const { code, error, parts, diagnostics } = generateFsmCode(
+    {
+      ...blank(),
+      initial: 'IDLE',
+      signals: [{ id: 'e', name: 'o_ena', width: 1, defaultValue: '0' }],
+      states: names.map((name, i) => ({
+        id: name,
+        name,
+        code: 'S' + i,
+        values: { e: ['0', '1', '0', 'Hold', '1', '1', '0', '1', '0'][i] },
+      })),
+      texts: [{ id: 'g', role: 'global', text: 'restart', sourceIds: ['ON_AGAIN'] }],
+      transitions: [
+        ['IDLE', 'ONE_A', 'choose_high'],
+        ['IDLE', 'BYPASS'],
+        ['ONE_A', 'HOLD_WAIT'],
+        ['HOLD_WAIT', 'MERGE'],
+        ['BYPASS', 'MERGE'],
+        ['MERGE', 'ON_AGAIN'],
+        ['ON_AGAIN', 'DISABLE_STAGE_A'],
+        ['DISABLE_STAGE_A', 'ONE_B'],
+        ['ONE_B', 'DISABLE_STAGE_B'],
+        ['DISABLE_STAGE_B', 'IDLE'],
+        ['g', 'BYPASS'],
+      ].map(([from, to, label = 'One Clock'], i) => ({ id: 't' + i, from, to, label })),
+    },
+    { beginEnd },
+  )
+  assert.equal(error, '')
+  assert.deepEqual(diagnostics, [])
+  assert.match(parts[3], /\|\|\n +\(cur_state == DISABLE_STAGE_B\)/)
+  assert.equal(parts[3].match(/o_ena <= 1'b1;/g).length, 1)
+  assert.equal(parts[3].match(/o_ena <= 1'b0;/g).length, 2)
+  assert.doesNotMatch(parts[3], /cur_state == (?:IDLE|ON_AGAIN|HOLD_WAIT)|o_ena <= o_ena/)
+  await simulate(
+    code,
+    'reg choose_high = 1, restart = 0;',
+    `
+    task tick(input [3:0] want_state, input want_q);
+      begin
+        #1 i_clk_int = 1; #1;
+        if (cur_state !== want_state || o_ena !== want_q)
+          $fatal(1, "expected state %d value %d got %d, %d", want_state, want_q, cur_state, o_ena);
+        i_clk_int = 0;
+      end
+    endtask
+    initial begin
+      #1 i_rstn_sync = 0; #1;
+      if (cur_state !== IDLE || o_ena !== 0) $fatal(1, "Output reset");
+      i_rstn_sync = 1;
+      tick(ONE_A, 0);
+      tick(HOLD_WAIT, 1);
+      tick(MERGE, 1);
+      tick(ON_AGAIN, 1);
+      tick(DISABLE_STAGE_A, 1);
+      tick(ONE_B, 0);
+      tick(DISABLE_STAGE_B, 1);
+      tick(IDLE, 0);
+      choose_high = 0;
+      tick(BYPASS, 0);
+      tick(MERGE, 0);
+      tick(ON_AGAIN, 1);
+      restart = 1;
+      tick(BYPASS, 1);
+      restart = 0;
+      tick(MERGE, 0);
+      tick(ON_AGAIN, 1);
+      $display("PASS: grouped set, implicit keep, Hold, G and P joins, beginEnd=${beginEnd}");
+    end`,
+  )
+}

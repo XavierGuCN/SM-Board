@@ -117,3 +117,44 @@ test('Grouped Part 3 branches are reachable from every contributing state', asyn
   await expect(diagram.locator('.output.active')).toHaveCount(8)
   await expect(cell('q5', 'a')).toHaveClass(/active/)
 })
+
+test('Wrapped output conditions locate individual values, whole groups and implicit holds', async ({
+  page,
+}) => {
+  const doc = base()
+  doc.signals = [doc.signals[1]]
+  doc.visible = ['b']
+  doc.initial = 'u0'
+  doc.states = Array.from({ length: 12 }, (_, i) => ({
+    ...doc.states[0],
+    id: 'u' + i,
+    code: 'S' + i,
+    name: 'STATE_STEP_' + i,
+    x: Math.floor(i / 4) * 360,
+    y: (i % 4) * 145,
+    values: { b: i === 11 ? 'Hold' : i === 10 ? '1' : String(i % 2) },
+  }))
+  doc.transitions = doc.states
+    .slice(1)
+    .map((s, i) => ({ id: 't' + i, from: 'u' + i, to: s.id, label: 'One Clock' }))
+  const { diagram, code, active, cell } = await open(page, doc)
+  for (const id of ['u0', 'u10', 'u11']) {
+    await cell(id, 'b').locator('rect').click()
+    await expect(active).toHaveAttribute('data-role', 'output-hold')
+    await expect(active).toContainText('always @')
+  }
+  await cell('u9', 'b').locator('rect').click()
+  await expect(active.locator('[data-ref=u9]')).toHaveText('STATE_STEP_9')
+  await expect(active.locator('[data-ref=u9]')).toBeInViewport()
+  await code.locator('.fsm-line.related').filter({ hasText: "o_en <= 1'b1;" }).click()
+  await expect(diagram.locator('.output.active')).toHaveCount(5)
+  await expect(cell('u9', 'b')).toHaveClass(/active/)
+  await expect(cell('u10', 'b')).not.toHaveClass(/active/)
+  await code.locator('[data-signal=b] [data-ref=u5]').click()
+  await expect(diagram.locator('.output.active')).toHaveCount(1)
+  await expect(cell('u5', 'b')).toHaveClass(/active/)
+  await page.getByRole('checkbox', { name: 'Use begin/end' }).uncheck()
+  await expect(active.locator('[data-ref=u5]')).toHaveText('STATE_STEP_5')
+  await expect(code.locator('.fsm-line').filter({ hasText: "o_en <= 1'b1;" })).toHaveCount(1)
+  await expect(code).not.toContainText('o_en <= o_en;')
+})

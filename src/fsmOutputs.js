@@ -2,6 +2,7 @@ import { checkCondition } from './fsmDiagnostics.js'
 import { unsignedLiteral } from './fsmPredicates.js'
 import { effectiveOutput, identifier, singleLineCondition } from './fsmSemantics.js'
 import { isComplex, isCounter } from './outputBehavior.js'
+import { binaryValue, outputActions } from './outputAction.js'
 import { highlightVerilog } from './verilogHighlight.js'
 
 // Legacy cells can contain design notes as well as hand-written expressions.
@@ -51,16 +52,73 @@ function placeholder(out, unit, test, target, message, note) {
   out.write(unit + 'end', target)
 }
 
-function register(out, doc, signal, { clock, reset, current }, unit, names, withinBudget) {
+// Equal set actions can share one assignment even when their states are
+// separated in the table. Keep the branch at the first contributing row.
+// Counter programs, expressions and TODOs keep their independent semantics.
+function branches(doc, signal, action) {
+  const byValue = new Map()
+  const result = []
+  const batch = doc.states.length * doc.signals.length > 4096
+  for (let i = 0; i < doc.states.length; i++) {
+    const state = doc.states[i]
+    const raw = effectiveOutput(state, signal)
+    const value = raw?.trim()
+    if (!value || /^hold$/i.test(value)) continue
+    const mode = isCounter(signal) ? '' : action(state, signal)
+    if (mode === 'keep') continue
+    const bit = mode === 'set' ? binaryValue(value, signal.width) : undefined
+    const prior = byValue.get(bit)
+    if (prior) {
+      prior.ids.push(state.id)
+      continue
+    }
+    const item = { state, raw, value, bit, ids: [state.id] }
+    result.push(item)
+    if (bit !== undefined) byValue.set(bit, item)
+    else if (batch && !isComplex(value)) {
+      // Preserve the large-matrix compaction for adjacent counter or RTL cells.
+      while (item.ids.length < 8 && doc.states[i + 1] && effectiveOutput(doc.states[i + 1], signal) === raw)
+        item.ids.push(doc.states[++i].id)
+    }
+  }
+  return result
+}
+
+// Wrap *between* comparisons, never inside an identifier. Each physical row
+// keeps source ranges so both directions can locate an individual state.
+function groupedTest(ids, current, names) {
+  const rows = []
+  const prefix = '(' + current + ' == '
+  let row
+  for (const id of ids) {
+    const name = names.get(id)
+    if (!row || row.text.length + 4 + prefix.length + name.length + 1 > 80) {
+      row = { text: '', references: [] }
+      rows.push(row)
+    } else row.text += ' || '
+    row.text += prefix
+    row.references.push({ id, start: row.text.length, end: row.text.length + name.length })
+    row.text += name + ')'
+  }
+  return { rows }
+}
+
+function register(out, doc, signal, { clock, reset, current }, unit, names, withinBudget, action) {
   const counter = isCounter(signal)
   const name = signal.name.trim()
   const lhs = name + ' <= '
   const resetValue = assignmentValue(signal, signal.defaultValue?.trim() ?? '0')
   const target = { kind: 'signal', id: signal.id }
   out.write('// ' + (counter ? 'FSM Counter' : 'FSM Output') + ' - ' + name, target)
-  out.write('always @(posedge ' + clock + ' or negedge ' + reset + ') begin', target)
+  // Ordinary outputs hold implicitly. The always header is the navigation
+  // anchor for their Hold, empty and proven-redundant cells.
+  out.write(
+    'always @(posedge ' + clock + ' or negedge ' + reset + ') begin',
+    target,
+    counter ? undefined : 'output-hold',
+  )
   function assign(keyword, test, value, source = target) {
-    return out.branch(1, keyword, test ? { text: test } : null, lhs + value, null, source)
+    return out.branch(1, keyword, typeof test === 'string' ? { text: test } : test, lhs + value, null, source)
   }
   function resetBranch(keyword, test, source = target) {
     if (resetValue) assign(keyword, test, resetValue, source)
@@ -89,37 +147,27 @@ function register(out, doc, signal, { clock, reset, current }, unit, names, with
       )
   }
 
-  // Retain per-state navigation for normal designs. For large matrices,
-  // combine adjacent identical values in small groups to keep lines readable.
-  const groupSize = doc.states.length * doc.signals.length > 4096 ? 8 : 1
-  for (let i = 0; i < doc.states.length; i++) {
+  for (const { state, raw, value, ids, bit } of branches(doc, signal, action)) {
     if (!withinBudget()) return false
-    const state = doc.states[i]
-    const raw = effectiveOutput(state, signal)
-    const value = raw?.trim()
-    if (!value || /^hold$/i.test(value)) continue
     const source = { kind: 'state', id: state.id, signalId: signal.id }
-    const compare = (s) => current + ' == ' + names.get(s.id)
-    const terms = [compare(state)]
+    if (ids.length > 1) source.stateIds = ids
+    if (ids.length > 1 && bit !== undefined) {
+      assign('else if', groupedTest(ids, current, names), assignmentValue(signal, String(bit)), source)
+      continue
+    }
+    const terms = ids.map((id) => current + ' == ' + names.get(id))
+    const test = terms.length === 1 ? terms[0] : '(' + terms.join(') || (') + ')'
     if (isComplex(value)) {
       placeholder(
         out,
         unit,
-        'else if (' + terms[0] + ')',
+        'else if (' + test + ')',
         source,
         'Complex Behav for ' + name + ' in ' + names.get(state.id) + '.',
         state.outputNotes?.[signal.id],
       )
       continue
     }
-    while (
-      terms.length < groupSize &&
-      doc.states[i + 1] &&
-      effectiveOutput(doc.states[i + 1], signal) === raw
-    )
-      terms.push(compare(doc.states[++i]))
-    if (terms.length > 1) source.stateIds = doc.states.slice(i + 1 - terms.length, i + 1).map((s) => s.id)
-    const test = terms.length === 1 ? terms[0] : '(' + terms.join(') || (') + ')'
     if (counter && value === 'Reset') {
       resetBranch('else if', test, source)
       continue
@@ -137,7 +185,7 @@ function register(out, doc, signal, { clock, reset, current }, unit, names, with
         raw,
       )
   }
-  assign('else', null, name).role = 'output-hold'
+  if (counter) assign('else', null, name).role = 'output-hold'
   out.write('end', target)
   return withinBudget()
 }
@@ -146,6 +194,7 @@ export function outputLogic(out, doc, inputs, unit, names, used) {
   if (!doc.signals?.length) return out.startPart('FSM Part 3 - Output logic (reserved)')
   out.startPart('FSM Part 3 - Output logic')
   const withinBudget = out.outputBudget()
+  const action = outputActions(doc)
   const registers = []
   for (const signal of doc.signals) {
     const name = signal.name.trim()
@@ -163,6 +212,6 @@ export function outputLogic(out, doc, inputs, unit, names, used) {
   }
   for (const signal of registers) {
     out.write('')
-    if (!register(out, doc, signal, inputs, unit, names, withinBudget)) return
+    if (!register(out, doc, signal, inputs, unit, names, withinBudget, action)) return
   }
 }

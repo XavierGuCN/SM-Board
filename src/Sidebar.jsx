@@ -45,7 +45,8 @@ import { editRemark } from './annotations'
 import { moveState, moveWithKeys, useOrderDrag, moveSignal, useSignalOrder } from './order'
 import { PositionField } from './StateOrder'
 import EdgeForm from './EdgeForm'
-import OutputPreset from './OutputPreset'
+import OutputPreset, { OutputAction } from './OutputPreset'
+import { outputAction } from './outputAction.js'
 import {
   initialOutput,
   isComplex,
@@ -667,6 +668,7 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
         </div>
         {doc.signals.map((sig) => {
           const value = item.values[sig.id] ?? initialOutput(sig)
+          const action = outputAction(doc, item, sig)
           const note = item.outputNotes?.[sig.id] ?? ''
           const label = sig.name + ' output'
           const update = (edit, text) =>
@@ -679,7 +681,7 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
             <div
               key={sig.id}
               className="value-row"
-              data-expanded={value.length > 11 || value.includes('\n') || undefined}
+              data-expanded={value.length > (action ? 5 : 11) || value.includes('\n') || undefined}
             >
               <button
                 className="output-name"
@@ -697,6 +699,7 @@ function StateForm({ doc, item, commit, remove, manage, choose, locate, editNote
                 {isCounter(sig) && <small className="counter-tag">Counter</small>}
               </button>
               <div className="output-entry">
+                <OutputAction action={action} />
                 <textarea
                   rows={Math.min(value.split('\n').length, 6)}
                   className="field code"

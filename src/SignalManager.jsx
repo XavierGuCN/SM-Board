@@ -3,7 +3,8 @@ import { CircleAlert, Columns3, Download, Info, Plus, Rows3, Trash2, X } from 'l
 import { uid } from './model.js'
 import { moveState, moveWithKeys, useOrderDrag, moveVisibleSignal, useSignalOrder } from './order.js'
 import SignalFilter, { useSignalView } from './SignalFilter'
-import OutputPreset from './OutputPreset'
+import OutputPreset, { OutputAction } from './OutputPreset'
+import { outputAction } from './outputAction.js'
 import { exportCSV } from './files.js'
 import {
   initialOutput,
@@ -16,7 +17,7 @@ import {
 } from './outputBehavior.js'
 import './signal-manager.css'
 
-const RESET_PRESETS = ['0', '1', 'X', 'Z'].map((value) => ({ value, label: value }))
+const RESET_PRESETS = ['0', '1'].map((value) => ({ value, label: value }))
 const types = { all: 'All', counter: 'FSM Counter', output: 'FSM Output' }
 const signalType = (signal) => (isCounter(signal) ? 'counter' : 'output')
 
@@ -74,14 +75,18 @@ function removeSignal(doc, id) {
 }
 
 // A free-form value is always editable, even when it's outside the common presets.
-function ValueInput({ label, value, fallback, options, onChange, fieldId }) {
+function ValueInput({ label, value, action, fallback, options, onChange, fieldId }) {
   const selected = options.find((item) => item.value === value)
   return (
     <div
       className="sm-value"
       data-level={value === '1' ? 'high' : undefined}
       data-expanded={value.length > 8 || value.includes('\n') ? (selected ? 'preset' : 'text') : undefined}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.querySelector('textarea').focus()
+      }}
     >
+      <OutputAction action={action} />
       <textarea
         rows={Math.min(value.split('\n').length, 6)}
         aria-label={label}
@@ -102,12 +107,13 @@ function ValueInput({ label, value, fallback, options, onChange, fieldId }) {
   )
 }
 
-const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, note, options, change }) {
+const ValueCell = memo(function ValueCell({ name, stateId, signalId, value, action, note, options, change }) {
   return (
     <td data-state-id={stateId} data-signal-id={signalId} tabIndex={-1}>
       <ValueInput
         label={name}
         value={value}
+        action={action}
         fallback="Hold"
         options={options}
         onChange={(text) => change(stateId, signalId, setOutputValue, text)}
@@ -254,10 +260,12 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly, ty
                 const state = columns ? row : col
                 const signal = columns ? col : row
                 const value = state.values[signal.id] ?? initialOutput(signal)
+                const action = outputAction(doc, state, signal)
                 const note = state.outputNotes?.[signal.id] ?? ''
                 if (readOnly)
                   return (
                     <td key={col.id} className="sm-static-value">
+                      <OutputAction action={action} />
                       {value || 'Hold'}
                       {isComplex(value) && note && <small className="sm-behavior-note">{note}</small>}
                     </td>
@@ -269,6 +277,7 @@ function Matrix({ doc, signals, columns, setDoc, edit, clearFilter, readOnly, ty
                     signalId={signal.id}
                     name={state.name + ' · ' + signal.name}
                     value={value}
+                    action={action}
                     note={note}
                     options={presetOptions(signal)}
                     change={change}

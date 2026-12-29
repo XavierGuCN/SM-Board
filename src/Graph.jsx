@@ -6,7 +6,7 @@ import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
 import { includesSource, sourceSet } from './conditionSources.js'
-import { mono, sans, fitText } from './geometry'
+import { mono, sans, fitText, outputMarker } from './geometry'
 import { Lines, RichBox } from './RichSvg'
 import { download } from './files'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -164,6 +164,18 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
                 fontSize={13.5}
                 fill={tones.text}
               />
+              {sig.action && (
+                <text
+                  className="output-marker"
+                  x={w - vw - 16 - outputMarker.gap}
+                  y={3.5}
+                  fontSize={outputMarker.size}
+                  textAnchor="end"
+                  fill={tones.muted}
+                >
+                  ({sig.action})
+                </text>
+              )}
               <rect
                 className="output-chip"
                 x={w - vw - 16}

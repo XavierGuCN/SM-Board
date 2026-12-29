@@ -5,7 +5,7 @@ export const isComplex = (value) => value === 'Complex Behav'
 export const initialOutput = (signal) => (isCounter(signal) ? 'Hold' : signal.defaultValue)
 
 const options = (names) => names.map((value) => ({ value, label: value }))
-const outputOptions = options(['0', '1', 'Hold', 'Complex Behav', 'X', 'Z'])
+const outputOptions = options(['0', '1', 'Hold', 'Complex Behav'])
 // The same immutable signal is rendered in every row. Share its options so
 // editing one cell does not invalidate every other memoized cell in the column.
 const counters = new WeakMap()

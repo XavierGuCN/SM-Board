@@ -503,9 +503,10 @@ test('Part 3 emits synchronous counters and registered outputs with reset priori
     assert.ok(reset > 0 && clear > reset && count > clear)
     assert.ok(logic.includes('else if (state_q == IDLE)' + block + "\n      watchdogtimer <= 16'd7;"))
     assert.ok(logic.includes('else if (state_q == STANDBY)' + block + "\n      o_ena <= 1'b1;"))
-    assert.ok(logic.includes('else if (state_q == IDLE)' + block + "\n      o_ena <= 1'b0;"))
+    const simple = logic.slice(logic.indexOf('// FSM Output - o_ena'))
+    assert.doesNotMatch(simple, /state_q == IDLE|o_ena <= o_ena;/)
+    assert.equal(simple.match(/o_ena <= 1'b0;/g).length, 1)
     assert.ok(logic.includes('else' + block + '\n      watchdogtimer <= watchdogtimer;'))
-    assert.ok(logic.includes('else' + block + '\n      o_ena <= o_ena;'))
     assert.doesNotMatch(logic, /state_q == WAIT_ACK|\t|\r|\u2028/)
     const placeholder = logic.slice(
       logic.indexOf('else if (state_q == FAULT)'),
@@ -576,11 +577,24 @@ test('Large matrices keep compact consecutive values and never expose partial ou
     defaultValue: '0',
   }))
   const grouped = generateFsmCode(doc)
-  assert.ok(grouped.parts[3].includes('(cur_state == STATE_0) || (cur_state == STATE_1)'))
-  assert.ok(grouped.parts[3].includes('o_49 <= o_49;'))
+  assert.ok(grouped.parts[3].includes('(cur_state == STATE_1) || (cur_state == STATE_2)'))
+  assert.equal(grouped.parts[3].match(/o_49 <= 1'b0;/g).length, 2)
+  assert.doesNotMatch(grouped.parts[3], /o_49 <= o_49;/)
   const firstGroup = grouped.lines.find((line) => line.target?.stateIds)
   assert.equal(firstGroup.target.signalId, 'o0')
-  assert.deepEqual(firstGroup.target.stateIds, doc.states.slice(0, 8).map((state) => state.id))
+  const ids = doc.states.slice(1).map((state) => state.id)
+  assert.deepEqual(firstGroup.target.stateIds, ids)
+  const rows = grouped.lines.filter((l) => l.target === firstGroup.target && l.role === 'branch')
+  assert.deepEqual(
+    rows.flatMap((l) => l.references.map((r) => r.id)),
+    ids,
+  )
+  for (const row of rows) {
+    assert.ok(row.text.length <= 100)
+    for (const ref of row.references) {
+      assert.equal(row.text.slice(ref.start, ref.end), 'STATE_' + ref.id.slice(1))
+    }
+  }
   for (const s of doc.states)
     s.values = Object.fromEntries(doc.signals.map(({ id }) => [id, 'Complex Behav']))
   const huge = generateFsmCode(doc)
@@ -600,5 +614,44 @@ test('Counter-only presets cannot leak identifiers into a converted output. Lowe
   assert.equal(lines.find((l) => l.role === 'output-declaration').target.id, 'w')
   const hold = lines.find((l) => l.role === 'output-hold' && l.target.id === 'w')
   assert.equal(hold.target.kind, 'signal')
-  assert.equal(lines[hold.number].text.trim(), 'watchdogtimer <= watchdogtimer;')
+  assert.match(hold.text, /^always @/)
+  assert.doesNotMatch(parts[3], /watchdogtimer <= watchdogtimer;/)
+})
+
+test('Part 3 skips proven 0/1 holds and reacts to new paths even if doc is edited in place', () => {
+  const doc = project(['IDLE', 'READY', 'ACTIVE', 'DONE'])
+  doc.signals = [{ id: 'q', name: 'o_en', width: 1, defaultValue: '0' }]
+  doc.states.forEach((s, i) => {
+    s.values = { q: i < 2 ? '0' : '1' }
+    if (i) doc.transitions.push(edge(doc.states[i - 1].id, s.id, 'One Clock'))
+  })
+  const first = generateFsmCode(doc).parts[3]
+  assert.match(first, /else if \(cur_state == ACTIVE\) begin\s+o_en <= 1'b1;/)
+  assert.doesNotMatch(first, /IDLE|READY|DONE|o_en <= o_en/)
+  doc.transitions.push(edge('s3', 's0', 'One Clock'))
+  const second = generateFsmCode(doc).parts[3]
+  assert.match(second, /else if \(cur_state == IDLE\) begin\s+o_en <= 1'b0;/)
+  assert.doesNotMatch(second, /READY|DONE|o_en <= o_en/)
+})
+
+test('Part 3 groups set actions by bit across other values and keeps unrelated actions intact', () => {
+  const values = ['0', '1', '0', 'Hold', "8'h01", 'X', 'Z', 'data[3]', 'Complex Behav', "1'b0"]
+  const doc = project(values.map((_, i) => 'STEP_' + i))
+  doc.signals = [{ id: 'q', name: 'o_q', width: 8, defaultValue: '1' }]
+  doc.states.forEach((s, i) => {
+    s.values = { q: values[i] }
+  })
+  doc.states[8].outputNotes = { q: 'Await grant' }
+  const { parts, lines } = generateFsmCode(doc)
+  const rtl = parts[3]
+  assert.equal(rtl.match(/o_q <= 8'd1;/g).length, 2)
+  assert.equal(rtl.match(/o_q <= 8'd0;/g).length, 1)
+  const forValue = (v) => lines.find((l) => l.text.includes('o_q <= ' + v + ';') && l.target.signalId)
+  assert.deepEqual(forValue("8'd1").target.stateIds, ['s1', 's4'])
+  assert.deepEqual(forValue("8'd0").target.stateIds, ['s0', 's2', 's9'])
+  assert.equal(forValue("8'bx").target.id, 's5')
+  assert.equal(forValue("8'bz").target.id, 's6')
+  assert.equal(forValue('data[3]').target.id, 's7')
+  assert.match(rtl, /STEP_8\) begin\s+\/\/ TODO:.*\s+\/\/ Await grant/)
+  assert.doesNotMatch(rtl, /STEP_3|o_q <= o_q/)
 })

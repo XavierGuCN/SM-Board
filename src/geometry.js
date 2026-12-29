@@ -1,4 +1,5 @@
 import { plainNoteLines } from './noteWrap.js'
+import { outputAction } from './outputAction.js'
 import { initialOutput } from './outputBehavior.js'
 import {
   sharedPorts,
@@ -95,30 +96,37 @@ function noteRect(box) {
   }
 }
 
+export const outputMarker = { size: 11, gap: 6 }
+
 export function nodeRects(doc) {
   const signals = doc.signals.filter((s) => doc.visible.includes(s.id))
-  const signalWidth = Math.max(0, ...signals.map((s) => measure(s.name, 13.5)))
+  const nameWidths = signals.map((s) => measure(s.name, 13.5))
+  // The same amount of space for both labels keeps ports fixed as incoming paths change.
+  const markerWidth = Math.ceil(measure('(keep)', outputMarker.size)) + outputMarker.gap
   const states = doc.states.map((s) => {
     const initial = doc.initial === s.id
-    const outputs = signals.map((sig) => ({ ...sig, value: s.values[sig.id] ?? initialOutput(sig) }))
-    const valueWidth = Math.max(28, ...outputs.map((o) => Math.min(196, Math.ceil(widest(o.value, 13)) + 18)))
-    const w = Math.min(
-      340,
-      Math.max(
-        206,
-        Math.ceil(measure(s.code, 16) + measure(s.name, 16) + 67),
-        Math.ceil(signalWidth + valueWidth + 52),
-      ),
-    )
+    const outputs = signals.map((sig) => {
+      const value = s.values[sig.id] ?? initialOutput(sig)
+      const action = outputAction(doc, s, sig)
+      const chipWidth = Math.max(28, Math.min(196, Math.ceil(widest(value, 13)) + 18))
+      return { ...sig, value, action, chipWidth }
+    })
+    const valueWidth = Math.max(28, ...outputs.map((o) => o.chipWidth))
+    let w = Math.min(340, Math.max(206, Math.ceil(measure(s.code, 16) + measure(s.name, 16) + 67)))
+    for (const [i, output] of outputs.entries()) {
+      // Keep literal chips compact even alongside wide expressions. Let a long
+      // signal grow into the extra label space before wrapping its name.
+      if (!output.action && output.value !== '1' && output.value !== '0') output.chipWidth = valueWidth
+      const rowWidth = Math.min(340, Math.ceil(nameWidths[i] + output.chipWidth + 52))
+      w = Math.max(w, rowWidth + (output.action ? markerWidth : 0))
+    }
     const codeWidth = Math.min(Math.ceil(measure(s.code, 16)) + 3, Math.floor((w - 48) * 0.48))
     // Split the spare space evenly above and below the signal rows.
     const padding = outputs.length ? 7 : 0
     let outputHeight = 0
     for (const output of outputs) {
-      const binary = output.value === '1' || output.value === '0'
-      output.chipWidth = binary ? 28 : valueWidth
       output.lines = wrap(output.value, output.chipWidth - 14, 13)
-      output.names = wrap(output.name, w - output.chipWidth - 44, 13.5)
+      output.names = wrap(output.name, w - output.chipWidth - 44 - (output.action ? markerWidth : 0), 13.5)
       const rowHeight = 28 + (Math.max(output.lines.length, output.names.length) - 1) * 18
       output.y = 50 + padding + outputHeight + rowHeight / 2
       output.chipHeight = 21 + (output.lines.length - 1) * 18

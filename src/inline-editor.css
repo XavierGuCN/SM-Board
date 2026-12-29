@@ -1,4 +1,5 @@
-.canvas .editing-field {
+.canvas .editing-field,
+.canvas .output:has(.editing-field) .output-marker {
   opacity: 0;
 }
 .canvas .note-box:has(.editing-field) .note-base[stroke='none'] {

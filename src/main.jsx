@@ -334,6 +334,11 @@ function Shortcuts({ close }) {
           actions. FSM Output supports 0, 1, Hold and custom expressions. Empty cells hold their value.
         </p>
         <p>
+          For a 0 or 1, (keep) means every incoming path already supplies that value. Otherwise, (set)
+          means the register needs a write. Part 3 groups states that set the same value and skips redundant
+          writes. The initial state also considers the reset value.
+        </p>
+        <p>
           Select Complex Behav to describe an action. Part 3 includes your note as a comment in an empty
           branch. Complete the branch in your RTL. Double-click any output value on the diagram to edit it.
         </p>

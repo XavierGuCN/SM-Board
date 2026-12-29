@@ -655,6 +655,7 @@
 .sm-matrix .sm-value {
   min-width: 78px;
   min-height: 35px;
+  cursor: text;
   font-size: 13px;
   border-color: transparent;
   border-radius: 6px;
@@ -663,6 +664,17 @@
 .sm-matrix .sm-value textarea {
   text-align: center;
   padding-left: 20px;
+}
+.sm-matrix .sm-value .output-action {
+  flex: 1 0 auto;
+  text-align: right;
+  align-self: flex-start;
+  padding: 10px 0 0 8px;
+}
+.sm-matrix .sm-value .output-action + textarea {
+  text-align: left;
+  min-width: 2ch;
+  padding-left: 0;
 }
 .sm-matrix .sm-value[data-expanded] {
   min-width: 176px;

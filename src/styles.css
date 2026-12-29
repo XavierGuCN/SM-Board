@@ -1074,6 +1074,25 @@ textarea.field {
   display: flex;
   min-width: 0;
 }
+.output-action {
+  color: var(--muted);
+  font: 11px/1.2 var(--code);
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+}
+.viewer-value .code:has(.output-action) {
+  display: flex;
+  align-items: baseline;
+}
+.output-entry .output-action {
+  position: absolute;
+  top: 10px;
+  left: 8px;
+}
+.value-row .output-entry .output-action + textarea.field {
+  padding-left: 55px;
+}
 .value-row .output-entry textarea.field {
   width: 122px;
   padding-right: 26px;

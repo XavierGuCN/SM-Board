@@ -40,7 +40,23 @@ test('New states hold shared counters, legacy outputs keep their defaults, empty
     presetOptions(restored.signals[0]).map((x) => x.value),
     ['Increment', 'Reset', 'Hold', 'Complex Behav'],
   )
+  assert.deepEqual(
+    presetOptions(restored.signals[1]).map((x) => x.value),
+    ['0', '1', 'Hold', 'Complex Behav'],
+  )
   assert.equal(parseProject(JSON.stringify(fixture)).signals[0].kind, undefined)
+})
+test('X and Z still round trip in free-form output values and reset values', () => {
+  const doc = design()
+  doc.signals[1].defaultValue = 'X'
+  doc.states[0].values.sig_1 = 'Z'
+  doc.states[1].values.sig_1 = 'X'
+  const copy = parseProject(JSON.stringify(doc))
+  assert.equal(copy.signals[1].defaultValue, 'X')
+  assert.deepEqual(
+    copy.states.slice(0, 2).map((s) => s.values.sig_1),
+    ['Z', 'X'],
+  )
 })
 test('Counter definitions and notes survive public shares and all canvases of private projects', () => {
   const doc = design()

@@ -25,11 +25,13 @@ function primaryLine(lines, focus) {
   const { target, line } = focus
   if (line) return lines[line - 1]
   if (target.kind === 'state' && target.signalId) {
-    // Empty values and Hold share the register's fallback branch. Invalid
-    // register names have only a commented declaration to navigate to.
+    // Redundant, empty and Hold cells point at the output's always block
+    // or the counter's explicit fallback. Invalid names have a declaration only.
     let fallback
     for (const l of lines) {
-      if (l.role === 'branch' && matches(l.target, target)) return l
+      if (l.role === 'branch' && matches(l.target, target)) {
+        if (!l.references || l.references.some((ref) => ref.id === target.id)) return l
+      }
       if (l.target?.kind !== 'signal' || l.target.id !== target.signalId) continue
       if (l.role === 'output-hold' || l.role === 'output-declaration') fallback = l
     }
@@ -44,6 +46,7 @@ function primaryLine(lines, focus) {
 function contents(line, tokens, selectedIssue) {
   const marks = (line.issues || []).filter((i) => i.start !== undefined)
   if (line.reference) marks.push(line.reference)
+  if (line.references) marks.push(...line.references)
   marks.sort((a, b) => a.start - b.start)
   let index = 0
   const elements = []
@@ -131,7 +134,11 @@ export default function FsmSource({ result, source, filename, indentSize, focus,
     const target = source.current?.children[number - 1]
     if (!target || !viewport) return
     viewport.scrollTop = target.offsetTop - (top ? 6 : viewport.clientHeight * 0.35)
-    const mark = issue && target.querySelector('[data-issue="' + issue.index + '"]')
+    const mark = issue
+      ? target.querySelector('[data-issue="' + issue.index + '"]')
+      : !top &&
+        focus?.target.signalId &&
+        target.querySelector('[data-ref="' + CSS.escape(focus.target.id) + '"]')
     viewport.scrollLeft = mark ? Math.max(0, mark.offsetLeft - viewport.clientWidth * 0.55) : 0
   }
   useLayoutEffect(() => {
@@ -141,7 +148,7 @@ export default function FsmSource({ result, source, filename, indentSize, focus,
   function selectLine(number, reference, reveal = false, issue) {
     const line = lines[number - 1]
     if (!line?.target) return
-    const target = reference ? { kind: 'state', id: reference } : line.target
+    const target = reference ? { kind: 'state', id: reference, signalId: line.target.signalId } : line.target
     onFocus({ target: { ...target, locate: true }, line: number, reveal, issue })
   }
   function click(e) {

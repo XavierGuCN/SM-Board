@@ -1,6 +1,11 @@
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
 
+// The hint is separate from the editable or copyable value.
+export function OutputAction({ action }) {
+  return action ? <span className="output-action">({action}) </span> : null
+}
+
 export default function OutputPreset({ label, options, value, onChange }) {
   return (
     <div className="sm-preset" title="Choose a preset">

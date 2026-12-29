@@ -96,7 +96,22 @@ function emitter(unit, beginEnd, names) {
   function branch(depth, keyword, expr, lhs, dest, target) {
     const indent = unit.repeat(depth)
     const prefix = indent + keyword + (expr ? ' (' : '')
-    const line = write(prefix + (expr ? expr.text + ')' : '') + (beginEnd ? ' begin' : ''), target, 'branch')
+    const suffix = (expr ? ')' : '') + (beginEnd ? ' begin' : '')
+    const rows = expr?.rows ?? [{ text: expr?.text ?? '' }]
+    let line
+    for (const [i, row] of rows.entries()) {
+      const lead = i ? ' '.repeat(prefix.length) : prefix
+      const tail = i === rows.length - 1 ? suffix : ' ||'
+      const emitted = write(lead + row.text + tail, target, 'branch')
+      if (row.references) {
+        emitted.references = row.references.map(({ id, start, end }) => ({
+          id,
+          start: lead.length + start,
+          end: lead.length + end,
+        }))
+      }
+      line ??= emitted
+    }
     for (const issue of expr?.issues ?? []) {
       report({ ...issue, start: prefix.length + issue.start, end: prefix.length + issue.end }, line)
     }
