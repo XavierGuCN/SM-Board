@@ -1,32 +1,45 @@
 # SM Board
 
-[在线编辑器](https://sm-board.xaviergu-cn.workers.dev/) · [English](README.en.md) · [需求规格](docs/requirements.md)
+[打开 SM Board](https://sm-board.xaviergu-cn.workers.dev/) · [English](README.en.md)
 
-SM Board 是面向数字 IC 设计的有限状态机（FSM）编辑器，在浏览器中运行。
+SM Board 是面向数字 IC 设计的有限状态机（FSM）编辑器。它自动排版和布线，改版时不必手动重画状态图。
 
-状态转移表既是设计文档，也是生成 RTL 的输入。在表里交换两条分支的优先级，图上的 `P1`、`P2` 和生成代码里的 `if`、`else if` 顺序会一起改变。也可以直接在图上改，转移表同步更新。
+在同一工程里管理状态和输出信号、对比版本间的行为变化。通过 Transition Coverage 和 FSM Lint 检查设计后，可直接生成三段式 Verilog。
 
-[![SM Board 编辑器，S0 的三个分支在 S7 汇合，G1 定义公共返回条件](docs/images/diagram.png)](https://sm-board.xaviergu-cn.workers.dev/)
+## 自动排版与布线
 
-## 功能
+转移条件从一行变成三行，或是状态框里多了一路输出，画布都会自动留出空间。多条连线共用同一个端点时，编辑器会在分叉和汇合处布置航点。
 
-- **状态图**　条件换行时自动调整状态间距。多条连线共用端点时自动布置分叉或汇合航点。复位、故障处理等公共转移可以指定适用的状态。
-- **输出与计数器**　按状态配置输出值和计数器动作。对常量输出，编辑器根据所有可能的前驱值标记写入 `(set)` 或保持 `(keep)`。
-- **Transition Coverage**　按源状态和目标状态列出直接转移及触发条件，默认计入全局条件。矩阵反映设计中定义的路径，仿真覆盖率需另行统计。
-- **FSM Lint**　检查不可达状态、优先级遮蔽、编码冲突和条件表达式，诊断结果可定位到图中。
-- **Verilog 生成**　支持二进制、独热码、格雷码和自定义编码。分屏对照状态图和三段式 RTL，可下载 `.sv` 片段。输出逻辑仍处于 Beta，复杂行为保留注释，需手工补写。
-- **版本管理**　复制画布、给版本加星、并排对比两版状态图。`Behavior only` 只显示可能改变硬件行为的修改，忽略位置、颜色和普通备注的变化。
+[![从 S0 分出的三条路径在 S7 汇合，组内各列保持对齐](docs/images/diagram.png)](https://sm-board.xaviergu-cn.workers.dev/)
 
-## 截图
+## 版本管理与行为对比
 
-| 状态转移表 | 输出信号与计数器 |
-| --- | --- |
-| ![S0 的三条出边、优先级与设计说明](docs/images/transition-table.png) | ![各状态的输出赋值与计数器动作](docs/images/output-signals.png) |
-| **Transition Coverage** | **FSM Lint** |
-| ![S7 到 S0 的全局条件和局部条件](docs/images/transition-coverage.png) | ![P1 完全遮蔽 P2 的诊断依据](docs/images/fsm-lint.png) |
-| **RTL 预览** | **行为差异** |
-| ![S0 到 S2 的分支及对应的 Verilog 语句](docs/images/generate-fsm.png) | ![两个版本中发生变化的输出值和转移条件](docs/images/behavior-diff.png) |
+复制画布保留原版，在副本上修改设计。两版状态图可以并排对比，`Behavior only` 会过滤掉位置、样式和普通备注的变化，突出转移条件、优先级、状态编码和输出赋值的差异。
 
-编辑器无需登录。工程可保存为本地 JSON 文件，也可通过只读链接分享当前画布的快照。快照包含隐藏信号和备注。
+![V01 与 V02 的行为差异，S4 的输出和 S5 到 S7 的转移条件发生变化](docs/images/behavior-diff.png)
 
-按 `?` 打开中英文帮助。
+## 输出信号与计数器
+
+为每个状态指定输出值，设置计数器何时复位、自增或保持。SM Board 会沿转移路径判断哪些输出需要重新赋值。图中 S1 和 S4 都要求 `o_busy` 为 1，S1 需要置位 `(set)`，S4 只需保持 `(keep)`。
+
+![输出信号表按状态列出 o_busy 等信号的赋值和 cycle_cnt 的动作](docs/images/output-signals.png)
+
+## Transition Coverage
+
+按行查看一个状态能直接跳到哪里，按列查看哪些状态能跳到这里。悬停在 S7 → S0 这一格，可以同时看到全局条件 `i_abort` 和局部条件 `i_accept`。
+
+![S7 到 S0 的覆盖单元格列出 G1 和 P1 两个条件](docs/images/transition-coverage.png)
+
+## FSM Lint
+
+检查不可达状态、优先级遮蔽、编码冲突和条件表达式错误。点击诊断可定位到图中的分支。图中只要 P2 的条件 `i_req && i_sel == 1` 成立，优先级更高的 P1 就已经命中，因此 P2 永远不会执行。
+
+![FSM Lint 标出被 P1 遮蔽的 P2，并列出两条分支的判断条件](docs/images/fsm-lint.png)
+
+## 生成三段式 Verilog
+
+从当前设计直接生成状态寄存器、组合次态逻辑和时序输出逻辑。支持二进制、独热码、格雷码和自定义编码。状态图与 RTL 分屏显示，点击任一侧的分支即可定位到另一侧。
+
+输出逻辑生成仍处于 Beta。复杂行为会在 `.sv` 文件中保留注释和待补写的分支。
+
+![状态图中的 S0 到 S2 分支和对应的 Verilog 代码同步高亮](docs/images/generate-fsm.png)
