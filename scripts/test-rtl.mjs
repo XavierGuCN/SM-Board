@@ -71,9 +71,9 @@ async function twoStates() {
       `
       initial begin
         #1 i_rstn_sync = 0; #1;
-        if (cur_state !== STATE_1) $fatal(1, "Reset");
+        if (cur_state !== STATE_0) $fatal(1, "Reset");
         i_rstn_sync = 1; #1 i_clk_int = 1; #1;
-        if (cur_state !== STATE_2) $fatal(1, "Unconditional transition");
+        if (cur_state !== STATE_1) $fatal(1, "Unconditional transition");
         $display("PASS: canvas to compiled One Clock");
       end`,
     )
