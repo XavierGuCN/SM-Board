@@ -54,7 +54,13 @@ function SignalType({ value, change, counts }) {
 
 function saveSignal(doc, signal) {
   if (signal.id) {
-    return { ...doc, signals: doc.signals.map((s) => (s.id === signal.id ? signal : s)) }
+    const toOutput = !isCounter(signal) && doc.signals.some((s) => s.id === signal.id && isCounter(s))
+    const states = toOutput
+      ? doc.states.map((s) =>
+          s.values[signal.id]?.trim() === 'Unused' ? setOutputValue(s, signal.id, 'Hold') : s,
+        )
+      : doc.states
+    return { ...doc, states, signals: doc.signals.map((s) => (s.id === signal.id ? signal : s)) }
   }
   const id = uid()
   return {
@@ -80,7 +86,6 @@ function ValueInput({ label, value, action, fallback, options, onChange, fieldId
   return (
     <div
       className="sm-value"
-      data-level={value === '1' ? 'high' : undefined}
       data-expanded={value.length > 8 || value.includes('\n') ? (selected ? 'preset' : 'text') : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.querySelector('textarea').focus()
@@ -406,7 +411,7 @@ function SignalEditor({ signal, signals, form, setForm, direct, onSubmit, onRemo
             <CircleAlert size={15} />
             {counter
               ? 'Existing values will stay unchanged. Review the actions for each state.'
-              : 'Existing values stay unchanged. Review Increment and Reset actions. Any counter reset condition will be removed.'}
+              : 'Unused becomes Hold. Review Increment and Reset actions. The counter reset condition will be removed.'}
           </p>
         )}
         <label className="sm-field">

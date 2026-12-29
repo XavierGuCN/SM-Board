@@ -690,10 +690,6 @@
     max-width: 200px;
   }
 }
-.sm-matrix .sm-value[data-level] {
-  color: var(--ink);
-  font-weight: 700;
-}
 .sm-matrix .sm-behavior-note {
   display: block;
   width: 100%;

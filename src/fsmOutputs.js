@@ -1,7 +1,7 @@
 import { checkCondition } from './fsmDiagnostics.js'
 import { unsignedLiteral } from './fsmPredicates.js'
 import { effectiveOutput, identifier, singleLineCondition } from './fsmSemantics.js'
-import { isComplex, isCounter } from './outputBehavior.js'
+import { isComplex, isCounter, skipsAssignment } from './outputBehavior.js'
 import { binaryValue, outputActions } from './outputAction.js'
 import { highlightVerilog } from './verilogHighlight.js'
 
@@ -25,8 +25,7 @@ function expression(value) {
 
 function assignmentValue(signal, value) {
   const { width } = signal
-  if (!value || /^hold$/i.test(value) || isComplex(value) || value === 'Increment' || value === 'Reset')
-    return null
+  if (skipsAssignment(value, signal) || isComplex(value) || value === 'Increment' || value === 'Reset') return null
   const literal = unsignedLiteral(value)
   if (literal?.overflow || (literal && literal.value.toString(2).length > width)) return null
   if (/^[XZ]$/.test(value)) return width + "'b" + value.toLowerCase()
@@ -63,7 +62,7 @@ function branches(doc, signal, action) {
     const state = doc.states[i]
     const raw = effectiveOutput(state, signal)
     const value = raw?.trim()
-    if (!value || /^hold$/i.test(value)) continue
+    if (skipsAssignment(value, signal)) continue
     const mode = isCounter(signal) ? '' : action(state, signal)
     if (mode === 'keep') continue
     const bit = mode === 'set' ? binaryValue(value, signal.width) : undefined
@@ -191,8 +190,9 @@ function register(out, doc, signal, { clock, reset, current }, unit, names, with
 }
 
 export function outputLogic(out, doc, inputs, unit, names, used) {
-  if (!doc.signals?.length) return out.startPart('FSM Part 3 - Output logic (reserved)')
-  out.startPart('FSM Part 3 - Output logic')
+  const title = 'FSM Part 3 - Output logic (Beta)'
+  if (!doc.signals?.length) return out.startPart(title + ' (reserved)')
+  out.startPart(title)
   const withinBudget = out.outputBudget()
   const action = outputActions(doc)
   const registers = []

@@ -188,6 +188,7 @@ export default function FsmSource({ result, source, filename, indentSize, focus,
           {links.map((label, i) => (
             <button disabled={!code} key={label} onClick={() => jump(sections[i] + 1, null, true)}>
               {label}
+              {label === 'Part 3' && <span className="fsm-beta">Beta</span>}
             </button>
           ))}
         </nav>

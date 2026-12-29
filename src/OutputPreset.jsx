@@ -1,9 +1,17 @@
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
+import { ActionHighlight } from './ActionHighlight'
 
 // The hint is separate from the editable or copyable value.
 export function OutputAction({ action }) {
-  return action ? <span className="output-action">({action}) </span> : null
+  const { enabled } = React.useContext(ActionHighlight)
+  if (!action) return null
+  const label = '(' + action + ')'
+  return (
+    <span className="output-action">
+      {enabled ? <mark>{label}</mark> : label}{' '}
+    </span>
+  )
 }
 
 export default function OutputPreset({ label, options, value, onChange }) {

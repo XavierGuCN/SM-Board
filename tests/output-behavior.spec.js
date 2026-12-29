@@ -38,15 +38,18 @@ test('One counter is reused across states, with a synchronous reset and a commen
     "Increment · watchdogtimer + 16'd1",
     'Reset to 7',
     'Hold',
+    'Unused',
     'Complex Behav',
   ])
   await presets(0).selectOption('Increment')
   await presets(1).selectOption('Reset')
   await presets(2).selectOption('Complex Behav')
+  await presets(3).selectOption('Unused')
   await expect(table.locator('.output-action')).toHaveCount(0)
   const description = field(table, 'STATE_2 · watchdogtimer behavior note')
   await description.fill(note)
   await button(table, 'Signals in rows').click()
+  await expect(presets(3)).toHaveValue('Unused')
   await expect(description).toHaveValue(note)
   await button(table, 'FSM Output').click()
   await expect(description).toHaveCount(0)
@@ -72,6 +75,9 @@ test('One counter is reused across states, with a synchronous reset and a commen
     resetCondition: 'reset_counter',
   })
   expect(saved.states[2].outputNotes[saved.signals[0].id]).toEqual(note)
+  expect(saved.states[3].values[saved.signals[0].id]).toBe('Unused')
+  await page.locator('[data-state=n3] .node-base').click()
+  await expect(field(page, 'watchdogtimer output presets')).toHaveValue('Unused')
   await button(page, 'Generate FSM code').click()
   const code = await table.locator('pre').textContent()
   expect(code).toContain('reg [15:0] watchdogtimer;')
@@ -83,6 +89,16 @@ test('One counter is reused across states, with a synchronous reset and a commen
   expect(code).toContain('// wait for ack & reload')
   expect(code).toContain('// Qualify enable')
   expect(code).not.toContain('<= Complex Behav')
+  expect(code).not.toContain('Unused')
+  await table.locator('.fsm-diagram [data-state=n3] .output-chip').first().click()
+  await expect(table.locator('.fsm-line.active')).toHaveAttribute('data-role', 'output-hold')
+  await expect(table.locator('.fsm-line.active')).toHaveAttribute('data-object', saved.signals[0].id)
+  await button(table, 'Close').click()
+  await button(page, 'Output signals').click()
+  await button(table, 'Edit signal watchdogtimer').click()
+  await button(table, 'FSM Output').click()
+  await button(table, 'Apply to table').click()
+  await expect(presets(3)).toHaveValue('Hold')
 })
 
 test('State sidebar presets edit the same output and preserve a deliberately blank value', async ({

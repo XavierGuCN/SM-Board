@@ -110,3 +110,83 @@ test('The code preview and read-only viewer show the same actions and raw values
   await page.locator('.output-marker').first().dblclick()
   await expect(page.locator('.inline-editor')).toHaveCount(0)
 })
+
+test('Mark Changes emphasizes only the markers and leaves the project unchanged', async ({ page }) => {
+  const doc = structuredClone(project)
+  doc.transitions.push({ id: 'return', from: 's3', to: 's0', label: 'restart' })
+  doc.states[0].values.cnt = '1'
+  doc.states[2].values.cnt = 'Unused'
+  await page.addInitScript((d) => {
+    const key = 'stateflow.editor.project.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(d))
+  }, doc)
+  await page.goto('/')
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const setting = page.getByRole('switch', { name: 'Mark Changes', exact: true })
+  const projectData = () => page.evaluate(() => localStorage.getItem('stateflow.editor.project.v1'))
+  const colors = (scope) =>
+    scope.locator('.output').evaluateAll((rows) =>
+      rows.map((row) => ({
+        chip: getComputedStyle(row.querySelector('.output-chip')).fill,
+        text: getComputedStyle(row.querySelector('[data-field=value]')).fill,
+      })),
+    )
+  async function check(scope, on, baseline) {
+    await expect(scope.locator('.output')).toHaveCount(12)
+    expect(await colors(scope)).toEqual(Array(12).fill(baseline))
+    for (const id of ['en', 'mask']) {
+      const markers = scope.locator('.output[data-signal=' + id + '] .output-marker')
+      await expect(markers).toHaveText(['(set)', '(keep)', '(set)', '(keep)'])
+      const weights = await markers.evaluateAll((els) => els.map((el) => el.getAttribute('font-weight')))
+      expect(weights).toEqual(Array(4).fill(on ? '700' : null))
+    }
+    await expect(scope.locator('.output[data-signal=cnt] .output-marker')).toHaveCount(0)
+  }
+  await expect(setting).toHaveAttribute('aria-checked', 'false')
+  await expect(page.locator('.output')).toHaveCount(12)
+  const light = (await colors(page))[0]
+  await check(page, false, light)
+  await button('Output signals').click()
+  const table = page.getByRole('dialog')
+  await expect(table.locator('.output-action mark')).toHaveCount(0)
+  const levels = await table
+    .locator('[data-signal-id=en] textarea')
+    .evaluateAll((els) => els.map((el) => getComputedStyle(el).fontWeight))
+  expect(new Set(levels).size).toBe(1)
+  await button('Cancel').click()
+  const original = await projectData()
+  await setting.click()
+  await check(page, true, light)
+  await setting.click()
+  await check(page, false, light)
+  await button('Dark theme').click()
+  const dark = (await colors(page))[0]
+  expect(dark).not.toEqual(light)
+  await check(page, false, dark)
+  await setting.click()
+  await check(page, true, dark)
+  await expect(button('Undo')).toBeDisabled()
+  expect(await projectData()).toEqual(original)
+  await page.reload()
+  await expect(setting).toHaveAttribute('aria-checked', 'true')
+  await check(page, true, dark)
+  await button('Output signals').click()
+  await expect(table.locator('.output-action mark').filter({ hasText: '(set)' })).toHaveCount(4)
+  await expect(table.locator('.output-action mark').filter({ hasText: '(keep)' })).toHaveCount(4)
+  await table.locator('[data-state-id=s1][data-signal-id=en] textarea').fill('1')
+  await expect(table.locator('[data-state-id=s1][data-signal-id=en] mark')).toHaveText('(set)')
+  await expect(table.locator('[data-state-id=s2][data-signal-id=en] mark')).toHaveText('(keep)')
+  await button('Cancel').click()
+  await button('Discard changes').click()
+  await button('Generate FSM code').click()
+  await check(table.locator('.fsm-diagram'), true, dark)
+  await button('Close').click()
+  await button('Export').click()
+  const pending = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: /SVG/ }).click()
+  const svg = await readFile(await (await pending).path(), 'utf8')
+  await setting.click()
+  await check(page, false, dark)
+  await page.setContent(svg)
+  await check(page, true, dark)
+})

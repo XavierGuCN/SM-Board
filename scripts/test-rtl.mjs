@@ -209,13 +209,13 @@ for (const beginEnd of [true, false]) {
         },
         { id: 'e', name: 'o_ena', width: 1, defaultValue: '0' },
       ],
-      states: ['IDLE', 'COUNT', 'FAULT', 'CLEAR'].map((name, i) => ({
+      states: ['IDLE', 'COUNT', 'PAUSE', 'FAULT', 'CLEAR'].map((name, i) => ({
         id: name,
         name,
         code: 'S' + i,
         values: {
-          c: ['Hold', 'Increment', 'Complex Behav', 'Reset'][i],
-          e: ['1', 'hold', 'Complex Behav', '0'][i],
+          c: ['Hold', 'Increment', 'Unused', 'Complex Behav', 'Reset'][i],
+          e: ['1', 'hold', 'hold', 'Complex Behav', '0'][i],
         },
         ...(name === 'FAULT' && {
           outputNotes: { c: 'Handle fault\nwatchdogtimer <= 0;', e: '用户处理\ro_ena <= 0;' },
@@ -223,7 +223,8 @@ for (const beginEnd of [true, false]) {
       })),
       transitions: [
         { id: 'a', from: 'IDLE', to: 'COUNT', label: 'One Clock' },
-        { id: 'b', from: 'COUNT', to: 'FAULT', label: "watchdogtimer == 3'd0" },
+        { id: 'b', from: 'COUNT', to: 'PAUSE', label: "watchdogtimer == 3'd0" },
+        { id: 'pause', from: 'PAUSE', to: 'FAULT', label: 'One Clock' },
         { id: 'c', from: 'FAULT', to: 'CLEAR', label: 'One Clock' },
         { id: 'd', from: 'CLEAR', to: 'IDLE', label: 'One Clock' },
       ],
@@ -236,7 +237,7 @@ for (const beginEnd of [true, false]) {
     code,
     'reg reset_counter = 0;',
     `
-    task tick(input [1:0] state_q, input [2:0] count_q, input enable_q);
+    task tick(input [2:0] state_q, input [2:0] count_q, input enable_q);
       begin
         #1 i_clk_int = 1; #1;
         if (cur_state !== state_q || watchdogtimer !== count_q || o_ena !== enable_q)
@@ -255,10 +256,12 @@ for (const beginEnd of [true, false]) {
       reset_counter = 0;
       tick(COUNT, 7, 1);
       tick(COUNT, 0, 1);
+      tick(PAUSE, 1, 1);
+      // PAUSE uses the Unused preset. The live count stays at 1.
       tick(FAULT, 1, 1);
       tick(CLEAR, 1, 1);
       tick(IDLE, 6, 0);
-      $display("PASS: counter priority, wrap, output hold, complex TODO, beginEnd=${beginEnd}");
+      $display("PASS: counter priority, wrap, Unused, output hold, complex TODO, beginEnd=${beginEnd}");
     end`,
   )
 }

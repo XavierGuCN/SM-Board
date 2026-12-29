@@ -1081,6 +1081,11 @@ textarea.field {
   user-select: none;
   pointer-events: none;
 }
+.output-action mark {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+}
 .viewer-value .code:has(.output-action) {
   display: flex;
   align-items: baseline;

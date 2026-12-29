@@ -34,6 +34,7 @@ import { useFsmLint } from './useFsmLint'
 import { pruneStateCodes } from './lintSettings'
 import Sidebar from './Sidebar'
 import SignalManager from './SignalManager'
+import { ActionHighlight, ActionHighlightProvider } from './ActionHighlight'
 import TransitionTable from './TransitionTable'
 import TransitionCoverage from './TransitionCoverage'
 import VersionHistory, { VersionAction } from './VersionHistory'
@@ -330,13 +331,15 @@ function Shortcuts({ close }) {
         </p>
         <p>
           Choose FSM Counter for a shared counter or timer. Set the width and reset value, then choose
-          Increment, Reset or Hold in each state. An optional synchronous reset takes priority over these
-          actions. FSM Output supports 0, 1, Hold and custom expressions. Empty cells hold their value.
+          Increment, Reset, Hold or Unused in each state. Unused marks a state that does not use the counter.
+          It leaves the value unchanged unless a reset applies. FSM Output supports 0, 1, Hold and custom
+          expressions. Empty cells hold their value.
         </p>
         <p>
           For a 0 or 1, (keep) means every incoming path already supplies that value. Otherwise, (set)
           means the register needs a write. Part 3 groups states that set the same value and skips redundant
-          writes. The initial state also considers the reset value.
+          writes. The initial state also considers the reset value. Turn on Mark Changes in Display settings
+          to emphasize (set) and (keep) on the diagram and in the output table.
         </p>
         <p>
           Select Complex Behav to describe an action. Part 3 includes your note as a comment in an empty
@@ -519,6 +522,7 @@ function initialTheme() {
 
 function App({ initial }) {
   const flow = useEdgeFlow()
+  const actionHighlight = React.useContext(ActionHighlight)
   const [theme, setTheme] = useState(initialTheme)
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -870,7 +874,7 @@ function App({ initial }) {
         return
       }
       if (type === 'csv') exportCSV(doc)
-      else await exportDiagram(canvas.current?.getGraph(), doc.name, type)
+      else await exportDiagram(canvas.current?.getGraph(), doc.name, type, actionHighlight)
     } catch (err) {
       notify('Export failed. ' + err.message)
     }
@@ -1491,14 +1495,20 @@ const packageName = !embedded && query.get('pack')?.trim()
 const requestedProject = !embedded && (packageName || query.get('export')?.trim())
 const root = createRoot(document.getElementById('root'))
 if (!embedded && location.pathname.startsWith('/s/')) {
-  root.render(<SharedPage id={location.pathname.slice(3)} logo={<Logo />} initialTheme={initialTheme} />)
+  root.render(
+    <ActionHighlightProvider>
+      <SharedPage id={location.pathname.slice(3)} logo={<Logo />} initialTheme={initialTheme} />
+    </ActionHighlightProvider>,
+  )
 } else if (requestedProject && !isCopy) {
   root.render(<ProjectDownload name={requestedProject} storageKey={STORAGE} packaging={!!packageName} />)
 } else {
   load().then((initial) =>
     root.render(
       initial ? (
-        <App initial={initial} />
+        <ActionHighlightProvider remember>
+          <App initial={initial} />
+        </ActionHighlightProvider>
       ) : (
         <Landing logo={<Logo />}>
           <p>This local copy is unavailable in this browser.</p>

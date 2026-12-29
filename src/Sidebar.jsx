@@ -10,6 +10,7 @@ import {
   MoveRight,
   AlignVerticalSpaceAround,
   MessageSquareText,
+  Highlighter,
   SlidersHorizontal,
   Trash2,
   Tags,
@@ -47,6 +48,7 @@ import { PositionField } from './StateOrder'
 import EdgeForm from './EdgeForm'
 import OutputPreset, { OutputAction } from './OutputPreset'
 import { outputAction } from './outputAction.js'
+import { ActionHighlight } from './ActionHighlight'
 import {
   initialOutput,
   isComplex,
@@ -159,6 +161,7 @@ function GapControl({ doc, commit, notify }) {
 }
 
 export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, signalDrag, notify }) {
+  const highlight = React.useContext(ActionHighlight)
   const all = doc.visible.length === doc.signals.length
   return (
     <>
@@ -171,6 +174,9 @@ export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, sign
           <MessageSquareText />
         </Switch>
         <ConditionDisplay doc={doc} commit={commit} />
+        <Switch label="Mark Changes" active={highlight.enabled} toggle={highlight.toggle}>
+          <Highlighter />
+        </Switch>
         <Switch label="Flow animation" active={showFlow} toggle={toggleFlow}>
           <MoveRight />
         </Switch>

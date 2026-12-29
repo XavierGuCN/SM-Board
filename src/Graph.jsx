@@ -2,6 +2,7 @@ import React from 'react'
 import { Globe } from 'lucide-react'
 import { globalBox } from './globalBox.js'
 import { describedOutput } from './outputBehavior.js'
+import { ActionHighlight } from './ActionHighlight'
 import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
@@ -25,8 +26,6 @@ const tokens = [
   'nodeRule',
   'muted',
   'labelLine',
-  'accent',
-  'on-accent',
   'valueFill',
 ]
 const live = Object.fromEntries(tokens.map((k) => [k, 'var(--' + k + ')']))
@@ -41,6 +40,7 @@ function titleColor(hex) {
 }
 
 function NodeBox({ n, selected, reference, inScope, interactive, readOnly, connecting, source, tones, index }) {
+  const { enabled } = React.useContext(ActionHighlight)
   const { w, h, tint } = n
   const clip = 'sf-node-' + index
   const strong = selected || source
@@ -142,8 +142,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
           />
         </g>
         {n.outputs.map((sig) => {
-          const value = sig.value,
-            high = value === '1'
+          const value = sig.value
           const vw = sig.chipWidth
           const multi = sig.lines.length > 1
           return (
@@ -171,7 +170,8 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
                   y={3.5}
                   fontSize={outputMarker.size}
                   textAnchor="end"
-                  fill={tones.muted}
+                  fill={enabled ? tones.ink : tones.muted}
+                  fontWeight={enabled ? 700 : undefined}
                 >
                   ({sig.action})
                 </text>
@@ -183,7 +183,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
                 width={vw}
                 height={sig.chipHeight}
                 rx="5"
-                fill={high ? tones.accent : tones.valueFill}
+                fill={tones.valueFill}
               />
               <Lines
                 data-field="value"
@@ -194,7 +194,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
                 fontSize={13}
                 fontWeight="500"
                 textAnchor={multi ? 'start' : 'middle'}
-                fill={high ? tones['on-accent'] : tones.text}
+                fill={tones.text}
               />
             </g>
           )
@@ -808,7 +808,7 @@ export function Drawing({
   )
 }
 
-export async function exportDiagram(graph, name, type) {
+export async function exportDiagram(graph, name, type, highlight = { enabled: false }) {
   const b = graph.bounds,
     w = Math.ceil(b.width + 100),
     h = Math.ceil(b.height + 100)
@@ -822,7 +822,9 @@ export async function exportDiagram(graph, name, type) {
       viewBox={`${b.left - 50} ${b.top - 50} ${w} ${h}`}
     >
       <rect x={b.left - 50} y={b.top - 50} width={w} height={h} fill={tones.canvas} />
-      <Drawing graph={graph} interactive={false} tones={tones} />
+      <ActionHighlight value={highlight}>
+        <Drawing graph={graph} interactive={false} tones={tones} />
+      </ActionHighlight>
     </svg>,
   )
   const file = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' })

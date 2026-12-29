@@ -1,7 +1,7 @@
 import { sourceSet } from './conditionSources.js'
 import { unsignedLiteral } from './fsmPredicates.js'
 import { effectiveOutput } from './fsmSemantics.js'
-import { isCounter } from './outputBehavior.js'
+import { isCounter, skipsAssignment } from './outputBehavior.js'
 
 // Only optimize literal zero and one. For example, '1 fills *all* bits of
 // a vector, and a truncated or invalid literal must still reach diagnostics.
@@ -57,7 +57,7 @@ function analyze(states, { next, incoming, initial }, signal) {
   }
   for (const [i, state] of states.entries()) {
     const value = effectiveOutput(state, signal)?.trim()
-    if (value && !/^hold$/i.test(value)) writes[i] = mask(value, signal.width)
+    if (!skipsAssignment(value, signal)) writes[i] = mask(value, signal.width)
     if (i === initial) include(i, mask(signal.defaultValue ?? '0', signal.width))
     else if (!incoming[i]) include(i, UNKNOWN)
   }

@@ -3,6 +3,9 @@
 export const isCounter = (signal) => signal.kind === 'counter'
 export const isComplex = (value) => value === 'Complex Behav'
 export const initialOutput = (signal) => (isCounter(signal) ? 'Hold' : signal.defaultValue)
+// Only counters reserve Unused. An output expression can refer to a net with that name.
+export const skipsAssignment = (value, signal) =>
+  !value || /^hold$/i.test(value) || (isCounter(signal) && value === 'Unused')
 
 const options = (names) => names.map((value) => ({ value, label: value }))
 const outputOptions = options(['0', '1', 'Hold', 'Complex Behav'])
@@ -16,7 +19,7 @@ export function presetOptions(signal) {
     counters.set(signal, [
       { value: 'Increment', label: 'Increment · ' + signal.name + ' + ' + signal.width + "'d1" },
       { value: 'Reset', label: 'Reset to ' + (reset && reset.length <= 32 ? reset : 'default') },
-      ...options(['Hold', 'Complex Behav']),
+      ...options(['Hold', 'Unused', 'Complex Behav']),
     ])
   }
   return counters.get(signal)

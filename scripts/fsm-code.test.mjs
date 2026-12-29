@@ -38,6 +38,7 @@ test('generate a reset, explicit hold, initial-state recovery and a reserved out
   assert.match(comb, /if \(go\) begin\s+nxt_state = WORK;\s+end\s+else begin\s+nxt_state = IDLE;/)
   assert.match(comb, /DONE *: begin\s+nxt_state = DONE;/)
   assert.match(comb, /default *: begin\s+nxt_state = WORK;/)
+  assert.equal(outputs.split('\n')[1], '// FSM Part 3 - Output logic (Beta) (reserved)')
   assert.ok(outputs.split('\n').every((line) => line.startsWith('//')))
 })
 
@@ -488,6 +489,7 @@ test('Part 3 emits synchronous counters and registered outputs with reset priori
     })
     const { code, parts, lines, diagnostics } = result
     const logic = parts[3]
+    assert.equal(logic.split('\n')[1], '// FSM Part 3 - Output logic (Beta)')
     assert.equal(result.error, '')
     assert.equal(lines.map((line) => line.text).join('\n') + '\n', code)
     assert.equal(logic.match(/always @\(posedge clk_ref or negedge por_n\) begin/g).length, 2)

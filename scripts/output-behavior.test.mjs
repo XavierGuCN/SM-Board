@@ -24,6 +24,7 @@ function design() {
   doc.states[2].values.sig_0 = 'Complex Behav'
   doc.states[2].outputNotes = { sig_0: '等待采样\nCapture & reload' }
   doc.states[3].values.sig_0 = ''
+  doc.states[4].values.sig_0 = 'Unused'
   return doc
 }
 
@@ -38,13 +39,31 @@ test('New states hold shared counters, legacy outputs keep their defaults, empty
   assert.equal(restored.states[3].values.sig_0, '')
   assert.deepEqual(
     presetOptions(restored.signals[0]).map((x) => x.value),
-    ['Increment', 'Reset', 'Hold', 'Complex Behav'],
+    ['Increment', 'Reset', 'Hold', 'Unused', 'Complex Behav'],
   )
   assert.deepEqual(
     presetOptions(restored.signals[1]).map((x) => x.value),
     ['0', '1', 'Hold', 'Complex Behav'],
   )
   assert.equal(parseProject(JSON.stringify(fixture)).signals[0].kind, undefined)
+})
+test('Unused counters retain their reset rules without a state assignment or placeholder', () => {
+  const doc = design()
+  const counter = doc.signals[0]
+  doc.signals = [counter]
+  doc.states = doc.states.map((s) => setOutputValue(s, counter.id, 'Unused'))
+  const { parts, diagnostics } = generateFsmCode(doc)
+  assert.match(parts[3], /else if \(restart && enable\)/)
+  assert.equal(parts[3].match(/watchdogtimer <= 16'd3;/g).length, 2)
+  assert.match(parts[3], /watchdogtimer <= watchdogtimer;/)
+  assert.doesNotMatch(parts[3], /Unused|TODO|cur_state/)
+  assert.ok(!diagnostics.some((d) => d.target?.signalId === counter.id))
+  assert.ok(!analyzeFsm(doc).some((i) => i.targets.some((t) => t.signalId === counter.id)))
+
+  counter.kind = 'output'
+  delete counter.resetCondition
+  // Existing ordinary outputs may use this valid identifier as a hand-written expression.
+  assert.match(generateFsmCode(doc).parts[3], /watchdogtimer <= Unused;/)
 })
 test('X and Z still round trip in free-form output values and reset values', () => {
   const doc = design()
@@ -77,6 +96,7 @@ test('Counter definitions and notes survive public shares and all canvases of pr
     assert.equal(copy.signals[0].kind, 'counter')
     assert.equal(copy.signals[0].resetCondition, doc.signals[0].resetCondition)
     assert.deepEqual(copy.states[2].outputNotes, doc.states[2].outputNotes)
+    assert.equal(copy.states[4].values.sig_0, 'Unused')
     assert.equal(generateFsmCode(copy).code, expected)
   }
 })

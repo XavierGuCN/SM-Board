@@ -24,9 +24,9 @@ A finite-state machine editor for digital IC design. See transition conditions, 
 
 ## Output matrix
 
-Use **FSM Counter** for a shared counter or watchdog timer. Set the width, reset value and optional synchronous reset condition, then choose Increment, Reset or Hold per state. **FSM Output** supports 0, 1, Hold and custom expressions. Double-click any value on the diagram to edit it. Empty cells hold the previous value.
+Use **FSM Counter** for a shared counter or watchdog timer. Set the width, reset value and optional synchronous reset condition, then choose Increment, Reset or Hold per state. Choose `Unused` when a state does not use the counter. It retains its value until the next action or reset. **FSM Output** supports 0, 1, Hold and custom expressions. Double-click any value on the diagram to edit it. Empty cells hold the previous value.
 
-For an ordinary output, `(keep) 0` means every path into the state already supplies 0. If any path may supply a different value, the cell shows `(set) 0`. The same rule applies to 1. The generator skips redundant writes and combines states that set the same value into one branch.
+For an ordinary output, `(keep) 0` means every path into the state already supplies 0. If any path may supply a different value, the cell shows `(set) 0`. The same rule applies to 1. Turn on **Mark Changes** in the sidebar to emphasize both labels without changing the value colors. The Part 3 generator (Beta) skips redundant writes and combines states that set the same value into one branch.
 
 Select **Complex Behav** to describe an action. The generator adds a TODO and your notes to the corresponding state branch for you to complete in RTL.
 
