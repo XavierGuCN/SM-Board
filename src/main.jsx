@@ -227,7 +227,8 @@ function Shortcuts({ close }) {
           Select a group to change its border and fill in Group frame. Conditions crossing a frame sit in the
           space between the boxes. The gap grows to fit the label and shrinks again when the text is shorter.
           Between stacked groups, automatic junctions sit half the vertical gap from the frame. Dragging a
-          junction adjusts the spacing to keep at least 20 px above and below the condition.
+          junction adjusts the spacing to keep at least 20 px above and below the condition. When a wire
+          runs too close to a group border, the frame expands to give the wire and title room.
         </p>
         <h3>Transitions</h3>
         <p>

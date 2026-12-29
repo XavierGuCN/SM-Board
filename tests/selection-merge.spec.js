@@ -3,7 +3,7 @@ import { blank } from '../src/model.js'
 
 test.use({ viewport: { width: 1500, height: 960 } })
 
-async function open(page, { shift = 0, offset, pinned, broken } = {}) {
+async function open(page, { shift = 0, offset, pinned, broken, manual } = {}) {
   const doc = {
     ...blank(),
     initial: 's0',
@@ -32,6 +32,10 @@ async function open(page, { shift = 0, offset, pinned, broken } = {}) {
       { id: 'fault', from: 's1', to: 's2', fromPort: 'left', toPort: 'right', label: 'fault\n&& !ready' },
       { id: 'load', from: 's1', to: 's3', fromPort: 'bottom', toPort: 'top', label: 'ready' },
     ],
+  }
+  if (manual) {
+    doc.groups[0].name = 'Fault recovery and shutdown'
+    Object.assign(doc.transitions[1], { style: 'polyline', tracks: { first: 'v', offsets: [] } })
   }
   if (offset) {
     const anchor = pinned ? { id: 's2', ax: 1, ay: -1, dx: 505, dy: -offset } : undefined
@@ -76,6 +80,32 @@ async function arrange(page, ids) {
   await page.getByRole('button', { name: 'Auto layout', exact: true }).click()
 }
 
+async function returnRoute(page) {
+  return page.locator('[data-edge=return] .edge-line').evaluate((line) => {
+    const dot = document.querySelector('.junction-dot')
+    const frame = document.querySelector('[data-group=fault]')
+    const top = frame.transform.baseVal.getItem(0).matrix.f
+    const title = frame.querySelector('[data-field=name]').getBBox()
+    return {
+      points: line
+        .getAttribute('d')
+        .match(/-?[\d.]+/g)
+        .map(Number),
+      x: dot.cx.baseVal.value,
+      y: dot.cy.baseVal.value,
+      top,
+      titleBottom: top + title.y + title.height,
+    }
+  })
+}
+
+function checkReturn({ points, x, y, top, titleBottom }) {
+  const [sourceX, sourceY] = points
+  expect(points).toEqual([sourceX, sourceY, sourceX, y, x, y])
+  expect(y - top).toBe(42)
+  expect(y - titleBottom).toBeGreaterThan(4)
+}
+
 for (const shift of [0, 40]) {
   test('Keep adjacent states aligned with ' + shift + 'px of automatic row clearance', async ({ page }) => {
     await open(page, { shift })
@@ -95,37 +125,47 @@ for (const shift of [0, 40]) {
   })
 }
 
-test('Auto layout shortens only the selected stem, keeping the return clear of the group title', async ({
-  page,
-}) => {
+test('Auto layout lifts the frame instead of adding bends to the return', async ({ page }) => {
   await open(page, { offset: 60 })
   const before = await layout(page)
+  const original = await returnRoute(page)
   expect(before.stem).toBe(60)
   await arrange(page, [1, 3])
   expect(await layout(page)).toEqual(before)
   await arrange(page, [0, 1])
   const after = { ...before, stem: 40 }
   expect(await layout(page)).toEqual(after)
-  const runs = await page.locator('[data-edge=return] .edge-line').evaluate((line) => {
-    const frame = document.querySelector('[data-group=fault] rect')
-    const m = frame.parentNode.transform.baseVal.getItem(0).matrix
-    const rect = frame.getBBox()
-    const [, , , turnY, step] = line
-      .getAttribute('d')
-      .match(/-?[\d.]+/g)
-      .map(Number)
-    return { over: rect.y + m.f - turnY, outside: step - (m.e + rect.x + rect.width) }
-  })
-  expect(runs.over).toBeGreaterThan(10)
-  expect(runs.outside).toBeGreaterThan(10)
+  const route = await returnRoute(page)
+  checkReturn(route)
+  expect(route.top).toBeLessThan(original.top)
   const action = page.getByRole('button', { name: 'Auto layout', exact: true })
   await action.click()
+  expect(await returnRoute(page)).toEqual(route)
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   expect(await layout(page)).toEqual(before)
+  expect(await returnRoute(page)).toEqual(original)
   await page.getByRole('button', { name: 'Redo', exact: true }).click()
   await arrange(page, [1, 3])
   await page.reload()
   expect(await layout(page)).toEqual(after)
+  expect(await returnRoute(page)).toEqual(route)
+})
+
+test('A manually aligned return expands the title area only while the wire needs it', async ({ page }) => {
+  await open(page, { offset: 70, manual: true })
+  const before = await layout(page)
+  const original = await returnRoute(page)
+  expect(original.top).toBeGreaterThan(original.y)
+  await page.locator('[data-edge=return] .edge-condition').click()
+  const y = page.getByLabel('Merge junction Y offset', { exact: true })
+  // Align the wire with the original top border.
+  await y.fill(String(original.top - before.reset))
+  await y.press('Enter')
+  checkReturn(await returnRoute(page))
+  expect(await layout(page)).toEqual({ ...before, stem: before.reset - original.top })
+  await y.fill('-70')
+  await y.press('Enter')
+  expect(await returnRoute(page)).toEqual(original)
 })
 
 test('Auto layout preserves explicitly anchored junctions', async ({ page }) => {

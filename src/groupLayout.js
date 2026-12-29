@@ -8,6 +8,15 @@ const x = { coord: 'x', start: 'left', end: 'right', size: 'labelWidth' }
 const y = { coord: 'y', start: 'top', end: 'bottom', size: 'labelHeight' }
 const pad = (box, side) => (box.ids ? inset[side] : 0)
 
+function sizeFrame(frame) {
+  const { left, right, top, bottom } = frame
+  frame.x = (left + right) / 2
+  frame.y = (top + bottom) / 2
+  frame.w = right - left
+  frame.h = bottom - top
+  return frame
+}
+
 export function groupFrames(groups, lookup) {
   const frames = []
   for (const group of groups || []) {
@@ -17,18 +26,7 @@ export function groupFrames(groups, lookup) {
     const right = Math.max(...members.map((n) => n.right)) + inset.right
     const top = Math.min(...members.map((n) => n.top)) - inset.top
     const bottom = Math.max(...members.map((n) => n.bottom)) + inset.bottom
-    frames.push({
-      ...group,
-      left,
-      right,
-      top,
-      headerBottom: top + inset.top,
-      bottom,
-      x: (left + right) / 2,
-      y: (top + bottom) / 2,
-      w: right - left,
-      h: bottom - top,
-    })
+    frames.push(sizeFrame({ ...group, left, right, top, bottom }))
   }
   return frames
 }
@@ -37,6 +35,79 @@ export function frameIndex(frames) {
   const index = new Map()
   for (const frame of frames) for (const id of frame.ids) index.set(id, frame)
   return index
+}
+
+// Fit the painted frame to the final runs, including dragged tracks and
+// secondary junctions. Never feed this padding back into state positions
+// or the next frame-relative junction calculation.
+export function fitFramesToWires(frames, nodes, edges, junctions) {
+  if (!frames.length) return
+  const byState = frameIndex(frames)
+  const runs = new Map()
+  function inspect(frame, points) {
+    if (!frame) return
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]
+      const b = points[i]
+      const axis = a.y === b.y ? y : a.x === b.x ? x : null
+      if (!axis) continue
+      const along = axis === y ? x : y
+      const low = Math.min(a[along.coord], b[along.coord])
+      const high = Math.max(a[along.coord], b[along.coord])
+      // Only parallel runs alongside the frame need room. A normal
+      // perpendicular arrival at the border should not change the box.
+      if (Math.max(low, frame[along.start]) >= Math.min(high, frame[along.end])) continue
+      const { start, end, coord } = axis
+      const value = a[coord]
+      if (value >= frame[start] + inset[start] && value <= frame[end] - inset[end]) continue
+      const side = value < frame[coord] ? start : end
+      if (!runs.has(frame)) runs.set(frame, { top: [], bottom: [], left: [], right: [] })
+      runs.get(frame)[side].push(side === start ? frame[start] - value : value - frame[end])
+    }
+  }
+  for (const edge of edges) {
+    if (edge.handles.length) continue // Cubic control points are not wire segments.
+    const from = byState.get(edge.from)
+    const to = byState.get(edge.to)
+    inspect(from, edge.points)
+    if (to !== from) inspect(to, edge.points)
+  }
+  for (const dot of junctions) {
+    const adjacent = new Set([byState.get(dot.from ?? dot.to)])
+    for (const id of dot.peers) adjacent.add(byState.get(id))
+    for (const frame of adjacent) inspect(frame, dot.points)
+  }
+  if (!runs.size) return
+  const boxes = frames.concat(nodes.filter((n) => !byState.has(n.id)))
+  for (const [frame, sides] of runs) {
+    let next
+    // Work from the inside out so clearing one line cannot put the
+    // border on the next parallel line. Leave distant runs outside.
+    for (const [side, distances] of Object.entries(sides)) {
+      let extra = 0
+      for (const d of distances.sort((a, b) => a - b)) {
+        if (d - extra >= 18) break
+        extra = d + inset[side]
+      }
+      if (!extra) continue
+      next ??= { ...frame }
+      next[side] += side === 'top' || side === 'left' ? -extra : extra
+    }
+    if (!next) continue
+    // Keep the 24 px gutter to a neighbouring frame or ungrouped box.
+    for (const box of boxes) {
+      if (box === frame) continue
+      for (const axis of [x, y]) {
+        const along = axis === x ? y : x
+        if (box[along.end] <= next[along.start] || box[along.start] >= next[along.end]) continue
+        const { start, end } = axis
+        if (box[end] <= frame[start])
+          next[start] = Math.min(frame[start], Math.max(next[start], box[end] + 24))
+        if (box[start] >= frame[end]) next[end] = Math.max(frame[end], Math.min(next[end], box[start] - 24))
+      }
+    }
+    Object.assign(frame, sizeFrame(next))
+  }
 }
 
 // Use the inner bounds to determine which side faces the other box.
@@ -91,9 +162,6 @@ export function markFramePorts(ports, frames, lookup) {
     const frame = byState.get(owner)
     const state = lookup.get(owner)
     const box = frame ?? state
-    // A same-row return can reach a top junction from another group's
-    // title area, even when the junction itself belongs to a bare state.
-    if (side === 'top') port.frames = byState
     // An internal branch must turn before the next member, not after
     // the far edge of its own group.
     if (

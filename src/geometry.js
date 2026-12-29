@@ -18,7 +18,7 @@ import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.j
 import { pinAt, pinnedPoint, nearestState } from './anchors.js'
 import { clamp, defaultShape, defaultVerticalGap } from './model.js'
 import { canvasPriorities } from './priorities.js'
-import { groupFrames, markFramePorts, reserveConditionSpace } from './groupLayout.js'
+import { fitFramesToWires, groupFrames, markFramePorts, reserveConditionSpace } from './groupLayout.js'
 import { placeLabels, globalBadges } from './labels.js'
 import { mono, sans, layoutRichBox, widestLine } from './richLayout.js'
 export { mono, sans }
@@ -506,11 +506,6 @@ export function graphOf(doc, drag = null) {
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const lookup = new Map(nodes.map((n) => [n.id, n]))
   const groups = groupFrames(doc.groups, lookup)
-  for (const g of groups) {
-    const x = 17
-    const lines = [fitText(g.name, g.w - 2 * x, 14, sans)]
-    g.title = { x, lines, w: widestLine(ctx, lines, g.rich?.name, 14, sans, 500) }
-  }
   const parallel = parallelGroups(doc, obstacles)
   const lanes = { left: [], right: [] }
   // Only re-evaluate wires whose endpoints move relative to each other.
@@ -545,6 +540,12 @@ export function graphOf(doc, drag = null) {
   const ports = sharedPorts({ transitions: edges }, nodes, (edge) => edge)
   markFramePorts(ports, groups, lookup)
   const junctions = routeJunctions(ports, lookup, edges, nodes, doc.verticalGap)
+  fitFramesToWires(groups, nodes, edges, junctions)
+  for (const g of groups) {
+    const x = 17
+    const lines = [fitText(g.name, g.w - 2 * x, 14, sans)]
+    g.title = { x, lines, w: widestLine(ctx, lines, g.rich?.name, 14, sans, 500) }
+  }
   // A shared branch must stay attached to its fork or merge when reset.
   for (const e of edges) {
     if (e.junctionKey || e.mergeKey) e.canStraighten = false
