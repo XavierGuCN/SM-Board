@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { blank } from '../src/model.js'
 import { canvasPriorities } from '../src/priorities.js'
 
@@ -6,6 +7,7 @@ test.use({ viewport: { width: 1440, height: 900 } })
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click()
 const rank = (page, id) => page.locator('[data-edge=' + id + '] .edge-priority')
 const badges = (page, id) => page.locator('[data-global-state=' + id + '] text')
+const badgeSwitch = (page) => page.getByRole('switch', { name: 'Show global badges' })
 
 function project() {
   return {
@@ -84,11 +86,44 @@ test('Priorities switch between Auto, Always and Off without changing transition
   await click(page, 'Always')
   await expect(rank(page, 'a')).toHaveText('P1')
   await click(page, 'Off')
+  await expect(badgeSwitch(page)).toBeDisabled()
+  await expect(badgeSwitch(page)).not.toBeChecked()
   await expect(page.locator('.edge-priority,.global-badge')).toHaveCount(0)
   await expect(page.locator('.edge-condition')).toHaveText(['start', 'ready', 'done'])
   await click(page, 'Undo')
+  await expect(badgeSwitch(page)).toBeChecked()
   await expect(badges(page, 's2')).toHaveText(['G1', 'G2'])
   await expect(rank(page, 'a')).toHaveText('P1')
+})
+
+test('Global badges can be hidden without editing the project or suppressing line priorities', async ({
+  page,
+}) => {
+  await open(page)
+  const draft = () => page.evaluate(() => localStorage.getItem('stateflow.editor.project.v1'))
+  const original = await draft()
+  const toggle = badgeSwitch(page)
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await expect(page.locator('.global-badge')).toHaveCount(0)
+  await expect(rank(page, 'r')).toHaveText('G1')
+  await expect(rank(page, 'b')).toHaveText('P1')
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled()
+  expect(await draft()).toBe(original)
+  await page.reload()
+  await expect(toggle).not.toBeChecked()
+  await expect(page.locator('.global-badge')).toHaveCount(0)
+  await click(page, 'Export')
+  const pending = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: /SVG/ }).click()
+  const svg = await readFile(await (await pending).path(), 'utf8')
+  expect(svg).not.toContain('data-global-state')
+  expect(svg).toContain('>G1</text>')
+  await click(page, 'Off')
+  await click(page, 'Always')
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect(badges(page, 's2')).toHaveText(['G1', 'G2'])
 })
 
 test('Changing global order, source scope and state order updates badges and local ranks together', async ({
@@ -181,6 +216,13 @@ test('Shared views show global holds and retain the target among source states',
   )
   await page.addInitScript((id) => history.replaceState(null, '', '/s/' + id), id)
   await page.goto('/')
+  await click(page, 'Display options')
+  await expect(badgeSwitch(page)).toBeChecked()
+  await badgeSwitch(page).click()
+  await expect(page.locator('.global-badge')).toHaveCount(0)
+  await expect(rank(page, 'h')).toHaveText('G3')
+  expect(await page.evaluate(() => localStorage.getItem('stateflow.showGlobalBadges'))).toBeNull()
+  await click(page, 'Display options')
   await page.locator('[data-state=s4] .node-base').click()
   const inspector = page.locator('.viewer-inspector')
   await expect(inspector.getByRole('heading')).toHaveText([

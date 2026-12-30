@@ -48,6 +48,7 @@ import EdgeForm from './EdgeForm'
 import OutputPreset, { OutputAction } from './OutputPreset'
 import { outputAction } from './outputAction.js'
 import { ActionHighlight, useOutputMark } from './ActionHighlight'
+import { useGlobalBadges } from './DisplayPreferences'
 import {
   initialOutput,
   isComplex,
@@ -58,9 +59,17 @@ import {
 } from './outputBehavior.js'
 import { Arrange } from './Arrange.jsx'
 
-function Switch({ active, label, toggle, children }) {
+function Switch({ active, label, toggle, disabled, title, children }) {
   return (
-    <button className="switch-row" aria-label={label} role="switch" aria-checked={active} onClick={toggle}>
+    <button
+      className="switch-row"
+      aria-label={label}
+      role="switch"
+      aria-checked={active}
+      onClick={toggle}
+      disabled={disabled}
+      title={title}
+    >
       {children}
       {label}
       <span className="switch-track">
@@ -93,6 +102,8 @@ function DisplayMode({ label, icon, mode, autoHint, change, prefix }) {
 }
 
 function ConditionDisplay({ doc, commit }) {
+  const badges = useGlobalBadges()
+  const mode = priorityMode(doc)
   return (
     <>
       <Switch
@@ -129,10 +140,21 @@ function ConditionDisplay({ doc, commit }) {
             P1
           </span>
         }
-        mode={priorityMode(doc)}
+        mode={mode}
         autoHint="Show priorities for multiple outgoing transitions, including global conditions"
         change={(priorityMode) => commit({ ...doc, priorityMode })}
       />
+      <Switch
+        label="Show global badges"
+        active={mode !== 'off' && badges.enabled}
+        toggle={badges.toggle}
+        disabled={mode === 'off'}
+        title={mode === 'off' ? 'Set Priorities to Auto or Always to show global badges' : undefined}
+      >
+        <span className="code priority-label" aria-hidden="true">
+          G1
+        </span>
+      </Switch>
     </>
   )
 }

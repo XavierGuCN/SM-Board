@@ -496,7 +496,7 @@ export function placedNodes(doc, drag = null, labels, measured) {
   return nodes
 }
 
-export function graphOf(doc, drag = null) {
+export function graphOf(doc, drag = null, showGlobalBadges = true) {
   const { labels, globals } = canvasPriorities(doc)
   const measured = new Map()
   const nodes = placedNodes(doc, drag, labels, measured).filter((n) => !n.hidden)
@@ -568,7 +568,7 @@ export function graphOf(doc, drag = null) {
     }
   }
   placeLabels(edges, occupied, ports, groups)
-  const badges = globalBadges(nodes, globals, edges, groups, occupied)
+  const badges = showGlobalBadges ? globalBadges(nodes, globals, edges, groups, occupied) : []
   let left = Infinity,
     right = -Infinity,
     top = Infinity,

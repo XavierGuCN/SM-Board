@@ -107,6 +107,49 @@ function lead(a, b, key) {
   return { ...a, [along]: a[along] + Math.sign(length) * Math.min(18, Math.abs(length) / 3) }
 }
 
+// Collect references once, before a drag can reroute any of the wires.
+// Only bridge an open gap. Snapping overlapping runs on top of each other
+// would make unrelated transitions look like a shared branch.
+export function segmentReferences(graph, edge, index) {
+  const key = cross(edge.segments[index].axis)
+  const along = key === 'x' ? 'y' : 'x'
+  const a = edge.points[index][along]
+  const b = edge.points[index + 1][along]
+  const low = Math.min(a, b)
+  const high = Math.max(a, b)
+  const refs = []
+  const occupied = new Set()
+  function add(reference, value, start, end) {
+    if (start > high) refs.push({ reference, value, from: high, to: start })
+    else if (end < low) refs.push({ reference, value, from: end, to: low })
+    else occupied.add(value)
+  }
+  function runs(id, points) {
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i - 1]
+      const q = points[i]
+      if (!same(p[key], q[key]) || same(p[along], q[along])) continue
+      add(id, p[key], Math.min(p[along], q[along]), Math.max(p[along], q[along]))
+    }
+  }
+  for (const wire of graph.edges) {
+    if (wire.id !== edge.id && !wire.handles.length) runs(wire.id, wire.points)
+  }
+  for (const dot of graph.junctions) {
+    if (dot.edgeIds.includes(edge.id)) continue
+    runs(dot.key, dot.points)
+    add(dot.key, dot[key], dot[along], dot[along])
+  }
+  for (const node of graph.nodes) {
+    if (node.role === 'note') continue
+    if (key === 'x') add(node.id, node.x, node.top, node.bottom)
+    else add(node.id, node.y, node.left, node.right)
+  }
+  // A farther reference on the same axis must not pull the moving
+  // segment onto a nearer wire or through a state in its own row.
+  return refs.filter((ref) => !occupied.has(ref.value))
+}
+
 // The first or last jog can be too short to have a parallel neighbour.
 // Use the actual port (including its custom offset), independent of zoom.
 export function segmentSnap(edge, i, dx, dy, zoom) {
@@ -126,6 +169,37 @@ export function segmentSnap(edge, i, dx, dy, zoom) {
       consider(other[key], 4)
   }
   return closest
+}
+
+// Existing port and jog snaps take precedence. Preview one candidate
+// before snapping and compare distances in screen pixels at every zoom.
+export function segmentAlignment(edge, i, dx, dy, zoom, refs) {
+  const snap = segmentSnap(edge, i, dx, dy, zoom)
+  if (snap) return { snap }
+  const segment = edge.segments[i]
+  const key = cross(segment.axis)
+  const delta = key === 'x' ? dx : dy
+  if (Math.abs(delta) * zoom < 1) return {}
+  let best
+  let distance = Infinity
+  for (const ref of refs) {
+    const error = Math.abs(segment[key] + delta - ref.value) * zoom
+    if (error > 14 || error > distance) continue
+    if (error === distance && ref.to - ref.from >= best.to - best.from) continue
+    distance = error
+    best = ref
+  }
+  if (!best) return {}
+  const active = distance <= 6
+  const guide = {
+    orientation: key === 'x' ? 'vertical' : 'horizontal',
+    reference: best.reference,
+    moving: edge.id,
+    from: best.from,
+    to: best.to,
+    lines: [{ key: 'segment', at: best.value, active }],
+  }
+  return { snap: active ? best : null, guides: [guide] }
 }
 
 export function segmentPatch(edge, i, dx, dy, zoom, snap = segmentSnap(edge, i, dx, dy, zoom)) {

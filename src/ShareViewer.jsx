@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Copy, Eye, Grid3X3, ListTree, Moon, Search, SlidersHorizontal, Sun, Table2 } from 'lucide-react'
 import { graphOf } from './geometry'
+import { useGlobalBadges } from './DisplayPreferences'
 import TransitionTable from './TransitionTable'
 import TransitionCoverage from './TransitionCoverage'
 import SignalManager from './SignalManager'
@@ -33,7 +34,8 @@ export default function ShareViewer({ doc, onCopy, copying, theme, setTheme, log
     const current = panel?.kind === 'display' || panel?.kind === 'search' ? panel.selection : panel
     setPanel(panel?.kind === kind ? current : { kind, selection: current })
   }
-  const graph = useMemo(() => graphOf(display), [display])
+  const { enabled: showGlobalBadges } = useGlobalBadges()
+  const graph = useMemo(() => graphOf(display, null, showGlobalBadges), [display, showGlobalBadges])
   const close = () => setModal('')
   const tables = [
     ['transitions', 'Transition table', ListTree],

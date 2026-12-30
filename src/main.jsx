@@ -35,7 +35,8 @@ import { useFsmLint } from './useFsmLint'
 import { pruneStateCodes } from './lintSettings'
 import Sidebar from './Sidebar'
 import SignalManager from './SignalManager'
-import { ActionHighlight, ActionHighlightProvider } from './ActionHighlight'
+import { ActionHighlight } from './ActionHighlight'
+import { DisplayPreferences } from './DisplayPreferences'
 import TransitionTable from './TransitionTable'
 import TransitionCoverage from './TransitionCoverage'
 import VersionHistory, { VersionAction } from './VersionHistory'
@@ -1272,9 +1273,9 @@ const requestedProject = !embedded && (packageName || query.get('export')?.trim(
 const root = createRoot(document.getElementById('root'))
 if (!embedded && location.pathname.startsWith('/s/')) {
   root.render(
-    <ActionHighlightProvider>
+    <DisplayPreferences>
       <SharedPage id={location.pathname.slice(3)} logo={<Logo />} initialTheme={initialTheme} />
-    </ActionHighlightProvider>,
+    </DisplayPreferences>,
   )
 } else if (requestedProject && !isCopy) {
   root.render(<ProjectDownload name={requestedProject} storageKey={STORAGE} packaging={!!packageName} />)
@@ -1282,9 +1283,9 @@ if (!embedded && location.pathname.startsWith('/s/')) {
   load().then((initial) =>
     root.render(
       initial ? (
-        <ActionHighlightProvider remember>
+        <DisplayPreferences remember>
           <App initial={initial} />
-        </ActionHighlightProvider>
+        </DisplayPreferences>
       ) : (
         <Landing logo={<Logo />}>
           <p>This local copy is unavailable in this browser.</p>

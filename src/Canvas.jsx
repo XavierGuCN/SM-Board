@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { clamp, makeState, uid } from './model'
 import { graphOf, layoutStates, previewBranch } from './geometry'
+import { useGlobalBadges } from './DisplayPreferences'
 import { setJunction } from './junctions.js'
 import { junctionDrag, junctionPorts } from './junctionDrag.js'
 import { recordPositions } from './reflow'
@@ -46,7 +47,7 @@ import { Drawing } from './Graph'
 import { Outline } from './Shape'
 import { StateMenu } from './StateMenu'
 import { TransitionMenu } from './TransitionMenu'
-import { segmentAt, segmentPatch, segmentSnap } from './segments'
+import { segmentAlignment, segmentAt, segmentPatch, segmentReferences } from './segments'
 import { AlignmentGuides, GapLabel, EdgeEditor, LabelPositionHint } from './EditingLayer'
 import { dragLayout, measureGap } from './snapping'
 import { slideLabel } from './labelPosition'
@@ -248,14 +249,15 @@ const Canvas = forwardRef(function Canvas(
   const [rect, setRect] = useState(null)
   const [preview, setPreview] = useState(null)
   const [globalDraft, setGlobalDraft] = useState(null)
+  const { enabled: showGlobalBadges } = useGlobalBadges()
   const graph = useMemo(() => {
     const draft = preview?.junction
       ? setJunction(doc, preview.junction, preview.data)
       : preview?.data
         ? changedEdge(doc, preview.id, preview.data)
         : (globalDraft ?? doc)
-    return graphOf(draft, drag)
-  }, [doc, drag, preview, globalDraft])
+    return graphOf(draft, drag, showGlobalBadges)
+  }, [doc, drag, preview, globalDraft, showGlobalBadges])
   // Rows expand downwards. When dragging a merge above its owner, pin
   // the owner on screen so the dot moves with the pointer. Keep local()
   // in the original camera coordinates throughout the gesture.
@@ -662,9 +664,9 @@ const Canvas = forwardRef(function Canvas(
     const dx = p.x - g.p.x,
       dy = p.y - g.p.y,
       zoom = viewRef.current.z
-    const snap = bypass ? null : segmentSnap(edge, index, dx, dy, zoom)
+    const { snap = null, guides } = bypass ? {} : segmentAlignment(edge, index, dx, dy, zoom, g.references)
     const data = segmentPatch(edge, index, dx, dy, zoom, snap)
-    return { id: edge.id, data, snapPort: snap?.port, segmentAxis: edge.segments[index].axis }
+    return { id: edge.id, data, snapPort: snap?.port, segmentAxis: edge.segments[index].axis, guides }
   }
   function updateSegment(g, p, bypass) {
     g.lastPoint = p
@@ -890,6 +892,8 @@ const Canvas = forwardRef(function Canvas(
       ),
       moved: false,
     }
+    if (type === 'grip' && grip.grip === 'segment')
+      gesture.current.references = segmentReferences(graph, edge, Number(grip.index))
     if (type === 'drag' || type === 'edge' || type === 'grip') {
       gesture.current.field = fieldAt(gesture.current, e.target)
     }
@@ -1150,7 +1154,8 @@ const Canvas = forwardRef(function Canvas(
         ? { kind: 'edge', id: preview.id, label: preview.label }
         : selection
   const selectedEdge = marquee?.kind === 'edge' && graph.edges.find((e) => e.id === marquee.id)
-  const junctionGuides = ghost?.guides ?? preview?.guides
+  const junctionGuides = ghost?.guides ?? (preview?.junction && preview.guides)
+  const alignmentGuides = drag?.guides ?? (preview?.segmentAxis && preview.guides)
   const measurement = measureGap(drag?.guides, view.z)
   const { bounds } = graph
   const needsMap =
@@ -1251,7 +1256,7 @@ const Canvas = forwardRef(function Canvas(
         <svg className="drawing" width="100%" height="100%" aria-label="State machine canvas">
           <g transform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
             <LayoutGuides graph={graph} selection={marquee} drag={drag} zoom={view.z} />
-            {drag?.guides && <AlignmentGuides guides={drag.guides} zoom={view.z} />}
+            {alignmentGuides && <AlignmentGuides guides={alignmentGuides} zoom={view.z} />}
             <Drawing
               graph={graph}
               showFlow={showFlow}

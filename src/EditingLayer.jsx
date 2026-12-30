@@ -206,7 +206,7 @@ export function AlignmentGuides({ guides, zoom }) {
               x2={horizontal ? to : at}
               y1={horizontal ? at : from}
               y2={horizontal ? at : to}
-              strokeDasharray={active ? undefined : `${5 / zoom} ${4 / zoom}`}
+              strokeDasharray={active && key !== 'segment' ? undefined : `${5 / zoom} ${4 / zoom}`}
             />
             {active && to - from > 4 * inset && (
               <path

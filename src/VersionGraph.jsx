@@ -2,6 +2,7 @@ import React, { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from 'lucide-react'
 import { graphOf } from './geometry'
+import { useGlobalBadges } from './DisplayPreferences'
 import { Drawing } from './Graph'
 import { clamp } from './model'
 import './version-graph.css'
@@ -222,7 +223,11 @@ function fitted(graphs, width, height) {
 export default function VersionGraph({ before, after, beforeName, afterName, items, identical }) {
   const panes = useRef(null)
   const drag = useRef(null)
-  const graphs = useMemo(() => [before, after].filter(Boolean).map((doc) => graphOf(doc)), [before, after])
+  const { enabled: showGlobalBadges } = useGlobalBadges()
+  const graphs = useMemo(
+    () => [before, after].filter(Boolean).map((doc) => graphOf(doc, null, showGlobalBadges)),
+    [before, after, showGlobalBadges],
+  )
   const [{ width, height }, setSize] = useState({ width: 1, height: 1 })
   const [view, setView] = useState(null)
   const fit = useMemo(() => fitted(graphs, width, height), [graphs, width, height])

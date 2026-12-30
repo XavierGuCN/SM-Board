@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Focus, Minus, Plus, Workflow } from 'lucide-react'
 import { Drawing } from './Graph'
 import { graphOf } from './geometry'
+import { useGlobalBadges } from './DisplayPreferences'
 import { clamp } from './model'
 import './fsm-diagram.css'
 
@@ -111,7 +112,8 @@ function gesture(pointers) {
 }
 
 export default function FsmDiagram({ doc, selection, onSelect }) {
-  const graph = useMemo(() => graphOf(doc), [doc])
+  const { enabled: showGlobalBadges } = useGlobalBadges()
+  const graph = useMemo(() => graphOf(doc, null, showGlobalBadges), [doc, showGlobalBadges])
   const host = useRef(null)
   const pointers = useRef(new Map()).current
   const tap = useRef(null)

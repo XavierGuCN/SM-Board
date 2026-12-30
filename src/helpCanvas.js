@@ -100,6 +100,10 @@ export const canvasSections = [
             'Under **Priorities**, choose **Auto** to show ranks on lines when a state has several exits, including global rules. **Always** shows every rank. **Off** also hides the global badges.',
             '在 **Priorities** 下选择 **Auto** 时，状态有多条出路才显示连线优先级，全局条件也计入。**Always** 显示全部优先级，**Off** 同时隐藏全局条件标记。',
           ],
+          [
+            'To hide the `G1`, `G2` badges above states while keeping ranks on wires, turn off **Show global badges**. The editor remembers your choice in this browser. Changes in a shared view last until you reload.',
+            '想保留连线上的优先级，同时隐藏状态框右上角的 `G1`、`G2`，请关闭 **Show global badges**。编辑器会在当前浏览器记住选择。查看分享链接时，设置只在本次查看期间有效。',
+          ],
         ],
         tip: [
           'Switch between **Light** and **Dark** on the top bar. Hiding labels or changing the theme leaves the transition logic intact.',
@@ -230,6 +234,10 @@ export const canvasSections = [
           [
             'Right-click the line or label to choose **Straight**, **Polyline** or **Curve**. Pull the midpoint of a straight line to add a bend. Drag a segment or a curve handle to adjust the path.',
             '右键点击线段或标签，选择 **Straight**、**Polyline** 或 **Curve**。拖动直线中点可拉出折线，拖动线段或曲线控制点可调整路径。',
+          ],
+          [
+            'To line up two return paths, drag one vertical segment left or right. A dashed guide appears as you approach the other segment and brightens when it snaps. Drag horizontal segments up or down the same way. You can also align with a junction or the center of a state or global condition. Hold `Alt` to move freely.',
+            '要对齐两条回线，左右拖动其中一条的竖段。靠近另一条竖段时会出现虚线，吸附后虚线会变亮。横段则上下拖动。也可对齐航点、状态框或全局条件框的中心线。按住 `Alt` 可自由移动。',
           ],
           [
             'Choose the active **Polyline** or **Curve** again to reset that shape. Choose **Restore automatic routing** to let lines bend and straighten as you move states.',
