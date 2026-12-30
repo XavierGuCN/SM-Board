@@ -8,6 +8,7 @@ import {
   PanelRightClose,
   Rows3,
   MoveRight,
+  GitMerge,
   AlignVerticalSpaceAround,
   MessageSquareText,
   Highlighter,
@@ -48,7 +49,7 @@ import EdgeForm from './EdgeForm'
 import OutputPreset, { OutputAction } from './OutputPreset'
 import { outputAction } from './outputAction.js'
 import { ActionHighlight, useOutputMark } from './ActionHighlight'
-import { useGlobalBadges } from './DisplayPreferences'
+import { JunctionArrows, useGlobalBadges } from './DisplayPreferences'
 import {
   initialOutput,
   isComplex,
@@ -79,13 +80,13 @@ function Switch({ active, label, toggle, disabled, title, children }) {
   )
 }
 
-function DisplayMode({ label, icon, mode, autoHint, change, prefix }) {
+function DisplayMode({ label, icon, mode, autoHint, change, prefix, modes = priorityModes }) {
   return (
     <div className="switch-row priority-control" role="group" aria-label={label}>
       {icon}
       {label}
       <div className="priority-modes">
-        {Object.entries(priorityModes).map(([value, name]) => (
+        {Object.entries(modes).map(([value, name]) => (
           <button
             key={value}
             aria-label={prefix && label + ' ' + name}
@@ -193,6 +194,7 @@ function GapControl({ doc, commit, notify }) {
 
 export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, signalDrag, notify }) {
   const highlight = React.useContext(ActionHighlight)
+  const arrows = React.useContext(JunctionArrows)
   const all = doc.visible.length === doc.signals.length
   return (
     <>
@@ -205,6 +207,13 @@ export function DisplayOptions({ doc, commit, showFlow, toggleFlow, manage, sign
           <MessageSquareText />
         </Switch>
         <ConditionDisplay doc={doc} commit={commit} />
+        <DisplayMode
+          label="Junction markers"
+          icon={<GitMerge />}
+          modes={{ dot: 'Dot', arrow: 'Arrow' }}
+          mode={arrows.enabled ? 'arrow' : 'dot'}
+          change={arrows.toggle}
+        />
         <Switch label="Flow animation" active={showFlow} toggle={toggleFlow}>
           <MoveRight />
         </Switch>

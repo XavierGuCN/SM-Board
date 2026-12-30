@@ -4,6 +4,7 @@ import { defaultVerticalGap } from './model.js'
 import { clean as cleanPath, encode as encodeTracks } from './segments.js'
 import { branchPath, describeBranch, describeStem, stemPath, betweenJunctions } from './branchPaths.js'
 import { stateBlocks } from './reflow.js'
+import { inStack, sameSide, sideTrunk } from './sideTrunk.js'
 
 const opposite = { top: 'bottom', right: 'left', bottom: 'top', left: 'right' }
 const vertical = (side) => side === 'top' || side === 'bottom'
@@ -105,8 +106,19 @@ export function sharedPorts(doc, nodes, autoPort) {
         const along = vertical(side) ? point.x - node.left : point.y - node.top
         // Automatic endpoints are staggered to separate individual wires.
         // Global boxes reaching the same side can instead share its center.
+        const farPort = e[peer + 'Port']
+        const peerSide = farPort && farPort !== 'auto' ? farPort : incoming ? route.startPort : route.endPort
         if (box) ratio = 0.5
-        else {
+        else if (
+          peerSide &&
+          (peerSide === side || (farPort && farPort !== 'auto')) &&
+          inStack(node, states.get(e[peer]), peerSide)
+        ) {
+          // Automatic bypasses stagger their endpoints for separate lanes.
+          // Those visual offsets are not user-chosen port positions.
+          side = peerSide
+          ratio = 0.5
+        } else {
           if (along < 10 || along > span - 10) continue
           ratio = Math.round((along / span) * 1e6) / 1e6
         }
@@ -136,19 +148,25 @@ export function sharedPorts(doc, nodes, autoPort) {
   }
   const forks = new Map()
   const departures = new Map()
+  const wires = new Map(eligible.map((edge) => [edge.id, edge]))
   for (const group of groups) {
     if (group.disabled) continue
+    group.outside = sameSide(group, wires, states)
     // Keep the two directions distinguishable when a port carries
     // both a fan-out and a return path to the same state.
     if (group.incoming) {
       const fork = departures.get(group.port)
-      if (fork) group.returnPeers = fork.peers
+      if (fork) {
+        group.returnPeers = fork.peers
+        group.outside = fork.outside = false
+      }
     } else departures.set(group.key, group)
     for (const id of group.edgeIds) {
       if (!group.incoming) forks.set(id, group)
-      else if (forks.get(id)?.side === opposite[group.side]) {
-        group.facing = true
-        forks.get(id).facing = true
+      else if (forks.has(id)) {
+        const fork = forks.get(id)
+        group.outside = fork.outside = false
+        if (fork.side === opposite[group.side]) group.facing = fork.facing = true
       }
     }
   }
@@ -164,7 +182,7 @@ export function junctionGaps(groups, rows, gap = defaultVerticalGap, onStem) {
   const minimum = new Map()
   const reserved = new Map()
   for (const group of groups) {
-    if (group.disabled || !vertical(group.side)) continue
+    if (group.disabled || group.outside || !vertical(group.side)) continue
     const current = rows.get(owner(group))
     if (current === undefined) continue
     const next = current + sign(group.side)
@@ -458,13 +476,23 @@ export function resolveJunction(root, edges) {
   return dots
 }
 
-export function routeJunctions(groups, byId, edges, obstacles, gap) {
+export function routeJunctions(groups, byId, edges, obstacles, gap, frames = new Map()) {
   const junctions = []
   const wires = new Map(edges.map((e) => [e.id, e]))
   const roots = new Map()
   for (const group of groups) {
     if (group.disabled) continue
-    const joint = junctionPosition(group, byId, gap)
+    const initial = junctionPosition(group, byId, gap)
+    const trunk =
+      group.outside &&
+      sideTrunk(
+        initial,
+        group.edgeIds.map((id) => wires.get(id)),
+        byId,
+        frames,
+        obstacles,
+      )
+    const joint = trunk || initial
     roots.set(joint.key, joint)
     for (const id of joint.edgeIds) {
       wires.get(id)[joint.incoming ? 'mergeKey' : 'junctionKey'] = joint.key
@@ -473,6 +501,7 @@ export function routeJunctions(groups, byId, edges, obstacles, gap) {
   const diagonals = new Set()
   // Compute each private leg once, even when both endpoints are shared.
   for (const edge of edges) {
+    if (edge.trunkAxis) continue
     const fork = roots.get(edge.junctionKey)
     const merge = roots.get(edge.mergeKey)
     if (fork && merge) Object.assign(edge, betweenJunctions(fork, merge, edge, obstacles, diagonals))
@@ -486,7 +515,10 @@ export function routeJunctions(groups, byId, edges, obstacles, gap) {
   }
   for (const joint of roots.values()) {
     const branches = joint.edgeIds.map((id) => wires.get(id))
-    for (const dot of resolveJunction(joint, branches)) {
+    const taps = joint.trunkAxis
+      ? [joint, ...splitBranches(joint, branches)]
+      : resolveJunction(joint, branches)
+    for (const dot of taps) {
       // A secondary run may carry only globals even on a mixed merge.
       dot.global = dot.edgeIds.every((id) => wires.get(id).global)
       junctions.push(dot)

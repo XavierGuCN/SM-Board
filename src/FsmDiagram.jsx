@@ -30,7 +30,7 @@ const drawingStyles = `
     fill: var(--trace-fill);
   }
   .output.active > text, .output.active tspan { fill: var(--trace); }
-  .edge.active text, .global-badge:hover text, #tip1 path, .junction.active .junction-dot {
+  .edge.active text, .global-badge:hover text, #tip1 path, .junction.active :is(.junction-dot, .junction-arrow) {
     fill: var(--trace);
   }
 `

@@ -3,6 +3,8 @@ import { Globe } from 'lucide-react'
 import { globalBox } from './globalBox.js'
 import { describedOutput } from './outputBehavior.js'
 import { ActionHighlight, useOutputMark } from './ActionHighlight'
+import { JunctionArrows } from './DisplayPreferences'
+import { junctionMarkers } from './junctionMarkers.js'
 import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
@@ -476,6 +478,11 @@ export function Drawing({
   tones = live,
 }) {
   const { edges, nodes, junctions = [] } = graph
+  const { enabled: showArrows } = React.useContext(JunctionArrows)
+  const markers = React.useMemo(
+    () => (showArrows && junctions.length ? junctionMarkers(edges, junctions) : null),
+    [showArrows, edges, junctions],
+  )
   const cutout = React.useId()
   const labels = new Map()
   for (const e of edges) {
@@ -523,6 +530,7 @@ export function Drawing({
       <Frames groups={graph.groups} selection={selection} tones={tones} interactive={interactive} />
       {junctions.map((j) => {
         const active = selection?.kind === 'edge' && j.edgeIds.includes(selection.id)
+        const axis = j.trunkAxis ?? (j.rootKey && (j.end.x === j.start.x ? 'y' : 'x'))
         return (
           <g key={j.key} clipPath={clip}>
             <path
@@ -543,7 +551,7 @@ export function Drawing({
                 stroke="transparent"
                 strokeWidth={12 / zoom}
                 data-junction={j.key}
-                data-run={j.rootKey ? (j.end.x === j.start.x ? 'v' : 'h') : undefined}
+                data-run={axis && (axis === 'y' ? 'v' : 'h')}
               />
             )}
           </g>
@@ -674,9 +682,10 @@ export function Drawing({
             </g>
           )
         })}
-      {junctions.map((j) => {
+      {junctions.map((j, i) => {
         const active = selection?.kind === 'edge' && j.edgeIds.includes(selection.id)
         const radius = interactive ? Math.max(4, Math.min(8, 4.5 / zoom)) : 4.5
+        const marker = markers?.[i]
         return (
           <g
             key={j.key}
@@ -699,7 +708,9 @@ export function Drawing({
                     {j.incoming
                       ? 'Drag to a state or global condition to add a source'
                       : 'Drag to a state to add a transition'}
-                    {j.rootKey ? ' · Drag to move the shared line' : ' · Drag to empty space to move'}
+                    {j.rootKey || j.trunkAxis
+                      ? ' · Drag to move the shared line'
+                      : ' · Drag to empty space to move'}
                     {' · Shift-drag to anchor to a state'}
                     {' · Double-click to reset'}
                   </title>
@@ -717,7 +728,16 @@ export function Drawing({
                 />
               </>
             )}
-            <circle className="junction-dot" cx={j.x} cy={j.y} r={radius} fill={tones.ink} />
+            {marker ? (
+              <path
+                className="junction-arrow"
+                d={marker.outward ? 'M2.3 0L0 -1L.3 0L0 1Z' : 'M0 0L-2.3 -1L-2 0L-2.3 1Z'}
+                transform={`translate(${j.x} ${j.y}) rotate(${marker.angle}) scale(${radius})`}
+                fill={tones.ink}
+              />
+            ) : (
+              <circle className="junction-dot" cx={j.x} cy={j.y} r={radius} fill={tones.ink} />
+            )}
           </g>
         )
       })}
@@ -809,7 +829,13 @@ export function Drawing({
   )
 }
 
-export async function exportDiagram(graph, name, type, highlight = { enabled: false }) {
+export async function exportDiagram(
+  graph,
+  name,
+  type,
+  highlight = { enabled: false },
+  arrows = { enabled: false },
+) {
   const b = graph.bounds,
     w = Math.ceil(b.width + 100),
     h = Math.ceil(b.height + 100)
@@ -824,7 +850,9 @@ export async function exportDiagram(graph, name, type, highlight = { enabled: fa
     >
       <rect x={b.left - 50} y={b.top - 50} width={w} height={h} fill={tones.canvas} />
       <ActionHighlight value={highlight}>
-        <Drawing graph={graph} interactive={false} tones={tones} />
+        <JunctionArrows value={arrows}>
+          <Drawing graph={graph} interactive={false} tones={tones} />
+        </JunctionArrows>
       </ActionHighlight>
     </svg>,
   )

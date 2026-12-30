@@ -266,8 +266,13 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
   }
   const verticalLabels = []
   const dots = new Map()
+  const outside = new Set()
   for (const port of ports) {
     if (port.disabled) continue
+    if (port.outside) {
+      for (const id of port.edgeIds) outside.add(id)
+      continue
+    }
     const owner = port.to ?? port.from
     const frame = byState.get(owner)
     // A pin on the opposite row moves with that row. Use its stored port
@@ -286,6 +291,7 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
     }
   }
   for (const edge of doc.transitions) {
+    if (outside.has(edge.id)) continue
     const a = lookup.get(edge.from)
     const b = lookup.get(edge.to)
     if (!a || !b) continue

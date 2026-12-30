@@ -202,11 +202,54 @@ test('A vertical stack can return along the same side without wrapping around th
   const sources = [120, 240, 360].map((y) => box('s' + y, 0, y))
   const edges = sources.map((s) => wire(s, target, 'top', 'left', { fromPort: 'auto' }))
   const dots = draw([target, ...sources], edges)
-  expect(dots).toHaveLength(3)
+  expect(dots).toHaveLength(2)
+  expect(dots.map((dot) => dot.y)).toEqual([120, 240])
   for (const [i, edge] of edges.entries()) {
     expect(edge.startPort).toBe('left')
     expect(edge.mid.y).toBe(sources[i].y)
     expect(edge.mid.x + edge.labelWidth / 2).toBeLessThan(sources[i].left)
     expect(edge.mid.x - edge.labelWidth / 2).toBeGreaterThan(dots[0].x)
   }
+})
+
+test('Outside forks and merges use the same lane in any creation order on each side', () => {
+  for (const side of ['left', 'right', 'top', 'bottom']) {
+    const vertical = side === 'left' || side === 'right'
+    const axis = vertical ? 'y' : 'x'
+    const normal = vertical ? 'x' : 'y'
+    const [owner, ...peers] = [0, 340, 680, 1020].map((v) => box('s' + v, vertical ? 0 : v, vertical ? v : 0))
+    for (const incoming of [true, false]) {
+      function route(order) {
+        const edges = order.map((p) =>
+          wire(incoming ? p : owner, incoming ? owner : p, side, side, {
+            labelWidth: p === peers[1] ? 174 : 80,
+            labelHeight: p === peers[1] ? 70 : 25,
+          }),
+        )
+        const dots = draw([owner, ...peers], edges)
+        expect(dots.map((d) => d[axis])).toEqual([340, 680])
+        const lane = dots[0][normal]
+        expect(dots[1][normal]).toBe(lane)
+        expect(Math.abs(lane - owner[side])).toBe(vertical ? 214 : 110)
+        expect(dots[0].points).toHaveLength(3)
+        for (const [i, e] of edges.entries()) {
+          expect(e.mid[axis]).toBe(order[i][axis])
+          expect(e.points.length).toBe(order[i] === peers.at(-1) ? 3 : 2)
+        }
+        return [...dots.map((d) => d.path), ...edges.map((e) => e.path).sort()]
+      }
+      expect(route(peers)).toEqual(route([peers[2], peers[0], peers[1]]))
+    }
+  }
+})
+
+test('A middle owner is a T, with one run clearing the obstacle on both sides', () => {
+  const owner = box('owner', 0, 0)
+  const peers = [-600, -300, 300, 600].map((y) => box('s' + y, 0, y))
+  const obstacle = box('obstacle', -250, -150)
+  const edges = peers.map((p) => wire(p, owner, 'left', 'left'))
+  const dots = draw([owner, obstacle, ...peers], edges)
+  expect(dots.map((d) => d.y)).toEqual([0, -300, 300])
+  expect(dots[0].trunkAtOwner).toBe(true)
+  for (const d of dots) expect(d.x).toBe(obstacle.left - 20)
 })

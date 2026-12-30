@@ -35,7 +35,7 @@ export function junctionDrag(g, p, zoom, { shiftKey, altKey }) {
 
   const vertical = root.side === 'top' || root.side === 'bottom'
   const along = vertical ? 'y' : 'x'
-  const locked = dot.rootKey && (dot.axial ? along : vertical ? 'x' : 'y')
+  const locked = root.trunkAxis || (dot.rootKey && (dot.axial ? along : vertical ? 'x' : 'y'))
   const direction = root.side === 'bottom' || root.side === 'right' ? 1 : -1
   const point = {}
   const matches = []

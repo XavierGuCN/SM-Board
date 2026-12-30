@@ -153,7 +153,14 @@ export function placeLabels(edges, nodes, ports, groups) {
     const internalGlobal =
       e.global && to && start.x >= to.left && start.x <= to.right && start.y >= to.top && start.y <= to.bottom
     const from = internalGlobal ? to : frames.get(e.from)
-    if (from !== to) e.mid = gapMidpoint(e, from ?? byNode.get(e.from), to ?? byNode.get(e.to))
+    if (e.trunkAxis) {
+      // The final elbow can belong to a long private path. Keep its
+      // condition on the short arm between the trunk and the visible rim.
+      const normal = e.trunkAxis === 'y' ? 'x' : 'y'
+      const tap = e.mergeKey ? e.points.at(-1) : e.points[0]
+      const port = e.mergeKey ? e.start : e.end
+      e.mid = { ...port, [normal]: (tap[normal] + e.trunkRim) / 2 }
+    } else if (from !== to) e.mid = gapMidpoint(e, from ?? byNode.get(e.from), to ?? byNode.get(e.to))
     else {
       // Opposite legs of a return path need not be equally long. Center the
       // condition between the facing edges of the states, not halfway along

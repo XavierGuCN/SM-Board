@@ -36,7 +36,7 @@ import { pruneStateCodes } from './lintSettings'
 import Sidebar from './Sidebar'
 import SignalManager from './SignalManager'
 import { ActionHighlight } from './ActionHighlight'
-import { DisplayPreferences } from './DisplayPreferences'
+import { DisplayPreferences, JunctionArrows } from './DisplayPreferences'
 import TransitionTable from './TransitionTable'
 import TransitionCoverage from './TransitionCoverage'
 import VersionHistory, { VersionAction } from './VersionHistory'
@@ -292,6 +292,7 @@ function initialTheme() {
 function App({ initial }) {
   const flow = useEdgeFlow()
   const actionHighlight = React.useContext(ActionHighlight)
+  const junctionArrows = React.useContext(JunctionArrows)
   const [theme, setTheme] = useState(initialTheme)
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -647,7 +648,7 @@ function App({ initial }) {
         return
       }
       if (type === 'csv') exportCSV(doc)
-      else await exportDiagram(canvas.current?.getGraph(), doc.name, type, actionHighlight)
+      else await exportDiagram(canvas.current?.getGraph(), doc.name, type, actionHighlight, junctionArrows)
     } catch (err) {
       notify('Export failed. ' + err.message)
     }

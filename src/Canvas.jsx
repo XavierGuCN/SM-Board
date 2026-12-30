@@ -696,7 +696,7 @@ const Canvas = forwardRef(function Canvas(
   function updateJunction(g, p, e) {
     g.lastPoint = p
     const layout = junctionDrag(g, p, viewRef.current.z, e)
-    const reflow = g.touchesFrame && !g.linkOnly && !layout.dest
+    const reflow = (g.touchesFrame || g.root.trunkAxis) && !g.linkOnly && !layout.dest
     if ((!g.source || reflow) && !layout.pinning) {
       // A drop over a state still previews a new connection. Elsewhere
       // preview the full grouped layout, including the shifted rows.
@@ -791,10 +791,8 @@ const Canvas = forwardRef(function Canvas(
     if (key && !space && (mode === 'select' || mode === 'connect') && e.button === 0) {
       const junction = graph.junctions.find((j) => j.key === key)
       if (junction) {
-        const id =
-          selection?.kind === 'edge' && junction.edgeIds.includes(selection.id)
-            ? selection.id
-            : junction.edgeIds[0]
+        const selected = selection?.kind === 'edge' && junction.edgeIds.includes(selection.id)
+        const id = hit.closest('[data-edge]')?.dataset.edge ?? (selected ? selection.id : junction.edgeIds[0])
         const linkOnly = mode === 'connect'
         const source = linkOnly || hit.classList.contains('junction') ? portOf(junction) : null
         const root = junction.rootKey ? graph.junctions.find((j) => j.key === junction.rootKey) : junction

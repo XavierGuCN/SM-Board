@@ -98,14 +98,17 @@ function JunctionFields({ junction, nodes, apply }) {
             </select>
           </label>
           <div className="junction-offsets">
-            {offset('X', dx)}
-            {offset('Y', dy)}
+            {junction.trunkAxis !== 'x' && offset('X', dx)}
+            {junction.trunkAxis !== 'y' && offset('Y', dy)}
           </div>
         </>
       )}
       <p className="edge-help">
         {edgeIds.length} {incoming ? 'transitions end' : 'branches start'} at this port.
-        {!disabled && ' Shift-drag the dot onto a state to anchor it. X and Y are measured from the port.'}
+        {!disabled && ' Shift-drag a junction onto a state to anchor it.'}
+        {junction.trunkAxis
+          ? ' The offset moves the whole trunk.'
+          : !disabled && ' X and Y are measured from the port.'}
       </p>
     </section>
   )

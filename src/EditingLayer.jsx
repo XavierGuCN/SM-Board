@@ -132,6 +132,9 @@ export function SegmentTargets({ edge, zoom, handles = false }) {
     return (
       <g
         key={i}
+        data-junction={
+          edge.trunkAxis === (axis === 'v' ? 'y' : 'x') ? edge.mergeKey || edge.junctionKey : undefined
+        }
         data-grip="segment"
         data-index={i}
         data-axis={axis}

@@ -272,20 +272,28 @@ export const canvasSections = [
         title: ['Split, merge and anchor paths', '分支、汇合与锚定航点'],
         steps: [
           [
-            'Connect several **Auto** or **Polyline** lines to the same port. A dot marks a split or merge. Drag a split dot to another state to add a target. Drag a merge dot to a state or global condition to add a source.',
-            '让多条 **Auto** 或 **Polyline** 连线使用同一个连接点。圆点表示分支或汇合航点。将分支航点拖到其他状态可新增目标，将汇合航点拖到状态或全局条件可新增来源。',
+            'Connect several **Auto** or **Polyline** lines to the same port. Drag a split to another state to add a target. Drag a merge to a state or global condition to add a source.',
+            '让多条 **Auto** 或 **Polyline** 连线使用同一连接点。将分叉航点拖到其他状态可新增目标，将汇合航点拖到状态或全局条件可新增来源。',
           ],
           [
-            'Drag the main dot into empty space to reposition it. Drag a secondary dot to shift the shared segment. Hold `Alt` for free movement or double-click the dot to reset it.',
-            '将主航点拖到空白处可改变位置，拖动次级航点可移动共用线段。按住 `Alt` 可自由移动，双击航点可复位。',
+            'For returns up the left side of a column, connect each left port to the same left port on the destination. Each condition stays beside its source. The shared line moves out to fit the widest condition and clear group borders.',
+            '要在一列状态左侧画回线，把各状态的左端接到目标状态的同一个左端口。每个条件与来源状态同高。公共干线会向外移动，为最宽的条件和分组边框留出空间。',
           ],
           [
-            'Hold `Shift` and drag the dot onto a state to anchor it at its current position. Release on an alignment guide to anchor it at the new position instead.',
+            'Drag the outside line or any of its junctions to move the whole line. Move a state to change where its branch joins. Double-click a junction to restore automatic routing. Hold `Alt` to skip snapping.',
+            '拖动外侧干线或其上的任一航点可整体移动干线。移动状态可改变对应分支接入的位置。双击航点恢复自动布线，按住 `Alt` 可暂停吸附。',
+          ],
+          [
+            'Click empty space and open **Display settings** → **Junction markers**. Choose **Dot** (default) or **Arrow** to show flow direction. Your browser remembers the choice and exports use it too. In a shared view, use **Display options** to switch until you reload.',
+            '点击画布空白处，在 **Display settings** → **Junction markers** 中选择圆点 **Dot**（默认）或方向箭头 **Arrow**。浏览器会记住选择，导出图片也会沿用。分享页可在 **Display options** 中临时切换，刷新后恢复圆点。',
+          ],
+          [
+            'Hold `Shift` and drag a junction onto a state to anchor it at its current position. Release on an alignment guide to anchor it at the new position instead.',
             '按住 `Shift` 将航点拖到状态上，可保持航点当前位置并绑定该状态。在对齐线上松手，则按对齐后的新位置绑定。',
           ],
           [
-            'Select a branch to edit **Anchor to** or the X and Y offsets from the port. Uncheck **Shared junction** or **Merge junction** to separate the paths.',
-            '选中一条分支，修改 **Anchor to** 或相对连接点的 X、Y 偏移。取消勾选 **Shared junction** 或 **Merge junction** 即可拆开共用路径。',
+            'Select a branch to edit **Anchor to** or adjust the offsets from the port. Uncheck **Shared junction** or **Merge junction** to separate the paths.',
+            '选中分支可修改 **Anchor to** 或调整相对连接点的偏移。取消勾选 **Shared junction** 或 **Merge junction** 即可拆开共用路径。',
           ],
         ],
       },

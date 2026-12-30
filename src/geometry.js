@@ -14,11 +14,19 @@ import { sourceLabel } from './conditionSources.js'
 import { measureGlobal } from './globalBox.js'
 import { anchor, routeAnchor } from './outline.js'
 import { edgePath } from './paths.js'
+import { describeStem } from './branchPaths.js'
+import { inStack } from './sideTrunk.js'
 import { positioned, recordPositions, dividersOf, stateBlocks } from './reflow.js'
 import { pinAt, pinnedPoint, nearestState } from './anchors.js'
 import { clamp, defaultShape, defaultVerticalGap } from './model.js'
 import { canvasPriorities } from './priorities.js'
-import { fitFramesToWires, groupFrames, markFramePorts, reserveConditionSpace } from './groupLayout.js'
+import {
+  fitFramesToWires,
+  frameIndex,
+  groupFrames,
+  markFramePorts,
+  reserveConditionSpace,
+} from './groupLayout.js'
 import { placeLabels, globalBadges } from './labels.js'
 import { mono, sans, layoutRichBox, widestLine } from './richLayout.js'
 export { mono, sans }
@@ -184,6 +192,7 @@ function routeEdge(edge, a, b, nodes, index, total, lanes, labelWidth) {
             [a, b].some((endpoint) => n.top < endpoint.bottom && n.bottom > endpoint.top),
         )
         if (behindText) return Infinity
+        if (lanes[side].some((l) => l.from === a.id || l.to === b.id)) return -1
         return lanes[side].filter((l) => l.bottom >= Math.min(a.y, b.y) && l.top <= Math.max(a.y, b.y)).length
       }
       outer = nodes.every((n) => n.kind === 'text' || Math.abs(n.x - a.x) < 12)
@@ -242,7 +251,7 @@ function routeEdge(edge, a, b, nodes, index, total, lanes, labelWidth) {
       a.y + Math.min(a.h / 2 - 12, 12 + offset),
       b.y - Math.min(b.h / 2 - 12, 12 + offset),
     )
-    lanes[outer].push({ top, bottom, distance, width: labelWidth })
+    lanes[outer].push({ top, bottom, distance, width: labelWidth, from: a.id, to: b.id })
     return { ...endpoints, via: [P(x, endpoints.start.y), P(x, endpoints.end.y)] }
   }
   if (vertical) {
@@ -302,6 +311,20 @@ export function previewBranch(graph, dot, target, { port, ratio }) {
   const obstacles = nodes.filter((n) => n.role !== 'note')
   const { incoming } = joint
   const owner = nodes.find((n) => n.id === (incoming ? joint.to : joint.from))
+  if (
+    joint.trunkAxis &&
+    target.kind !== 'text' &&
+    (port === joint.side || ((!port || port === 'auto') && inStack(owner, target, joint.side)))
+  ) {
+    const axis = joint.trunkAxis
+    const normal = axis === 'x' ? 'y' : 'x'
+    const point = anchor(target, joint.side, ratio, incoming ? 0 : 3)
+    const bend = { ...point, [normal]: joint[normal] }
+    const split = { ...bend, [axis]: clamp(bend[axis], joint.trunkLow, joint.trunkHigh) }
+    const points = split[axis] === bend[axis] ? [point, bend] : [point, bend, split]
+    if (!incoming) points.reverse()
+    return { path: describeStem(points).path, split }
+  }
   const [a, b] = incoming ? [target, owner] : [owner, target]
   const edge = { from: a.id, to: b.id, [incoming ? 'fromPort' : 'toPort']: port }
   if (port === 'auto') {
@@ -495,7 +518,7 @@ export function graphOf(doc, drag = null, showGlobalBadges = true) {
   })
   const ports = sharedPorts({ transitions: edges }, nodes, (edge) => edge)
   markFramePorts(ports, groups, lookup)
-  const junctions = routeJunctions(ports, lookup, edges, nodes, doc.verticalGap)
+  const junctions = routeJunctions(ports, lookup, edges, nodes, doc.verticalGap, frameIndex(groups))
   fitFramesToWires(groups, nodes, edges, junctions)
   // A shared branch must stay attached to its fork or merge when reset.
   for (const e of edges) {

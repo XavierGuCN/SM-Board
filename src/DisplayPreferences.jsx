@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState } from 'react'
 import { ActionHighlight } from './ActionHighlight'
 
 const GlobalBadges = createContext({ enabled: true })
+export const JunctionArrows = createContext({ enabled: false })
 
 export function useGlobalBadges() {
   return useContext(GlobalBadges)
@@ -33,9 +34,12 @@ function usePreference(key, initial, remember) {
 export function DisplayPreferences({ remember = false, children }) {
   const highlight = usePreference('stateflow.highlightOutputActions', false, remember)
   const badges = usePreference('stateflow.showGlobalBadges', true, remember)
+  const arrows = usePreference('stateflow.junctionArrows', false, remember)
   return (
     <GlobalBadges value={badges}>
-      <ActionHighlight value={highlight}>{children}</ActionHighlight>
+      <JunctionArrows value={arrows}>
+        <ActionHighlight value={highlight}>{children}</ActionHighlight>
+      </JunctionArrows>
     </GlobalBadges>
   )
 }
