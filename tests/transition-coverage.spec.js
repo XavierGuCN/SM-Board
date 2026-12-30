@@ -111,6 +111,20 @@ test('Coverage details appear immediately, dismiss on click and follow the next 
   await expect(tip).toBeHidden()
 })
 
+test('Wide conditions keep explicit line breaks and scroll inside the coverage tooltip', async ({ page }) => {
+  const doc = project()
+  doc.transitions[0].label = 'signal && '.repeat(30) + '\n  ready'
+  await open(page, doc)
+  await cell(page, 1, 2).hover()
+  const tip = tooltip(page)
+  await expect(tip).toHaveAttribute('data-scroll', '')
+  await expect(conditions(page).first()).toHaveCSS('white-space', 'pre')
+  await expect(tip).toBeInViewport({ ratio: 1 })
+  await tip.hover()
+  await page.mouse.wheel(300, 0)
+  await expect.poll(() => tip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+})
+
 test('Long condition lists stay reachable without scrolling the matrix', async ({ page }) => {
   await page.setViewportSize({ width: 1120, height: 630 })
   const doc = project()

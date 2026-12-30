@@ -23,7 +23,8 @@ export function groupFrames(groups, lookup) {
     const members = group.ids.map((id) => lookup.get(id)).filter(Boolean)
     if (!members.length) continue
     const left = Math.min(...members.map((n) => n.left)) - inset.left
-    const right = Math.max(...members.map((n) => n.right)) + inset.right
+    const titleWidth = group.title ? Math.ceil(group.title.w) + 2 * group.title.x : 0
+    const right = Math.max(Math.max(...members.map((n) => n.right)) + inset.right, left + titleWidth)
     const top = Math.min(...members.map((n) => n.top)) - inset.top
     const bottom = Math.max(...members.map((n) => n.bottom)) + inset.bottom
     frames.push(sizeFrame({ ...group, left, right, top, bottom }))
@@ -300,7 +301,7 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
       if (!viaStem && !vertical(edge.fromPort) && !vertical(edge.toPort) && edge.route !== 'vertical')
         continue
     }
-    const label = measureLabel(edge, a, b, crossing)
+    const label = measureLabel(edge, a)
     if (channel.axis === y && isSideReturn(edge)) continue
     if (!crossing && !label.lines.length) continue
     if (!label.labelWidth && !(crossing && channel.axis === y)) continue

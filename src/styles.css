@@ -995,6 +995,13 @@ h3 {
 .field::placeholder {
   color: var(--muted);
 }
+textarea.field,
+.sm-dialog textarea {
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
 textarea.field {
   resize: vertical;
   line-height: 1.6;

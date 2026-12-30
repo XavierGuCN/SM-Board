@@ -23,20 +23,15 @@ function positionEditor(panel, canvas, info, view) {
   const rect = canvas.getBoundingClientRect()
   const { width: w, height: h } = rect
   const { comment, point, advanced, baseSize } = info
-  // The expression and its source footer share a frame. Keep the live
-  // editor on the same scale so multiple lines stay above the footer.
-  const z = comment
-    ? 1
-    : info.kind === 'text' && !advanced
-      ? view.z
-      : clamp(view.z, Math.min(1, 12 / baseSize), 2)
+  // The editor and its live SVG frame must use the same scale at any zoom.
+  const z = comment ? 1 : view.z
   let x, y, width
   const bounds = (el) => {
     if (!el) return { x: w / 2, y: h / 2, width: 0, height: 0 }
     const r = el.getBoundingClientRect()
     return { x: r.x - rect.left, y: r.y - rect.top, width: r.width, height: r.height }
   }
-  const box = bounds(scope?.querySelector('.edge-label,.node-base,.note-base,.text-base') || scope)
+  const box = bounds(scope?.querySelector('.edge-bg,.node-base,.note-base,.text-base') || scope)
   const field = bounds(text || scope?.querySelector('.edge-label') || scope)
   // An empty SVG text element has no glyph bounds. Anchor its caret to the
   // value chip instead of the SVG origin, even when the user clicks its padding.
@@ -59,12 +54,23 @@ function positionEditor(panel, canvas, info, view) {
     y = box.y + globalBox.top * view.z - 4 * z
     width = box.width / view.z - 2 * globalBox.padding + 10
   } else {
-    // Follow the actual glyph bounds. A changed name can grow to the right
-    // without re-routing the diagram or pushing the caret out of view.
+    // Use the new glyph origin even if routing moved the label during this edit.
     const unit = field.width / view.z
-    width = Math.max(40, unit + 11)
+    width = Math.max(info.field === 'code' ? 40 : 12, unit + 11)
     x = field.x - 5 * z
     y = field.y + (Math.min(field.height, baseSize * 1.4 * view.z) - baseSize * 1.4 * z) / 2 - 4 * z
+    if (info.field === 'name' && text && !field.width) {
+      // Deleting the selection leaves an empty SVG text node. Its bounding
+      // box is at the group origin, but the insertion point is still x/y.
+      const point = new DOMPoint(+text.getAttribute('x'), +text.getAttribute('y')).matrixTransform(
+        text.getScreenCTM(),
+      )
+      x = point.x - rect.left - 5 * z
+      y = point.y - rect.top - (baseSize * 1.05 + 4) * z
+    }
+    // Empty lines have no glyph bounds. Anchor the first row to the frame.
+    if (info.field === 'label') y = box.y - z
+    if (chip) y = bounds(chip).y - 2.5 * z
     if (info.field === 'label' && !text) {
       width = 146
       x = (box.width ? box.x + box.width / 2 : (info.point?.x ?? w / 2)) - width / 2
@@ -79,13 +85,12 @@ function positionEditor(panel, canvas, info, view) {
     minWidth: size + 'px',
     maxWidth: maxW + 'px',
     maxHeight: maxH + 'px',
-    width: comment || advanced || info.kind === 'text' ? size + 'px' : 'max-content',
+    width: !comment && info.kind === 'text' ? size + 'px' : 'max-content',
     '--inline-max': Math.min(520, maxH - (comment ? 90 : advanced ? 24 : 12)) + 'px',
   })
   if (emptyChip) x = emptyChip.x + (emptyChip.width - panel.offsetWidth * z) / 2
   panel.style.left = clamp(x, 8, w - panel.offsetWidth * z - 8) + 'px'
   panel.style.top = clamp(y, 8, h - panel.offsetHeight * z - 8) + 'px'
-  return box
 }
 
 export default function InlineEditor({
@@ -98,7 +103,8 @@ export default function InlineEditor({
   close,
   setInlineDirty,
   saveProject,
-  previewGlobal,
+  previewText,
+  graph,
 }) {
   const info = useMemo(() => describeField(doc, target), [doc, target])
   const panel = useRef(null)
@@ -116,67 +122,45 @@ export default function InlineEditor({
       body.current.select()
     } else {
       const original = instance.state.doc
-      instance.on('update', () => setInlineDirty(!instance.state.doc.eq(original)))
-    }
-    // Keep the live frame, footer and attached wires in sync. The draft
-    // stays out of project history until the user finishes the edit.
-    if (isGlobal) {
+      // Preview through the same graph as the committed edit. Undo, browser
+      // storage and cloud sync only see the document submitted by done().
       instance.on('update', () => {
+        setInlineDirty(!instance.state.doc.eq(original))
+        if (comment) return
         try {
-          previewGlobal(applyInlineEdit(doc, info, instance.getJSON()))
+          previewText(applyInlineEdit(doc, info, instance.getJSON(), { preview: true }))
         } catch (err) {
           setError(err.message)
         }
       })
     }
+    setEditor(instance)
+    return () => {
+      setInlineDirty(false)
+      previewText(null)
+      instance?.destroy()
+    }
+  }, [info, doc, comment, isNumber, previewText, setInlineDirty])
+
+  useLayoutEffect(() => {
+    // Formatting can replace a plain SVG text node with a rich group.
+    // Always hide the current node and track its new origin before paint.
     const { text } = inlineTarget(canvas, info)
     if (text) {
       const ink = text.matches('text') ? text : text.querySelector('text')
       if (ink && !advanced) panel.current.style.setProperty('--field-color', getComputedStyle(ink).fill)
       text.classList.add('editing-field')
     }
-    setEditor(instance)
-    return () => {
-      setInlineDirty(false)
-      text?.classList.remove('editing-field')
-      if (isGlobal) previewGlobal(null)
-      instance?.destroy()
-    }
-  }, [info, canvas, doc, isGlobal, isNumber, previewGlobal, setInlineDirty])
-
-  useLayoutEffect(() => {
-    const note = inlineTarget(canvas, info).scope?.querySelector('.note-base')
-    // Measure the original SVG bounds first. Follow the editor as it wraps
-    // or moves inside the viewport, without changing the saved box.
-    const restore = () => {
-      if (note) for (const key of ['x', 'y', 'width', 'height']) note.style.removeProperty(key)
-    }
-    const place = () => {
-      restore()
-      const box = positionEditor(panel.current, canvas, info, view)
-      if (!note) return
-      const area = panel.current.getBoundingClientRect()
-      const rect = canvas.getBoundingClientRect()
-      Object.assign(note.style, {
-        x: (area.x - rect.x - box.x) / view.z + 'px',
-        y: (area.y - rect.y - box.y) / view.z + 'px',
-        width: area.width / view.z + 'px',
-        height: area.height / view.z + 'px',
-      })
-    }
+    const place = () => positionEditor(panel.current, canvas, info, view)
     place()
     const observer = new ResizeObserver(place)
     observer.observe(panel.current)
     observer.observe(canvas)
-    if (isGlobal) {
-      const frame = inlineTarget(canvas, info).scope?.querySelector('.text-base')
-      if (frame) observer.observe(frame)
-    }
     return () => {
       observer.disconnect()
-      restore()
+      text?.classList.remove('editing-field')
     }
-  }, [canvas, view, info, editor, isGlobal])
+  }, [canvas, view, info, editor, graph, advanced])
 
   function done(writeFile = false, clear = false, saveAs = false) {
     try {
@@ -265,7 +249,11 @@ export default function InlineEditor({
             ref={body}
             style={{
               textAlign: info.signal && !info.value ? 'center' : item.align,
-              lineHeight: isGlobal ? globalBox.leading + 'px' : undefined,
+              lineHeight: isGlobal
+                ? globalBox.leading + 'px'
+                : info.signal || info.field === 'label'
+                  ? '18px'
+                  : undefined,
             }}
           />
         )}

@@ -54,9 +54,9 @@
 }
 .formatted-text {
   font-synthesis: weight style;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
   tab-size: 4;
-  white-space: pre-wrap;
+  white-space: pre;
   line-height: 1.45;
 }
 .inline-body {
@@ -67,18 +67,16 @@
 .inline-body .tiptap {
   outline: none;
   cursor: text;
-  min-height: 1.4em;
+  min-height: 1lh;
   line-height: inherit;
+  white-space: pre;
+  overflow-wrap: normal;
 }
 .code-field .inline-body {
   line-height: 1.4;
 }
-.global-editor .inline-body .tiptap {
-  white-space: pre;
-  overflow-wrap: normal;
-}
 .formatted-text p {
-  min-height: 1.4em;
+  min-height: 1lh;
 }
 .formatted-text :is(h1, h2, h3) {
   color: inherit;
@@ -106,7 +104,7 @@
 }
 .formatted-text :is(pre, code) {
   font-family: var(--code);
-  white-space: pre-wrap;
+  white-space: pre;
   background: var(--raised);
   border-radius: 3px;
   margin: 0;

@@ -61,7 +61,7 @@ test.beforeEach(async ({ page }) => {
   await expect(firstState(page)).toBeVisible()
 })
 
-test('长转移条件自动折行且保留手动换行，刷新与导出时显示完整内容', async ({ page }) => {
+test('长转移条件只在手动换行处分行，刷新与导出时显示完整内容', async ({ page }) => {
   const label = page.locator('svg.drawing ' + condition)
   const bg = page.locator('svg.drawing [data-edge=e0] .edge-bg')
   const height = () => bg.evaluate((el) => el.getBBox().height)
@@ -75,7 +75,9 @@ test('长转移条件自动折行且保留手动换行，刷新与导出时显�
   )
   await page.reload()
   await expect(label.first()).toBeVisible()
-  expect(await height()).toBeGreaterThan(initialHeight)
+  expect(await height()).toBe(initialHeight + 18)
+  expect(await bg.evaluate((el) => el.getBBox().width)).toBeGreaterThan(500)
+  await expect(label.locator('> tspan[y]')).toHaveCount(2)
   await checkDiagram(page, condition, value)
   const doc = JSON.parse(await saveProjectJSON(page))
   expect(doc.transitions.find((t) => t.id === 'e0').label).toBe(value)

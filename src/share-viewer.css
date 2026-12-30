@@ -73,7 +73,7 @@
   text-align: left;
   font-size: 13px;
   line-height: 1.5;
-  white-space: pre-wrap;
+  white-space: pre;
 }
 .viewer-link:hover {
   background: var(--hover);
@@ -102,12 +102,17 @@
 .viewer-content,
 .viewer-value {
   font-size: 13px;
-  white-space: pre-wrap;
+  white-space: pre;
   line-height: 1.55;
+}
+.viewer-link > span,
+.viewer-content,
+.viewer-value > * {
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .viewer-title {
   display: flex;
-  flex-wrap: wrap;
   gap: 10px;
   color: var(--ink);
   font-size: 15px;
@@ -116,7 +121,7 @@
 }
 .viewer-value {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(30%, 1fr) minmax(0, auto);
   gap: 4px 14px;
   align-items: baseline;
   padding: 7px 0;
@@ -153,10 +158,8 @@
 .share-viewer .sm-matrix .sm-static-value {
   font: 13px/1.5 var(--code);
   text-align: center;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
   min-width: 90px;
-  max-width: 220px;
   color: var(--text);
 }
 .share-viewer .sm-matrix .sm-static-value[data-marked] {

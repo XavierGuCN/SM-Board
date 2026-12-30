@@ -1,4 +1,4 @@
-import { plainNoteLines } from './noteWrap.js'
+import { explicitLines, plainNoteLines } from './noteWrap.js'
 import { outputAction } from './outputAction.js'
 import { initialOutput } from './outputBehavior.js'
 import {
@@ -27,57 +27,15 @@ const measure = (s, size, font = mono) => {
   ctx.font = size + 'px ' + font
   return ctx.measureText(s).width
 }
-export function fitText(s, width, size, font = mono) {
-  if (measure(s, size, font) <= width) return s
-  const arr = Array.from(s)
-  let low = 0,
-    high = arr.length
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2)
-    if (measure(arr.slice(0, mid).join('') + '…', size, font) > width) high = mid - 1
-    else low = mid
-  }
-  return arr.slice(0, low).join('') + '…'
-}
-
-// Preserve explicit blank lines and indentation. Wrap long expressions at
-// whitespace if possible and split unbroken identifiers only when necessary.
-function wrap(value, width, size, font = mono) {
-  ctx.font = size + 'px ' + font
-  const lines = []
-  for (const line of value.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n')) {
-    if (ctx.measureText(line).width <= width) {
-      lines.push(line)
-      continue
-    }
-    let current = ''
-    for (const ch of line) {
-      if (current && ctx.measureText(current + ch).width > width) {
-        const space = current.lastIndexOf(' ') + 1
-        const cut = space > current.length * 0.55 && current.slice(0, space).trim() ? space : current.length
-        lines.push(current.slice(0, cut))
-        current = current.slice(cut)
-      }
-      current += ch
-    }
-    lines.push(current)
-  }
-  return lines
-}
-function widest(value, size) {
-  return value
-    .replace(/\t/g, '    ')
-    .split(/\r?\n/)
-    .reduce((w, line) => Math.max(w, measure(line, size)), 0)
-}
 function noteRect(box) {
   const fontSize = box.fontSize ?? 16
-  const w = box.width ?? 224
   const lineHeight = Math.ceil(fontSize * 1.45)
   const padding = 12
-  const available = w - 2 * padding
+  const available = (box.width ?? 224) - 2 * padding
   const richLayout = box.text && box.rich?.text ? layoutRichBox(ctx, box, available, fontSize) : null
-  const lines = richLayout ? [] : plainNoteLines(ctx, box, available, fontSize, sans)
+  const lines = richLayout ? [] : plainNoteLines(box)
+  const textWidth = richLayout?.width ?? widestLine(ctx, lines, null, fontSize, sans, box.bold ? 600 : 400)
+  const w = Math.max(available, Math.ceil(textWidth)) + 2 * padding
   const h = (richLayout?.height ?? lines.length * lineHeight) + padding * 2
   return {
     ...box,
@@ -100,7 +58,7 @@ export const outputMarker = { size: 11, gap: 6 }
 
 export function nodeRects(doc) {
   const signals = doc.signals.filter((s) => doc.visible.includes(s.id))
-  const nameWidths = signals.map((s) => measure(s.name, 13.5))
+  const nameWidths = signals.map((s) => widestLine(ctx, [s.name], s.rich?.name, 13.5, mono))
   // The same amount of space for both labels keeps ports fixed as incoming paths change.
   const markerWidth = Math.ceil(measure('(keep)', outputMarker.size)) + outputMarker.gap
   const states = doc.states.map((s) => {
@@ -108,26 +66,27 @@ export function nodeRects(doc) {
     const outputs = signals.map((sig) => {
       const value = s.values[sig.id] ?? initialOutput(sig)
       const action = outputAction(doc, s, sig)
-      const chipWidth = Math.max(28, Math.min(196, Math.ceil(widest(value, 13)) + 18))
-      return { ...sig, value, action, chipWidth }
+      const lines = explicitLines(value)
+      const width = widestLine(ctx, lines, s.rich?.['value:' + sig.id], 13, mono, 500)
+      const chipWidth = Math.max(28, Math.ceil(width) + 18)
+      return { ...sig, value, action, chipWidth, lines, names: [sig.name] }
     })
     const valueWidth = Math.max(28, ...outputs.map((o) => o.chipWidth))
-    let w = Math.min(340, Math.max(206, Math.ceil(measure(s.code, 16) + measure(s.name, 16) + 67)))
+    const code = widestLine(ctx, [s.code], s.rich?.code, 16, mono, 500)
+    const codeWidth = Math.ceil(code) + 3
+    const nameWidth = widestLine(ctx, [s.name], s.rich?.name, 16, mono, 500)
+    let w = Math.max(206, Math.ceil(code + nameWidth + 67))
     for (const [i, output] of outputs.entries()) {
-      // Keep literal chips compact even alongside wide expressions. Let a long
-      // signal grow into the extra label space before wrapping its name.
+      // Keep literal chips compact even alongside wide expressions.
       if (!output.action && output.value !== '1' && output.value !== '0') output.chipWidth = valueWidth
-      const rowWidth = Math.min(340, Math.ceil(nameWidths[i] + output.chipWidth + 52))
+      const rowWidth = Math.ceil(nameWidths[i] + output.chipWidth + 52)
       w = Math.max(w, rowWidth + (output.action ? markerWidth : 0))
     }
-    const codeWidth = Math.min(Math.ceil(measure(s.code, 16)) + 3, Math.floor((w - 48) * 0.48))
     // Split the spare space evenly above and below the signal rows.
     const padding = outputs.length ? 7 : 0
     let outputHeight = 0
     for (const output of outputs) {
-      output.lines = wrap(output.value, output.chipWidth - 14, 13)
-      output.names = wrap(output.name, w - output.chipWidth - 44 - (output.action ? markerWidth : 0), 13.5)
-      const rowHeight = 28 + (Math.max(output.lines.length, output.names.length) - 1) * 18
+      const rowHeight = 28 + (output.lines.length - 1) * 18
       output.y = 50 + padding + outputHeight + rowHeight / 2
       output.chipHeight = 21 + (output.lines.length - 1) * 18
       outputHeight += rowHeight
@@ -437,30 +396,16 @@ export function edgeDetails(doc, edgeId) {
   }
 }
 
-// Use the same rendered dimensions for frame clearance, routing and export.
-// A label between frames wraps at a stable width so its own gap cannot
-// change its line breaks on the next layout pass.
-function measureCondition(doc, e, a, b, priority = '', crossing = false) {
+// Text determines the frame. Routing and available space never add lines.
+function measureCondition(doc, e, a, priority = '') {
   const oneClock = isUnconfirmedClock(e, a)
   const text = doc.showLabels === false ? '' : oneClock ? oneClockLabel : displayLabel(e)
   const pw = priority ? Math.ceil(measure(priority, 12)) + 16 : 0
-  const room = Math.abs(a.x - b.x) - (a.w + b.w) / 2
-  const horizontal = room > 0 && Math.abs(a.y - b.y) < (a.h + b.h) / 2
-  const gapY = Math.abs(a.y - b.y) - (a.h + b.h) / 2
-  const available = horizontal && !crossing ? clamp(room - pw - 35, 88, 340) : 314
-  let lines = text ? wrap(text, available, 13) : []
-  // Prefer a slightly wider label over pushing a long expression away
-  // from a short vertical connection. Keep room for the arrow tip.
-  if (!crossing && !horizontal && gapY > 0 && lines.length > 2) {
-    for (const width of [388, 464]) {
-      if (lines.length * 18 + 6 <= gapY - 18) break
-      const wider = wrap(text, width, 13)
-      if (wider.length < lines.length) lines = wider
-    }
-  } else if (lines.length > 8 && available < 300) lines = wrap(text, 320, 13)
+  const lines = text ? explicitLines(text) : []
+  const rich = e.label?.trim() ? e.rich?.label : undefined
   // Reserve the confirmation mark inside the label's hit area and cutout.
   const clockWidth = oneClock && text ? 18 : 0
-  const tw = text ? Math.ceil(Math.max(...lines.map((line) => measure(line, 13)))) + 17 + clockWidth : 0
+  const tw = text ? Math.ceil(widestLine(ctx, lines, rich, 13, mono)) + 17 + clockWidth : 0
   const labelHeight = 24 + Math.max(0, lines.length - 1) * 18
   const labelWidth = pw + tw
   return { text, oneClock, clockWidth, lines, priority, pw, tw, labelWidth, labelHeight }
@@ -475,9 +420,9 @@ export function placedNodes(doc, drag = null, labels, measured) {
   reserveJunctionSpace(nodes, ports, doc.verticalGap)
   if (doc.groups?.length || doc.showLabels !== false) {
     labels ??= canvasPriorities(doc).labels
-    reserveConditionSpace(doc, nodes, ports, (edge, a, b, crossing) => {
-      const condition = measureCondition(doc, edge, a, b, labels.get(edge.id), crossing)
-      if (crossing || !drag) measured?.set(edge.id, condition)
+    reserveConditionSpace(doc, nodes, ports, (edge, a) => {
+      const condition = measureCondition(doc, edge, a, labels.get(edge.id))
+      measured?.set(edge.id, condition)
       return condition
     })
   }
@@ -496,7 +441,18 @@ export function placedNodes(doc, drag = null, labels, measured) {
   return nodes
 }
 
+function withGroupTitles(doc) {
+  if (!doc.groups?.length) return doc
+  const groups = doc.groups.map((group) => {
+    const lines = [group.name]
+    const w = widestLine(ctx, lines, group.rich?.name, 14, sans, 500)
+    return { ...group, title: { x: 17, lines, w } }
+  })
+  return { ...doc, groups }
+}
+
 export function graphOf(doc, drag = null, showGlobalBadges = true) {
+  doc = withGroupTitles(doc)
   const { labels, globals } = canvasPriorities(doc)
   const measured = new Map()
   const nodes = placedNodes(doc, drag, labels, measured).filter((n) => !n.hidden)
@@ -526,7 +482,7 @@ export function graphOf(doc, drag = null, showGlobalBadges = true) {
     }
     const a = lookup.get(e.from),
       b = lookup.get(e.to)
-    const condition = measured.get(e.id) ?? measureCondition(doc, e, a, b, labels.get(e.id))
+    const condition = measured.get(e.id) ?? measureCondition(doc, e, a, labels.get(e.id))
     const automatic = routeEdge(e, a, b, obstacles, ...parallel(edge), lanes, condition.labelWidth)
     const result = edgePath(e, a, b, automatic, nodes, follow.has(e.id))
     if (edge.style === 'straight' && result.canStraighten) e = edge
@@ -541,11 +497,6 @@ export function graphOf(doc, drag = null, showGlobalBadges = true) {
   markFramePorts(ports, groups, lookup)
   const junctions = routeJunctions(ports, lookup, edges, nodes, doc.verticalGap)
   fitFramesToWires(groups, nodes, edges, junctions)
-  for (const g of groups) {
-    const x = 17
-    const lines = [fitText(g.name, g.w - 2 * x, 14, sans)]
-    g.title = { x, lines, w: widestLine(ctx, lines, g.rich?.name, 14, sans, 500) }
-  }
   // A shared branch must stay attached to its fork or merge when reset.
   for (const e of edges) {
     if (e.junctionKey || e.mergeKey) e.canStraighten = false

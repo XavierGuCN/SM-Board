@@ -225,3 +225,26 @@ test('Hover notes preserve styled text, lists and inline code after reload', asy
   await button(page, 'Delete note').click()
   await expect(pin).toHaveCount(0)
 })
+
+test('An edited text box fits its widest formatted line before commit and shrinks on undo', async ({
+  page,
+}) => {
+  const box = page.locator('[data-text=caption] .note-base')
+  const width = () => box.evaluate((node) => node.getBBox().width)
+  const initial = await width()
+  await caption(page).dblclick()
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.insertText('Wait for the external clock to settle before enabling conversion.')
+  await expect.poll(width).toBeGreaterThan(initial)
+  const plain = await width()
+  await page.keyboard.press('Control+a')
+  await panel(page).getByLabel('Font size').fill('24')
+  await expect.poll(width).toBeGreaterThan(plain * 1.4)
+  const rich = await width()
+  await expect(caption(page)).toHaveClass(/editing-field/)
+  await tool(page, 'Done')
+  expect(await width()).toBe(rich)
+  await expect(caption(page)).toHaveCSS('opacity', '1')
+  await button(page, 'Undo').click()
+  await expect.poll(width).toBe(initial)
+})

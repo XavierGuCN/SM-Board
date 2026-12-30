@@ -66,7 +66,7 @@ for (const shared of [false, true]) {
     }
   })
 
-  test('Filtering shrinks the table and long outputs wrap in the ' + mode, async ({ page }) => {
+  test('Filtering keeps long outputs at their authored line width in the ' + mode, async ({ page }) => {
     const project = structuredClone(fixture)
     project.states[0].values.sig_0 = 'enabled &&\n  ' + 'a'.repeat(80)
     const dialog = await openTable(page, shared, project)
@@ -76,11 +76,12 @@ for (const shared of [false, true]) {
     await button(dialog, 'Filter signals').click()
     await button(dialog, 'Show only sig_0').click()
     await button(dialog, 'Done').click()
-    expect(await width(table)).toBeLessThan(original / 2)
+    expect(await width(table)).toBeLessThan(original)
     const value = table.locator('td').first()
-    expect(await width(value)).toBeGreaterThan(160)
-    expect(await width(value)).toBeLessThan(300)
-    expect(await overflows(value)).toBe(false)
+    const text = shared ? value : value.locator('textarea')
+    await expect(text).toHaveCSS('white-space', 'pre')
+    expect(await width(value)).toBeGreaterThan(550)
+    expect(await overflows(text)).toBe(false)
     await button(dialog, 'Show all').click()
     await page.setViewportSize({ width: 390, height: 844 })
     expect(await overflows(scroll)).toBe(true)

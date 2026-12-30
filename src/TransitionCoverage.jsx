@@ -76,6 +76,8 @@ function CellDetails({ preview, setPreview }) {
     const right = window.innerWidth - margin
     tip.style.maxHeight = ''
     tip.scrollTop = 0
+    tip.scrollLeft = 0
+    const scrollable = () => tip.scrollWidth > tip.clientWidth || tip.scrollHeight > tip.clientHeight
     const { width, height } = tip.getBoundingClientRect()
     let x = clamp(rect.left + (rect.width - width) / 2, margin, right - width)
     let y
@@ -85,19 +87,19 @@ function CellDetails({ preview, setPreview }) {
       height + margin > Math.max(above, below) &&
       Math.max(rect.left - margin, right - rect.right) >= width + margin
     ) {
-      const gap = tip.scrollHeight > tip.clientHeight ? 0 : margin
+      const gap = scrollable() ? 0 : margin
       x = right - rect.right >= width + margin ? rect.right + gap : rect.left - width - gap
       y = clamp(rect.top, margin, window.innerHeight - height - margin)
     } else {
       const down = below >= height + margin || below >= above
       const space = down ? below : above
-      const gap = height + margin <= space ? margin : 0
+      const gap = !scrollable() && height + margin <= space ? margin : 0
       tip.style.maxHeight = space + 'px'
       y = down ? rect.bottom + gap : rect.top - Math.min(height, space) - gap
     }
     tip.style.left = x + 'px'
     tip.style.top = y + 'px'
-    tip.toggleAttribute('data-scroll', tip.scrollHeight > tip.clientHeight)
+    tip.toggleAttribute('data-scroll', scrollable())
     cell.setAttribute('aria-describedby', tip.id)
     return () => cell.removeAttribute('aria-describedby')
   }, [cell])

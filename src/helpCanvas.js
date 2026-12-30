@@ -393,6 +393,10 @@ export const canvasSections = [
             '双击状态名、条件、输出值、分组标题或文本框。直接输入可替换选中的文字，单击文字内部可定位光标。',
           ],
           [
+            'Boxes resize as you type or delete text. In a condition, output value, note or text box, press `Enter` where you want a new line. The longest line sets the width.',
+            '输入或删除文字时，画布上的框会随内容伸缩。条件、输出值、备注和文本框只在你按 `Enter` 或粘贴换行符的位置换行，框宽由最长的一行决定。',
+          ],
+          [
             'Select a phrase and use the **Text** panel for bold, italic, underline, strikethrough, color, subscripts or superscripts. Use **Clear formatting** to remove styling.',
             '选中一段文字，在 **Text** 面板中设置粗体、斜体、下划线、删除线、颜色或上下标。点击 **Clear formatting** 清除格式。',
           ],
@@ -429,8 +433,8 @@ export const canvasSections = [
             '按 `B` 或选择 **Text box**，点击画布放置。双击文本框编辑。备注和文本框支持标题、字号、对齐、列表、缩进和代码。',
           ],
           [
-            'Select the box to adjust **Text box width** and **Border**. A new box has a solid border. With **No border**, a temporary dashed outline shows the editing area.',
-            '选中文本框，调整 **Text box width** 和 **Border**。新文本框默认为实线框。选择 **No border** 后，编辑时会临时显示虚线边界。',
+            'Set a minimum width with **Text box width** and choose a **Border** style. A new box has a solid border. With **No border**, a temporary dashed outline shows the editing area.',
+            '选中文本框，用 **Text box width** 设置最小宽度，用 **Border** 调整边框样式。新文本框默认为实线框。选择 **No border** 后，编辑时会临时显示虚线边界。',
           ],
           [
             'Under **Position**, choose **Anchored** and set **Anchor to** to follow a state. Drag the box to change its offset. Choose **Free** for a fixed title.',

@@ -163,15 +163,15 @@
 }
 .td-state-title [data-field='code'] {
   color: var(--soft);
+  position: relative;
 }
 .td-state-title [data-field='name'] {
-  position: relative;
   margin-left: 6px;
 }
-.td-state-title [data-field='name']::before {
+.td-state-title [data-field='code']::after {
   content: '';
   position: absolute;
-  left: -10px;
+  right: -9px;
   top: 5px;
   height: 16px;
   border-left: 1px solid var(--border);
@@ -195,9 +195,16 @@
 .td-field,
 .td-print-field {
   min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
   font-synthesis: weight style;
+}
+.td-page :is(.td-field, .td-print-field, .td-sources):not([data-field='code']) {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.td-placeholder,
+.td-error {
+  white-space: normal;
 }
 .td-field {
   padding: 3px 5px;
@@ -216,7 +223,8 @@
 .td-editor .tiptap {
   outline: none;
   min-height: 1.45em;
-  white-space: pre-wrap;
+  white-space: pre;
+  overflow-wrap: normal;
 }
 .td-editor .tiptap *::selection {
   background: Highlight;
@@ -423,7 +431,7 @@
     sans-serif;
   color: var(--muted);
   margin-top: 4px;
-  overflow-wrap: anywhere;
+  white-space: pre;
 }
 .td-condition [data-field='label'].is-empty:nth-child(2) .td-placeholder {
   font-size: 12px;
@@ -615,12 +623,13 @@
   .td-print > h1 {
     font-size: 16pt;
     margin: 0;
-    overflow-wrap: anywhere;
+    white-space: pre;
   }
   .td-print > p {
     margin: 4px 0 24px;
   }
   .td-print .td-edges {
+    table-layout: auto;
     overflow: visible;
   }
   .td-print .td-state .td-edges {
@@ -644,7 +653,7 @@
   .td-print .td-state-note:has(.td-print-field:empty) {
     display: none;
   }
-  .td-print .td-state-title [data-field='name']::before {
+  .td-print .td-state-title [data-field='code']::after {
     top: 2px;
   }
   .td-print .td-state-title {

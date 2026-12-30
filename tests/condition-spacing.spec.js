@@ -64,7 +64,7 @@ const edit = async (page, label) => {
   await page.locator('#edge-label').fill(label)
 }
 
-test('Wrapped conditions reserve 20px on each side and move the whole row and its pinned notes', async ({
+test('Explicit condition lines reserve 20px on each side and move the whole row and its pinned notes', async ({
   page,
 }) => {
   await open(page, 'ready', (doc) => {
@@ -88,8 +88,10 @@ test('Wrapped conditions reserve 20px on each side and move the whole row and it
   expect(expanded).toMatchObject({ gap: 100, before: 20, after: 20, next: 70, offset: 0 })
   expect(await note()).toBe(y + 30)
   await page.locator('#edge-label').fill('x'.repeat(150))
+  expect(await read(page)).toEqual(initial)
+  await page.locator('#edge-label').fill('x'.repeat(55) + '\n&& a\n&& b\n&& c')
   const wrapped = await read(page)
-  expect(wrapped.height).toBeGreaterThan(24)
+  expect(wrapped.height).toBe(78)
   expect(wrapped).toMatchObject({ gap: wrapped.height + 40, before: 20, after: 20, next: 70, offset: 0 })
   await button(page, 'Back to display settings')
   const show = page.getByRole('switch', { name: 'Show conditions' })

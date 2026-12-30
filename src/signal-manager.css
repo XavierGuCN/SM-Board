@@ -625,10 +625,8 @@
   line-height: 19px;
   min-height: 31px;
   max-height: clamp(114px, 28dvh, 320px);
-  overflow-wrap: anywhere;
   tab-size: 4;
   resize: none;
-  scrollbar-width: thin;
 }
 .sm-dialog .sm-value textarea:focus,
 .value-row textarea.field:focus {
@@ -687,7 +685,6 @@
   .sm-matrix .sm-value textarea {
     width: auto;
     flex-basis: auto;
-    max-width: 200px;
   }
 }
 .sm-matrix .sm-behavior-note {
@@ -695,8 +692,8 @@
   width: 100%;
   text-align: left;
   color: var(--soft);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
+  overflow-x: auto;
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.45;

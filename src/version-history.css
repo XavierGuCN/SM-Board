@@ -412,8 +412,11 @@
   border-left: 1px solid var(--line);
 }
 .vh-value {
+  display: block;
+  overflow-x: auto;
+  scrollbar-width: thin;
   font-family: var(--code);
-  white-space: pre-wrap;
+  white-space: pre;
   tab-size: 2;
   color: var(--ink);
 }

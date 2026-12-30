@@ -7,7 +7,7 @@ import { Outline } from './Shape'
 import { Frames, SegmentTargets } from './EditingLayer'
 import { idsOf } from './editing'
 import { includesSource, sourceSet } from './conditionSources.js'
-import { mono, sans, fitText, outputMarker } from './geometry'
+import { mono, sans, outputMarker } from './geometry'
 import { Lines, RichBox } from './RichSvg'
 import { download } from './files'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -121,7 +121,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
           <Lines
             data-field="code"
             rich={n.rich?.code}
-            lines={[fitText(n.code, n.codeWidth, 15.5)]}
+            lines={[n.code]}
             className="state-code"
             x="16"
             y="30.5"
@@ -133,7 +133,7 @@ function NodeBox({ n, selected, reference, inScope, interactive, readOnly, conne
           <Lines
             data-field="name"
             rich={n.rich?.name}
-            lines={[fitText(n.name, w - 53 - n.codeWidth, 16)]}
+            lines={[n.name]}
             className="state-name"
             x={37 + n.codeWidth}
             y="30.5"

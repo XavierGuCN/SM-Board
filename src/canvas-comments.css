@@ -36,8 +36,7 @@
   max-height: min(264px, calc(100% - 92px));
   overflow: auto;
   overscroll-behavior: contain;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
   padding: 10px 13px;
   font-size: 13px;
   line-height: 1.5;
@@ -55,6 +54,7 @@
   stroke: var(--ink);
 }
 .clock-preview {
+  white-space: normal;
   pointer-events: none;
 }
 .clock-preview small {

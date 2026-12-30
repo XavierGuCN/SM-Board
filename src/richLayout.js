@@ -1,4 +1,4 @@
-import { wrapNote } from './noteWrap.js'
+import { explicitLines } from './noteWrap.js'
 
 // Use the same text metrics on the canvas and in SVG and PNG exports.
 export const mono = '"SFMono-Regular", Consolas, "Liberation Mono", monospace'
@@ -21,8 +21,8 @@ function styleOf({ marks = [] }, advanced = false) {
   }
 }
 
-// Fixed-size fields keep the same wrap boundaries as their plain strings.
-// Map their visible fragments back to mark ranges, including after a soft wrap.
+// Match each authored line to its formatting runs. A style change inside
+// a line leaves its text and position intact.
 export function styledLines(doc, lines) {
   const runs = doc.content.flatMap((block) =>
     (block.content || [])
@@ -93,8 +93,9 @@ function orderMarker(n, type) {
 
 // Unlike signal and condition labels, a text box can mix font families,
 // sizes, lists and block styles. Measure the same runs we paint in SVG.
-export function layoutRichBox(ctx, box, width, baseSize) {
+export function layoutRichBox(ctx, box, minimumWidth, baseSize) {
   const rows = []
+  let width = minimumWidth
   let height = 0
   function visit({ type, content = [], attrs = {} }, indent = 0, marker = '', quote = false) {
     if (type === 'orderedList' || type === 'bulletList') {
@@ -108,37 +109,26 @@ export function layoutRichBox(ctx, box, width, baseSize) {
     }
     if (type === 'listItem' || type === 'blockquote') {
       const nested = type === 'blockquote'
-      content.forEach((child, i) => visit(child, indent + (nested ? 14 : 0), i ? '' : marker, quote || nested))
+      content.forEach((child, i) =>
+        visit(child, indent + (nested ? 14 : 0), i ? '' : marker, quote || nested),
+      )
       return
     }
     const code = type === 'codeBlock'
     const heading = type === 'heading'
     const size = baseSize * (heading ? [1, 1.6, 1.35, 1.15][attrs.level ?? 1] : 1)
     const align = attrs.textAlign || box.align || 'left'
-    const left = Math.min(indent + (attrs.indent || 0) * 20, Math.max(0, width - size))
-    const available = width - left
-    function flush(parts, used, wrapped) {
-      const largest = parts.reduce((n, p) => Math.max(n, p.style.size), size)
+    const left = indent + (attrs.indent || 0) * 20
+    let runs = []
+    let x = left
+    function flush() {
+      const largest = runs.reduce((n, p) => Math.max(n, p.style.size), size)
       const h = Math.ceil(largest * 1.45)
-      const trailing = wrapped && parts.at(-1)?.space ? parts.at(-1) : null
-      const extra = Math.max(0, available - used + (trailing?.width || 0))
-      const shift = align === 'center' ? extra / 2 : align === 'right' ? extra : 0
-      const spaces = wrapped && align === 'justify' ? parts.filter((p) => p.space && p !== trailing).length : 0
-      let x = left + shift
-      const runs = []
-      for (const p of parts) {
-        const w = p === trailing ? 0 : p.width + (spaces && p.space ? extra / spaces : 0)
-        const previous = runs.at(-1)
-        if (previous?.style === p.style && !spaces) {
-          previous.text += p.text
-          previous.width += w
-        } else runs.push({ ...p, x, width: w })
-        x += w
-      }
       rows.push({
         runs,
         marker,
         left,
+        align,
         quote,
         code,
         size,
@@ -146,21 +136,42 @@ export function layoutRichBox(ctx, box, width, baseSize) {
         h,
         baseline: height + h / 2 + largest * 0.34,
       })
+      width = Math.max(width, Math.ceil(x))
       height += h
       marker = ''
+      runs = []
+      x = left
     }
-    const spans = content.map((span) => {
-      if (span.type === 'hardBreak') return { text: '\n', style: { font: size + 'px ' + sans } }
+    for (const span of content) {
+      if (span.type === 'hardBreak') {
+        flush()
+        continue
+      }
       const style = styleOf(span, true)
       style.size ||= size
       style.family = code || style.code ? mono : style.family || sans
       style.weight = heading || style.bold ? 700 : box.bold ? 600 : 400
       const px = style.size * (style.shift ? 0.75 : 1)
-      style.font = (style.italic ? 'italic ' : '') + style.weight + ' ' + px + 'px ' + style.family
-      return { text: span.text.replace(/\r\n?/g, '\n').replace(/\t/g, '    '), style }
-    })
-    wrapNote(ctx, spans, available, flush)
+      ctx.font = (style.italic ? 'italic ' : '') + style.weight + ' ' + px + 'px ' + style.family
+      explicitLines(span.text).forEach((text, i) => {
+        if (i) flush()
+        if (!text) return
+        const w = ctx.measureText(text).width
+        runs.push({ text, style, x, width: w })
+        x += w
+      })
+    }
+    flush()
   }
   for (const block of box.rich.text.content) visit(block)
-  return { rows, height }
+
+  // Center and right alignment must use the final width, even when the
+  // widest line appears later in the document.
+  for (const { runs, align } of rows) {
+    if (!runs.length || (align !== 'center' && align !== 'right')) continue
+    const last = runs.at(-1)
+    const extra = width - last.x - last.width
+    for (const run of runs) run.x += align === 'center' ? extra / 2 : extra
+  }
+  return { rows, width, height }
 }

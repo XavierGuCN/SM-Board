@@ -8,7 +8,7 @@ Manage states and outputs together, compare behavior across revisions, check the
 
 ## Automatic layout and routing
 
-The editor adjusts spacing when a condition between states wraps onto several lines or a state gains another output. Wires that share a port branch or merge at automatically placed junctions.
+The editor adjusts spacing when you split a condition between states across lines or add an output to a state. Wires that share a port branch or merge at automatically placed junctions.
 
 [![Three paths leave S0 and merge at S7, with the grouped states aligned in columns](docs/images/diagram.png)](https://sm-board.xaviergu-cn.workers.dev/)
 

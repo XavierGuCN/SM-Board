@@ -108,6 +108,27 @@ test('Global rules precede all states in document order and local rows retain ev
   await expect(page.getByRole('tooltip')).toContainText(/G1.*!rst_n \|\| fault.*gate/s)
 })
 
+test('Long conditions and notes scroll within the table field, including while editing', async ({ page }) => {
+  const doc = project()
+  const text = 'signal && '.repeat(30) + '\n  ready'
+  doc.transitions[2].label = text
+  doc.states[0].note = text
+  await load(page, doc)
+  const condition = field(page, 'edge', 'start', 'label')
+  for (const target of [condition, field(page, 'state', 's2', 'note')]) {
+    await expect(target).toHaveCSS('white-space', 'pre')
+    expect(await target.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  }
+  await condition.click()
+  await expect(editor(page)).toHaveCSS('white-space', 'pre')
+  expect(await condition.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  expect(
+    await table(page)
+      .locator('.td-page')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true)
+})
+
 test('State and transition edits use the same rich notes and conditions as the diagram', async ({ page }) => {
   await load(page)
   await typeInto(page, field(page, 'state', 's2', 'name'), 'WAIT')
@@ -235,6 +256,7 @@ test('Print includes the whole project and the current field even when the table
   await expect(copy).toBeVisible()
   await expect(copy.locator('.td-state')).toHaveCount(3)
   await expect(copy.locator('.td-transition')).toHaveCount(3)
+  await expect(copy.locator('.td-print-field[data-field="label"]').first()).toHaveCSS('white-space', 'pre')
   await expect(copy).toContainText('Print me')
   await expect(copy).toContainText('Reset everything')
   await expect(copy).not.toContainText('Add transition note')

@@ -126,12 +126,12 @@ export function hasStyles(doc) {
   )
 }
 
-export function applyInlineEdit(doc, info, content) {
+export function applyInlineEdit(doc, info, content, { preview = false } = {}) {
   const { item, table, field, single } = info
   if (field === 'code') throw Error('Use the state number input to change this ID.')
   const data = validateRich(content)
   let value = richText(data)
-  if (single && value !== value.trim()) {
+  if (single && !preview && value !== value.trim()) {
     const runs = data.content[0].content || []
     for (const run of runs) {
       if (!run.text) break
@@ -146,7 +146,8 @@ export function applyInlineEdit(doc, info, content) {
     value = value.trim()
   }
   if (info.comment && !value.trim()) value = ''
-  checkField(doc, info, value)
+  // Temporary empty or duplicate names are valid while replacing a selection.
+  if (!preview || value.length > info.limit) checkField(doc, info, value)
   const rich = value && hasStyles(data) ? data : undefined
   if (value === info.value && JSON.stringify(rich) === JSON.stringify(info.rich)) return doc
   const update = (row, key) => {

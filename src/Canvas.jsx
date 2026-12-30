@@ -248,16 +248,16 @@ const Canvas = forwardRef(function Canvas(
   const [pendingSources, setPendingSources] = useState([])
   const [rect, setRect] = useState(null)
   const [preview, setPreview] = useState(null)
-  const [globalDraft, setGlobalDraft] = useState(null)
+  const [textDraft, setTextDraft] = useState(null)
   const { enabled: showGlobalBadges } = useGlobalBadges()
   const graph = useMemo(() => {
     const draft = preview?.junction
       ? setJunction(doc, preview.junction, preview.data)
       : preview?.data
         ? changedEdge(doc, preview.id, preview.data)
-        : (globalDraft ?? doc)
+        : (textDraft ?? doc)
     return graphOf(draft, drag, showGlobalBadges)
-  }, [doc, drag, preview, globalDraft, showGlobalBadges])
+  }, [doc, drag, preview, textDraft, showGlobalBadges])
   // Rows expand downwards. When dragging a merge above its owner, pin
   // the owner on screen so the dot moves with the pointer. Keep local()
   // in the original camera coordinates throughout the gesture.
@@ -488,19 +488,26 @@ const Canvas = forwardRef(function Canvas(
     const old = previousLayout.current
     previousLayout.current = graph
     if (old === graph) return
-    if (selection?.kind === 'edge') {
-      const edge = graph.edges.find((e) => e.id === selection.id)
-      const before = old.edges.find((e) => e.id === selection.id)
-      if (edge && before && edge.label !== before.label && edge.labelHeight > 24) {
-        const v = viewRef.current
-        const { w, h } = size.current
-        const px = edge.mid.x * v.z + v.x,
-          py = edge.mid.y * v.z + v.y
-        const halfW = (edge.labelWidth * v.z) / 2,
-          halfH = (edge.labelHeight * v.z) / 2
-        const dx = Math.max(15 - px + halfW, Math.min(0, w - 15 - px - halfW))
-        const dy = Math.max(80 - py + halfH, Math.min(0, h - 70 - py - halfH))
-        if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy }, fitted.current)
+    const v = viewRef.current
+    const { w, h } = size.current
+    // Keep an expanding frame under its editor. For a line wider than
+    // the viewport, center the frame and let the editor scroll the text.
+    function reveal(center, width, dy) {
+      const inset = Math.min(w / 2, 16 + (width * v.z) / 2)
+      const px = center * v.z + v.x
+      const dx = clamp(px, inset, w - inset) - px
+      if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy }, fitted.current)
+    }
+    const editingLabel = editing?.field === 'label'
+    if (editingLabel || selection?.kind === 'edge') {
+      const id = editingLabel ? editing.id : selection.id
+      const edge = graph.edges.find((e) => e.id === id)
+      const before = old.edges.find((e) => e.id === id)
+      if (edge && before && (editingLabel || (edge.label !== before.label && edge.labelHeight > 24))) {
+        const py = edge.mid.y * v.z + v.y
+        const halfH = (edge.labelHeight * v.z) / 2
+        reveal(edge.mid.x, edge.labelWidth, Math.max(80 - py + halfH, Math.min(0, h - 70 - py - halfH)))
+        if (editingLabel) return
       }
     }
     if (old.nodes.length !== graph.nodes.length) {
@@ -509,8 +516,6 @@ const Canvas = forwardRef(function Canvas(
       if (selection?.kind === 'state') {
         const note = graph.nodes.find((n) => n.noteFor === selection.id)
         if (note && !old.nodes.some((n) => n.id === note.id)) {
-          const v = viewRef.current
-          const { w, h } = size.current
           const dx = Math.max(20 - note.left * v.z - v.x, Math.min(0, w - 20 - note.right * v.z - v.x))
           const dy = Math.max(78 - note.top * v.z - v.y, Math.min(0, h - 64 - note.bottom * v.z - v.y))
           if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy }, fitted.current)
@@ -519,6 +524,16 @@ const Canvas = forwardRef(function Canvas(
       return
     }
     const lookup = new Map(graph.nodes.map((n) => [n.id, n]))
+    if (editing && editing.field !== 'note') {
+      const id = editing.state ?? editing.id
+      const group = editing.kind === 'group'
+      const target = group ? graph.groups.find((g) => g.id === id) : lookup.get(id)
+      const before = (group ? old.groups : old.nodes).find((n) => n.id === id)
+      if (before && target && before.w !== target.w) {
+        reveal(target.x, target.w, target.role === 'note' ? 0 : (before.top - target.top) * v.z)
+        return
+      }
+    }
     if (
       !old.nodes.some((n) => {
         const next = lookup.get(n.id)
@@ -526,8 +541,6 @@ const Canvas = forwardRef(function Canvas(
       })
     )
       return
-    const v = viewRef.current
-    const { w, h } = size.current
     const active = old.nodes.filter(
       (n) =>
         lookup.has(n.id) &&
@@ -1351,7 +1364,8 @@ const Canvas = forwardRef(function Canvas(
         <InlineEditor
           doc={doc}
           target={editing}
-          previewGlobal={setGlobalDraft}
+          previewText={setTextDraft}
+          graph={graph}
           view={view}
           canvas={host.current}
           compact={compact}
