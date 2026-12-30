@@ -106,6 +106,61 @@ test('Wrapped conditions reserve 20px on each side and move the whole row and it
   expect(await read(page)).toEqual(initial)
 })
 
+test('Wrapping the outside S5 to S4 return condition leaves the forward gap unchanged', async ({ page }) => {
+  await open(page, 'fault', (doc) => {
+    doc.states.pop()
+    Object.assign(doc.states[0], { code: 'S4', name: 'OFF_STATE' })
+    Object.assign(doc.states[1], { code: 'S5', name: 'STANDBY' })
+    Object.assign(doc.transitions[0], { from: 's2', to: 's1', fromPort: 'right', toPort: 'right' })
+    doc.transitions.push({
+      id: 'down',
+      from: 's1',
+      to: 's2',
+      fromPort: 'bottom',
+      toPort: 'top',
+      label: 'en_in',
+    })
+  })
+  const initial = await read(page)
+  expect(initial.gap).toBe(70)
+  await edit(page, 'uv_ot_fault\n&& efuse_done\n&& en_bb_assert_30us')
+  const wrapped = await read(page)
+  expect(wrapped).toMatchObject({ height: 60, states: initial.states })
+  const box = await page.locator('[data-state=s1] .node-base').boundingBox()
+  const label = await page.locator('[data-edge=t] .edge-bg').boundingBox()
+  expect(label.x + label.width / 2).toBeGreaterThan(box.x + box.width)
+  await button(page, 'Back to display settings')
+  await page.reload()
+  expect(await read(page)).toEqual(wrapped)
+})
+
+test('Auto layout counts only the condition between the states, in either direction', async ({ page }) => {
+  await open(page, 'go\n&& ready\n&& valid', (doc) => {
+    doc.verticalGap = 80
+    doc.states = doc.states.slice(0, 3).map((state, i) => ({ ...state, y: i * 130 }))
+    doc.transitions.push({
+      id: 'back',
+      from: 's2',
+      to: 's1',
+      route: 'left',
+      label: 'stop\n|| fault\n|| timeout\n|| abort',
+    })
+  })
+  expect(await read(page)).toMatchObject({ gap: 100, before: 20, after: 20 })
+  for (const id of ['s1', 's2'])
+    await page.locator(`[data-state=${id}] .node-base`).click({ modifiers: ['Control'] })
+  await button(page, 'Auto layout')
+  expect(await read(page)).toMatchObject({ gap: 100, before: 20, after: 20 })
+  await edit(page, 'go')
+  expect((await read(page)).gap).toBe(80)
+  await page.locator('[data-edge=back] .edge-condition').click()
+  const routing = page.getByLabel('Routing', { exact: true })
+  await routing.selectOption('vertical')
+  expect((await read(page)).gap).toBe(118)
+  await routing.selectOption('right')
+  expect((await read(page)).gap).toBe(80)
+})
+
 test('The automatic crossbar between staggered rows keeps both margins equal', async ({ page }) => {
   await open(page, 'a\nb\nc', (doc) => {
     doc.states[1].x = 72

@@ -345,8 +345,8 @@ export const canvasSections = [
             '将 **Block guides** 设为 **Auto**，拖动状态时可看到横向分块线。**Always** 始终显示，**Off** 隐藏，默认是 **Off**。',
           ],
           [
-            'When a condition spans several lines, the gap grows to allow about 20 px above and below it. Shorten the condition or turn off **Show conditions** to release the extra space.',
-            '条件换行后，间距会自动增大，在文字上下各留约 20 px。缩短条件或关闭 **Show conditions** 可收回多余空间。',
+            'A multiline condition between two states gets about 20 px of space above and below it. Shorten it or turn off **Show conditions** to release the extra space. Wrapping a return condition on the left or right leaves the gap unchanged.',
+            '两框之间的条件换行时，画布会在文字上下各留约 20 px。缩短条件或关闭 **Show conditions** 可收回多余空间。左侧或右侧回线上的条件换行不会撑大两框间距。',
           ],
         ],
         tip: [

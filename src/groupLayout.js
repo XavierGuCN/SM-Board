@@ -229,6 +229,15 @@ function expand(nodes, axis, requests, temporary = false) {
   }
 }
 
+// A return on the same side of both states runs beside the column. Fixed
+// ports take precedence over the routing preset, just as they do in edgePath.
+function isSideReturn(edge) {
+  const automatic = edge.style === 'straight' ? undefined : edge.route
+  const port = (side) => (side && side !== 'auto' ? side : automatic)
+  const start = port(edge.fromPort)
+  return (start === 'left' || start === 'right') && start === port(edge.toPort)
+}
+
 export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
   const states = nodes.filter((n) => n.kind !== 'text')
   const lookup = new Map(states.map((n) => [n.id, n]))
@@ -292,6 +301,7 @@ export function reserveConditionSpace(doc, nodes, ports, measureLabel) {
         continue
     }
     const label = measureLabel(edge, a, b, crossing)
+    if (channel.axis === y && isSideReturn(edge)) continue
     if (!crossing && !label.lines.length) continue
     if (!label.labelWidth && !(crossing && channel.axis === y)) continue
     // Keep the midpoint on the private leg even if a fork or merge sits
