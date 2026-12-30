@@ -56,6 +56,14 @@ export function setJunction(doc, junction, preference) {
     else delete updated[field]
     return updated
   })
+  // A shared line can inherit a position from a previously standalone
+  // return. Resetting any T clears that position as well as the port offset.
+  if (!preference && junction.inheritedTracks?.size) {
+    const transitions = doc.transitions.map((e) =>
+      junction.inheritedTracks.has(e.id) ? { ...e, tracks: undefined } : e,
+    )
+    return { ...doc, states, transitions }
+  }
   if (!junction.rebase || preference?.disabled) return { ...doc, states }
   // An explicit move replaces the old routing anchor. Rebase the edited
   // tracks so they follow the visible junction rather than its old bend.

@@ -280,8 +280,12 @@ export const canvasSections = [
             '要在一列状态左侧画回线，把各状态的左端接到目标状态的同一个左端口。每个条件与来源状态同高。公共干线会向外移动，为最宽的条件和分组边框留出空间。',
           ],
           [
-            'Drag the outside line or any of its junctions to move the whole line. Move a state to change where its branch joins. Double-click a junction to restore automatic routing. Hold `Alt` to skip snapping.',
-            '拖动外侧干线或其上的任一航点可整体移动干线。移动状态可改变对应分支接入的位置。双击航点恢复自动布线，按住 `Alt` 可暂停吸附。',
+            'You can position the outer segment of the first return before connecting the others. New branches join it there if space allows. Move a state to change where its branch joins.',
+            '可以先拖动第一条回线的外侧直段，再接入其他分支。空间足够时，干线沿用这个位置。移动状态可改变对应分支接入的位置。',
+          ],
+          [
+            'Drag the shared line or any of its junctions to move the whole line. Double-click a junction to restore automatic spacing. Hold `Alt` to skip snapping.',
+            '拖动干线或任一航点可整体移动干线。双击航点恢复自动间距，按住 `Alt` 可暂停吸附。',
           ],
           [
             'Click empty space and open **Display settings** → **Junction markers**. Choose **Dot** (default) or **Arrow** to show flow direction. Your browser remembers the choice and exports use it too. In a shared view, use **Display options** to switch until you reload.',

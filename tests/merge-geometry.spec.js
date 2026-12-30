@@ -253,3 +253,37 @@ test('A middle owner is a T, with one run clearing the obstacle on both sides', 
   expect(dots[0].trunkAtOwner).toBe(true)
   for (const d of dots) expect(d.x).toBe(obstacle.left - 20)
 })
+
+test('A moved middle segment sets the trunk lane on either axis regardless of edge order', () => {
+  for (const side of ['left', 'right', 'top', 'bottom']) {
+    const vertical = side === 'left' || side === 'right'
+    const sign = side === 'left' || side === 'top' ? -1 : 1
+    const normal = vertical ? 'x' : 'y'
+    const [owner, near, far] = [0, 340, 680].map((v) => box('s' + v, vertical ? 0 : v, vertical ? v : 0))
+    for (const incoming of [true, false]) {
+      const connect = (p, options) => wire(incoming ? p : owner, incoming ? owner : p, side, side, options)
+      const tracks = { first: vertical ? 'h' : 'v', offsets: [sign * 250] }
+      for (const reverse of [false, true]) {
+        const moved = connect(near, { style: 'polyline', tracks })
+        const other = connect(far)
+        const [root] = draw([owner, near, far], reverse ? [other, moved] : [moved, other])
+        const expected = owner[side] + sign * 251.5 // Half the 3px arrow inset plus the stored offset.
+        expect(root[normal]).toBe(expected)
+        expect(root.points).toHaveLength(3)
+        expect(moved.points).toHaveLength(2)
+        expect(other.points[1][normal]).toBe(expected)
+      }
+    }
+  }
+})
+
+test('Extra bends on a private branch remain local to that branch', () => {
+  const t = box('t', 0, 0)
+  const a = box('a', 0, 200)
+  const b = box('b', 0, 400)
+  const options = { style: 'polyline', tracks: { first: 'h', offsets: [-75, 10, -100] } }
+  const e = wire(a, t, 'left', 'left', options)
+  const dots = draw([t, a, b], [e, wire(b, t, 'left', 'left')])
+  expect(dots.every((dot) => !dot.trunkAxis)).toBe(true)
+  expect(e.points).toHaveLength(6)
+})

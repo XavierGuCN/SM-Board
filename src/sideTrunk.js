@@ -13,7 +13,8 @@ export function inStack(owner, peer, side) {
 }
 
 // A peer with no explicit port may turn outwards if it is in the same
-// column (or row). Keep normal facing-port fans and user routes intact.
+// column (or row). A single moved outside run can become the trunk.
+// Keep facing-port fans and paths with extra manual bends intact.
 export function sameSide(group, wires, nodes) {
   if (group.edgeIds.length !== group.peers.size) return false
   const { incoming, side } = group
@@ -22,7 +23,11 @@ export function sameSide(group, wires, nodes) {
   return group.edgeIds.every((id) => {
     const edge = wires.get(id)
     const node = nodes.get(edge[peer])
-    if (!node || edge.tracks || edge.bends?.length) return false
+    if (!node || edge.bends?.length) return false
+    if (edge.style === 'polyline' && edge.tracks) {
+      const { first, offsets } = edge.tracks
+      if (first !== (vertical(side) ? 'h' : 'v') || offsets.length !== 1) return false
+    }
     const port = edge[peer + 'Port']
     if (port && port !== 'auto') return port === side
     return inStack(owner, node, side)
@@ -43,6 +48,7 @@ export function sideTrunk(root, branches, nodes, frames, obstacles) {
   const border = (node) => (frames.get(node.id) ?? node)[side]
   const stations = new Set([origin[axis]])
   const legs = []
+  const inheritedTracks = new Set()
   let nearest = sign * border(owner) + 20
   let lane = nearest
   for (const edge of branches) {
@@ -53,6 +59,14 @@ export function sideTrunk(root, branches, nodes, frames, obstacles) {
     const rim = border(node)
     nearest = Math.max(nearest, sign * rim + 20)
     lane = Math.max(lane, sign * rim + (edge[span] ?? 0) + 40)
+    if (edge.style === 'polyline' && edge.tracks) {
+      // The original middle segment is stored relative to the two state
+      // ports. Measuring from the new T instead would move it on every merge.
+      const run = (port[normal] + tip[normal]) / 2 + edge.tracks.offsets[0]
+      if (sign * run <= Math.max(sign * port[normal], sign * tip[normal])) return
+      lane = Math.max(lane, sign * run)
+      inheritedTracks.add(edge.id)
+    }
     legs.push({ edge, node, port, rim })
   }
   if (root.manual) lane = Math.max(nearest, sign * root[normal])
@@ -106,6 +120,8 @@ export function sideTrunk(root, branches, nodes, frames, obstacles) {
   return {
     ...root,
     ...dot,
+    manual: root.manual || inheritedTracks.size > 0,
+    inheritedTracks,
     dx: dot.x - origin.x,
     dy: dot.y - origin.y,
     trunkAxis: axis,

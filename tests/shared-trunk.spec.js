@@ -7,7 +7,7 @@ const dots = (page) => page.locator('.junction[data-direction=incoming] circle.j
 const card = (page, id) => page.locator(`[data-state=s${id}] .node-base`)
 const leftPort = (page, id) => page.locator(`[data-port=s${id}][data-side=left]`)
 
-async function open(page, sources = [21, 17, 19]) {
+async function open(page, sources = [21, 17, 19], configure) {
   const project = {
     ...blank(),
     initial: 's12',
@@ -32,6 +32,7 @@ async function open(page, sources = [21, 17, 19]) {
       label: 'ready_' + id,
     })),
   }
+  configure?.(project)
   await page.addInitScript((doc) => {
     const key = 'stateflow.editor.project.v1'
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(doc))
@@ -64,7 +65,7 @@ async function check(page, count = 3) {
     return {
       states: [12, 17, 19, 21].map((id) => box(document.querySelector(`[data-state=s${id}] .node-base`))),
       points: all('.junction-dot')
-        .map((c) => [c.cx.baseVal.value, c.cy.baseVal.value])
+        .map((c) => [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))])
         .sort((a, b) => a[1] - b[1]),
       branches: all('.edge-bg')
         .map(box)
@@ -162,7 +163,9 @@ test('Either T or the intervening run moves the whole trunk, while moving S19 mo
   expect(after.x).toBe(before.x)
 })
 
-test('Drawing the three connections from scratch and adding the last one via the T agree', async ({ page }) => {
+test('Drawing the three connections from scratch and adding the last one via the T agree', async ({
+  page,
+}) => {
   await open(page, [])
   for (const id of [17, 19, 21]) {
     await drag(page, await center(leftPort(page, id)), await center(leftPort(page, 12)))
@@ -172,4 +175,49 @@ test('Drawing the three connections from scratch and adding the last one via the
   await check(page, 2)
   await drag(page, await center(dots(page).first()), await center(leftPort(page, 21)))
   expect(await check(page)).toEqual(before)
+})
+
+test('Moving the first return before connecting S19 and S21 preserves one straight trunk', async ({
+  page,
+}) => {
+  await open(page, [])
+  const connect = async (id) => drag(page, await center(leftPort(page, id)), await center(leftPort(page, 12)))
+  await connect(17)
+  const leg = page.locator('.edge-line').first()
+  const run = await center(page.locator('.edge.active .segment-target.v .segment-hit').first())
+  await drag(page, run, { x: run.x - 180, y: run.y })
+  const originalX = await leg.evaluate((line) => line.getBBox().x)
+  await connect(19)
+  expect((await check(page, 2)).x).toBeCloseTo(originalX)
+  await connect(21)
+  expect((await check(page)).x).toBeCloseTo(originalX)
+  await page.reload()
+  await expect(card(page, 12)).toBeVisible()
+  const junction = await center(dots(page).first())
+  await drag(page, junction, { x: junction.x - 44, y: junction.y + 12 })
+  const movedX = (await check(page)).x
+  expect(movedX).toBeLessThan(originalX - 20)
+  await dots(page).last().dblclick()
+  const automaticX = (await check(page)).x
+  expect(automaticX).toBeGreaterThan(originalX + 10)
+  await page.keyboard.press('Control+z')
+  expect((await check(page)).x).toBeCloseTo(movedX)
+  await page.keyboard.press('Control+Shift+z')
+  expect((await check(page)).x).toBeCloseTo(automaticX)
+})
+
+test('Reopening an older drawing keeps the saved T and removes the 18px step above S17', async ({ page }) => {
+  await open(page, [17, 19, 21], (doc) => {
+    doc.states[0].incomingJunctions = [{ side: 'left', ratio: 0.5, dx: -198, dy: 160 }]
+    Object.assign(doc.transitions[0], { style: 'polyline', tracks: { first: 'h', offsets: [-178.5] } })
+  })
+  const targetLeft = await card(page, 12).evaluate(
+    (el) => el.parentNode.transform.baseVal.getItem(0).matrix.e + el.getBBox().x,
+  )
+  const saved = await check(page)
+  expect(saved.x).toBe(targetLeft - 198)
+  await dots(page).first().dblclick()
+  expect((await check(page)).x).toBeGreaterThan(saved.x + 10)
+  await page.keyboard.press('Control+z')
+  expect(await check(page)).toEqual(saved)
 })
